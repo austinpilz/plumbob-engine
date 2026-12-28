@@ -288,7 +288,15 @@ public sealed class GenerationsPluginTests
         Assert.Equal("off", game.Context.PanelValues["generations-settings/aging"]);
         Assert.Equal("Agnes\nElder", Popup());
         Assert.Equal(.8f, game.Context.Manners[1].Pace, 5);
-        Assert.Contains("Turn on Aging", game.Plugin.OnCheat("age", ["200"]));
+        game.Lot.Selected = 3;
+        game.Lot.Paused = true;
+        Assert.Equal("Cassandra is 0 days old.", game.Plugin.OnCheat("age", ["-10000"]));
+        Assert.Contains("Cassandra\\nToddler", game.Context.ClientState);
+        Assert.Equal("Cassandra is 3 days old.", game.Plugin.OnCheat("age", ["child"]));
+        Assert.Contains("Cassandra\\nChild", game.Context.ClientState);
+        Assert.Equal("off", game.Context.PanelValues["generations-settings/aging"]);
+        game.Lot.Selected = 1;
+        game.Lot.Paused = false;
         int[] Ages() => new[] { 1, 2, 3 }.Select(id => Get<int>(game.People()[Guid(id)]!, "Days")).ToArray();
         var before = Ages();
 

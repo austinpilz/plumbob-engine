@@ -144,6 +144,8 @@ internal sealed partial class SimulationServer
                 if (world is not null && world[SimulationGlobal.SimlessBuildMode] != 0 && viewerMode == 0)
                     viewerMode = 2;
                 if (world is not null) world[SimulationGlobal.Mode] = viewerMode;
+                var leavingPoolTool = viewerMode != 1 && poolPreview is not null;
+                if (leavingPoolTool) poolPreview = null;
                 if (viewerMode != 1) roofSelection = null;
                 if (viewerMode != 2) RemoveTileCursor();
                 var nextStoriesAfterMode = Stories;
@@ -152,7 +154,7 @@ internal sealed partial class SimulationServer
                     viewLevel = FallbackViewLevel(nextStoriesAfterMode);
                     ClearCutaway();
                 }
-                if (streaming && revision > 0 && (nextStoriesAfterMode != prevStoriesBeforeMode ||
+                if (leavingPoolTool || streaming && revision > 0 && (nextStoriesAfterMode != prevStoriesBeforeMode ||
                     wasEditing != (viewerMode is 1 or 2) && world?.WalkOrder.Any(item => SceneLighting.PreviewStrength(item) > 0) == true))
                     Export();
                 result = new { mode = viewerMode };
@@ -642,6 +644,14 @@ internal sealed partial class SimulationServer
                 var param0 = request.TryGetProperty("param0", out var parameterValue) && parameterValue.TryGetInt16(out var parsedParameter) ? parsedParameter : (short)0;
                 var global = request.TryGetProperty("global", out var globalValue) && globalValue.ValueKind == JsonValueKind.True;
                 if (global) throw new NotSupportedException("Global interaction choices are not yet represented by the native menu engine.");
+                if (request.TryGetProperty("conversation", out var conversation))
+                {
+                    if (ConversationChoice(actor, target) is not { } chat || chat.Sequence != conversation.GetInt32() ||
+                        !GroupConversation.Join(world, chat.Host, chat.Guest, chat.Sequence))
+                        throw new ArgumentException("This Sim can no longer join the conversation.");
+                    result = State();
+                    break;
+                }
                 if (request.TryGetProperty("joinObjectID", out var group))
                 {
                     if (target is not XPerson guest || JoinChoice(actor, guest) is not { Owner: { } owner } join ||
@@ -896,6 +906,7 @@ internal sealed partial class SimulationServer
             {
                 EnsureLotEditingAllowed();
                 wallPreview = null;
+                poolPreview = null;
                 result = Architecture(request);
                 MarkSaveDirtyIfChanged(result);
                 var archCmd = request.TryGetProperty("command", out var archCmdValue) ? archCmdValue.GetString() : null;
@@ -913,6 +924,22 @@ internal sealed partial class SimulationServer
                 result = ArchitectureBatch(request, out var terrainChanges);
                 MarkSaveDirtyIfChanged(result);
                 if (!streaming || terrainChanges != 0) Export();
+                break;
+            }
+            case "poolPreview":
+            {
+                var hadPreview = poolPreview is not null;
+                if (request.TryGetProperty("command", out _))
+                {
+                    EnsureLotEditingAllowed();
+                    result = ArchitectureCommand(request, previewPool: true);
+                }
+                else
+                {
+                    poolPreview = null;
+                    result = new { cleared = true };
+                }
+                if (hadPreview || poolPreview is not null) Export(includeState: false);
                 break;
             }
             case "foundationPreview":
@@ -945,6 +972,7 @@ internal sealed partial class SimulationServer
             case "redo":
             {
                 EnsureLotEditingAllowed();
+                poolPreview = null;
                 result = ArchitectureHistory(request.GetProperty("op").GetString() == "undo");
                 MarkSaveDirtyIfChanged(result);
                 Export();
@@ -957,6 +985,12 @@ internal sealed partial class SimulationServer
                 if (!ReferenceEquals(actor, requestedActor)) throw new ArgumentException("Action belongs to another Sim");
                 var token = request.TryGetProperty("token", out var tokenValue) && tokenValue.ValueKind == JsonValueKind.String
                     ? tokenValue.GetString() : null;
+                if (actor.Conversation is { } chat && token == chat.Token(actor))
+                {
+                    chat.Leave(world!, actor);
+                    result = State();
+                    break;
+                }
                 if (actor.Huggle is { } hug && token == hug.Token)
                 {
                     hug.Cancel();

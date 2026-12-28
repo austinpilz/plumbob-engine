@@ -2,6 +2,26 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.10.2] - 2026-12-28
+
+### Building
+
+- Build swimming pools on level foundations. Point or drag to preview the water, deck and price before you buy. Ladders and diving boards need a level approach.
+- Add steps between foundations of different heights. You can change the steps or remove them without tearing up the porch.
+- Drag to draw a straight fence. You can undo the whole run at once.
+- Opening a beach lot restores missing shoreline water in older saves.
+- Fixed thin gaps between parts of objects that span several tiles.
+
+### Life on the lot
+
+- Choose **Join Conversation** to join two Sims who are talking, or **Invite to Join** to bring someone else into the conversation.
+- Speech bubbles, thought bubbles and friendship symbols look sharper with Sharp Text on.
+- With Generations enabled, select a Sim at home and enter `age toddler`, `age child`, `age adult` or `age elder` in the cheat console. This works while paused and with Aging off.
+
+### Windows
+
+- The updater checks for required graphics files before installing an update and restores the previous files if the installation fails.
+
 ## [0.10.1] - 2026-12-28
 
 ### Households and custom content

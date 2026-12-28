@@ -46,12 +46,17 @@ void vert_main()
     inst.depthInterval = batch_instances[_28].depthInterval;
     inst.tint = batch_instances[_28].tint;
     float2 uv = _54[idx % 6u];
-    if (inst.tint.w < 0.0f)
+    bool sheared = inst.tint.w < 0.0f;
+    if (sheared)
     {
         inst.rect.x += (((1.0f + inst.tint.w) * inst.rect.w) * (1.0f - uv.y));
         inst.tint.w = 1.0f;
     }
     float2 pixel = inst.rect.xy + (uv * inst.rect.zw);
+    if (!sheared)
+    {
+        pixel.x = ceil(pixel.x - 0.5f);
+    }
     gl_Position = float4(((pixel.x / batch_canvas.x) * 2.0f) - 1.0f, 1.0f - ((pixel.y / batch_canvas.y) * 2.0f), 0.0f, 1.0f);
     outRect = float4(inst.rect.xy, 1.0f.xx / inst.rect.zw);
     outTint = inst.tint;

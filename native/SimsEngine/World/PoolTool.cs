@@ -26,21 +26,30 @@ public sealed class PoolTool(SimulationWorld world, LotFloors floors, LotPool po
             return Refused("outside-lot");
 
         var reference = terrain.Corners(fromX, fromY).ToArray();
-        HashSet<(int X, int Y)> checkedPool = [];
+        var foundation = world.LotFoundation;
+        var height = foundation?.Units(fromX, fromY) ?? 0;
         var changed = new List<(int X, int Y)>();
         for (var x = left; x <= right; x++)
         for (var y = top; y <= bottom; y++)
         {
             if (pools.IsPool(x, y, 1) != erase) continue;
-            if (!tiles.InsideLot(x, y) || (!erase && (!tiles.Buildable(x, y, 1) || !SameCorners(x, y, reference)))) return Refused("unbuildable");
+            if (!tiles.InsideLot(x, y) || (!erase && !tiles.Buildable(x, y, 1))) return Refused("unbuildable");
+            if (!erase && !SameCorners(x, y, reference)) return Refused("uneven");
             if (!erase && water?.IsWater(x, y, 1) == true) return Refused("water");
-            if (!erase && world.LotFoundation?.Occupies(x, y) == true) return Refused("foundation");
+            if (!erase && foundation is not null)
+            {
+                if (foundation.IsSteps(x, y) || foundation.RaisedHalf(x, y) != 0) return Refused("foundation");
+                if (foundation.Units(x, y) != height) return Refused("uneven");
+                foreach (var (dx, dy) in LotFoundation.Directions)
+                    if (pools.IsPool(x + dx, y + dy, 1) && foundation.Units(x + dx, y + dy) != height)
+                        return Refused("uneven");
+            }
             if (!erase && world.ObjectsAtTile(x, y, 1).Any(item =>
                     item[ObjectData.Hidden] == 0 && item.Definition[(int)ObjdField.Type] != CursorObjectType &&
                     !(item.Definition[(int)ObjdField.RoomSort] == 0 &&
                       (item.Definition[(int)ObjdField.BuildModeType] == WindowBuildModeType || item.TypeRecord?.AutonomyAlternativeTypeFlag == WindowBuildModeType))))
                 return Refused("occupied");
-            if (erase && DepoolRefusal(x, y, checkedPool) is { } refusal) return Refused(refusal);
+            if (erase && DepoolRefusal(x, y) is { } refusal) return Refused(refusal);
             if (!erase && WallBlocks(x, y, left, top, right, bottom)) return Refused("blocked-by-wall");
             changed.Add((x, y));
         }
@@ -58,40 +67,41 @@ public sealed class PoolTool(SimulationWorld world, LotFloors floors, LotPool po
             floors[x, y] = erase ? (ushort)0 : PoolPattern;
         }
         pools.RebuildDeck(tiles, terrain, walls, (x, y) => world.ObjectsAtTile(x, y, 1)
-            .Any(item => item[ObjectData.Hidden] == 0 && item.Definition[(int)ObjdField.Type] != CursorObjectType));
+            .Any(item => item[ObjectData.Hidden] == 0 && item.Definition[(int)ObjdField.Type] != CursorObjectType), foundation);
         if (charge != 0) budget.AlterFamilyBudget(ExpenseCategory, charge);
         return new PoolToolResult(true, erase ? "POOL_ERASE" : "POOL_RECT", changed.Count, charge, null, false,
             budget.ReadFamilyBudget());
     }
 
-    private string? DepoolRefusal(int x, int y, HashSet<(int X, int Y)> checkedPool)
-    {
-        if (checkedPool.Add((x, y)))
-        {
-            Queue<(int X, int Y)> pending = new();
-            pending.Enqueue((x, y));
-            while (pending.TryDequeue(out var tile))
-            {
-                if (world.ObjectsAtTile(tile.X, tile.Y, 1).Any(item => item is XPerson))
-                    return "pool-room-not-empty";
-                Visit(tile.X - 1, tile.Y);
-                Visit(tile.X + 1, tile.Y);
-                Visit(tile.X, tile.Y - 1);
-                Visit(tile.X, tile.Y + 1);
-            }
+    internal static bool IsAccessory(XObject item) =>
+        item.Definition[(int)ObjdField.RoomSort] == 0 &&
+        (item.Definition[(int)ObjdField.BuildModeType] == PoolAccessoryBuildModeType ||
+         item.TypeRecord?.AutonomyAlternativeTypeFlag == PoolAccessoryBuildModeType);
 
-            void Visit(int tx, int ty)
-            {
-                if (pools.IsPool(tx, ty, 1) && checkedPool.Add((tx, ty))) pending.Enqueue((tx, ty));
-            }
+    internal static bool HasLevelApproach(XObject item, ObjectPosition at, LotFoundation foundation)
+    {
+        if (at.Height != 1 || item.MultiTileMasterId != 0 || !IsAccessory(item)) return true;
+        foreach (var slot in item.RoutingSlots)
+        {
+            if (slot.Y <= 0 || (slot.Flags & 0xff) != 0) continue;
+            var landing = LotGeometry.SlotPosition(at, item[ObjectData.Direction], slot.X, slot.Y);
+            int x = landing.X >> 4, y = landing.Y >> 4;
+            if (foundation.IsSteps(x, y) || foundation.RaisedHalf(x, y) != 0 ||
+                foundation.TileTopLift(x, y) != foundation.TileTopLift(at.X >> 4, at.Y >> 4)) return false;
         }
-        return world.ObjectsAtTile(x, y, 1).Any(item =>
-                item[ObjectData.Hidden] == 0 && item.Definition[(int)ObjdField.Type] != CursorObjectType &&
-                ((item.Definition[(int)ObjdField.RoomSort] == 0 &&
-                  (item.Definition[(int)ObjdField.BuildModeType] == PoolAccessoryBuildModeType || item.TypeRecord?.AutonomyAlternativeTypeFlag == PoolAccessoryBuildModeType)) ||
-                 (isPoolAccessory?.Invoke(item.TypeRecord?.Key ?? 0) ?? false)))
-            ? "pool-accessory"
-            : null;
+        return true;
+    }
+
+    private string? DepoolRefusal(int x, int y)
+    {
+        foreach (var item in world.ObjectsAtTile(x, y, 1))
+        {
+            if (item[ObjectData.Hidden] != 0 || item.Definition[(int)ObjdField.Type] == CursorObjectType) continue;
+            if (IsAccessory(item) || (isPoolAccessory?.Invoke(item.TypeRecord?.Key ?? 0) ?? false))
+                return "pool-accessory";
+            return "pool-room-not-empty";
+        }
+        return null;
     }
 
     private bool WallBlocks(int x, int y, int left, int top, int right, int bottom)

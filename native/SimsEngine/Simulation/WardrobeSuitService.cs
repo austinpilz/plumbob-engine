@@ -346,7 +346,14 @@ public static class WardrobeSuitService
     public static bool GrowUp(SimulationWorld world, XPerson person, bool keepSkills = false, IReadOnlyList<string>? withoutLooks = null,
         Func<string?, IReadOnlyList<string>, string>? chooseHead = null)
     {
-        if (!PersonAgeCategory.IsChild(person) || person[PersonData.IsGhost] != 0) return false;
+        return PersonAgeCategory.IsChild(person) && ChangeAge(world, person, false, keepSkills, withoutLooks, null, null, chooseHead);
+    }
+
+    public static bool ChangeAge(SimulationWorld world, XPerson person, bool child, bool keepSkills,
+        IReadOnlyList<string>? withoutLooks, IReadOnlyList<string>? headLooks, IReadOnlyList<string>? bodyLooks,
+        Func<string?, IReadOnlyList<string>, string>? chooseHead)
+    {
+        if (PersonAgeCategory.IsPet(person) || person[PersonData.IsGhost] != 0) return false;
         var registry = world.ObjectRegistry;
         var entry = ResolvePersonEntry(registry, person);
         if (registry is null || entry is null || GetCatalog(registry) is null) return false;
@@ -355,26 +362,29 @@ public static class WardrobeSuitService
         PopulateContextFromEntry(registry, entry, world.Language, context, persistInitializedDefaults: false);
         var genderMode = ResolveGenderMode(context, person);
         if (genderMode is < 0 or > 1) return false;
-        var childHead = context.StringAt(0x03);
+        var currentHead = context.StringAt(0x03);
         context.SetString(0x0d, genderMode == 0 ? "male" : "female");
-        context.SetString(0x01, "adult");
-        context.SetString(0x0e, "27");
+        context.SetString(0x01, child ? "child" : "adult");
+        context.SetString(0x0e, child ? "9" : "27");
         foreach (var slot in GrownUpClearedSlots) context.SetString(slot, string.Empty);
 
         if (GetActionList(world, null, context, 0, headsList: true) is not { Entries.Count: > 0 } allHeads ||
             GetActionList(world, null, context, 0) is not { Entries.Count: > 0 } allBodies)
             return false;
-        var heads = WithoutLook(allHeads, withoutLooks);
-        var bodies = WithoutLook(allBodies, withoutLooks);
-        context.SetString(0x03, ChosenHead(world, childHead, heads, chooseHead));
+        var heads = headLooks is null ? WithoutLook(allHeads, withoutLooks) : WithLook(allHeads, headLooks);
+        if (heads.Count == 0) return false;
+        var bodies = bodyLooks is null ? WithoutLook(allBodies, withoutLooks) : WithLook(allBodies, bodyLooks);
+        if (bodies.Count == 0) bodies = allBodies.Entries.ToList();
+        context.SetString(0x03, ChosenHead(world, currentHead, heads, chooseHead));
         SetBody(context, genderMode, InteractionBehaviorActionQueryBuilder.BuildSelectedActionUpdate(
             bodies[(int)(world.NextRandom() % (uint)bodies.Count)]));
 
-        person[PersonData.PersonAge] = 27;
+        if (child != PersonAgeCategory.IsChild(person))
+            foreach (var field in keepSkills ? GrownUpJobFields : GrownUpJobAndSkillFields) person[field] = 0;
+        person[PersonData.PersonAge] = child ? (short)9 : (short)27;
         person[PersonData.CurrentOutfit] = 0;
         person.ClearExtraParts();
         person.PresentationCharacter = null;
-        foreach (var field in keepSkills ? GrownUpJobFields : GrownUpJobAndSkillFields) person[field] = 0;
         CommitContext(registry, entry, world.Language, context, person);
         world.SavePersonRecord(person);
         return true;

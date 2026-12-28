@@ -277,6 +277,7 @@ public sealed partial class GenerationsE2ETests
         var world = server.World!;
         var host = Host(server);
         long update = 0;
+        Assert.True(server.HandleJson("speed", new { value = 1 }).GetProperty("ok").GetBoolean());
         host.Tick(update);
         var stings = new List<(string Name, short Owner)>();
         var play = world.PlaySoundEvent;
@@ -322,6 +323,7 @@ public sealed partial class GenerationsE2ETests
         var world = server.World!;
         var host = Host(server);
         long update = 0;
+        Assert.True(server.HandleJson("speed", new { value = 1 }).GetProperty("ok").GetBoolean());
         host.Tick(update);
         var family = world.WalkOrder.OfType<XPerson>().Where(person => person[PersonData.FamilyNumber] > 0).ToArray();
         var star = family.First(person => !PersonAgeCategory.IsChild(person));

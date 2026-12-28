@@ -1054,6 +1054,7 @@ internal sealed partial class LiveController
             {
                 RoofAnswered(id, ok, evt);
                 WallScaffoldAnswered(id, ok, evt);
+                PoolPreviewAnswered(id, ok, evt);
                 FoundationQuoteAnswered(id, ok, evt);
             }
 

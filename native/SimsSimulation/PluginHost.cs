@@ -1311,6 +1311,9 @@ internal sealed class PluginHost : IDisposable
             return lot.BindSocialGesture(actorId, partnerId, sequence, onPartner, source, gesture, additive);
         }
 
+        public bool TrySetAgeGroup(short simId, PluginAgeGroup group, IReadOnlyList<string> elderHeads, IReadOnlyList<string> elderBodies) =>
+            WorldForApi7("Changing age") is PluginWorld lot && lot.TrySetAgeGroup(simId, group, Looks(elderHeads), Looks(elderBodies));
+
         public bool TryGrowUp(short simId, bool keepSkills = true, IReadOnlyList<string>? withoutLooks = null, bool afterAnimation = false) =>
             WorldForApi7("Growing up").TryGrowUp(simId, keepSkills, Looks(withoutLooks ?? []), afterAnimation);
 

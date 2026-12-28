@@ -31,6 +31,94 @@ internal sealed partial class SimulationServer
         return options.Paint(choice);
     }
 
+    private sealed record FenceEdit(uint Guid, byte Direction, UInt128 Paint, int Charge,
+        ObjectPosition[] Positions, BuildObjectToken[] Tokens) : IBuildHistoryEntry;
+
+    private ObjectPosition[]? FencePositions(JsonElement request, SimulationWorld current, ObjectEntry entry, ObjectPosition start)
+    {
+        if (!request.TryGetProperty("fenceX", out var end) || end.ValueKind == JsonValueKind.Null) return null;
+        var x = Coordinate(request, "fenceX");
+        var y = Coordinate(request, "fenceY");
+        if (!SpecialBuildCatalogPage.IsFence(entry) || (start.X != x && start.Y != y) ||
+            x < 0 || y < 0 || x >= LotWidth * 16 || y >= LotHeight * 16 ||
+            (x & 15) != 8 || (y & 15) != 8 || (start.X & 15) != 8 || (start.Y & 15) != 8)
+            throw new ArgumentException("Draw a straight fence within the lot.");
+        var dx = Math.Sign(x - start.X) * 16;
+        var dy = Math.Sign(y - start.Y) * 16;
+        var count = 1 + (Math.Abs(x - start.X) + Math.Abs(y - start.Y)) / 16;
+        var positions = new List<ObjectPosition>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var at = new ObjectPosition(start.X + i * dx, start.Y + i * dy, start.Height);
+            if (!current.ObjectsAtTile(at.X >> 4, at.Y >> 4, at.Height).Any(item =>
+                item.Position == at && item.TypeRecord?.Key == unchecked((int)entry.Guid))) positions.Add(at);
+        }
+        return positions.ToArray();
+    }
+
+    private static void JoinFence(SimulationWorld current, ObjectEntry entry, IReadOnlyList<XObject> pieces)
+    {
+        if (pieces.Count == 0 || pieces[0].TypeRecord?.BehaviorScope is not { } scope ||
+            scope.Find(SimulationWorld.FunctionTreeId(pieces[0], 1)) is not { } main) return;
+        foreach (var instruction in main.Instructions)
+        {
+            if (instruction.Opcode is < 4096 or >= 8192 ||
+                entry.File.Find(ResourceType.Bhav, instruction.Opcode)?.Label.StartsWith("update just me", StringComparison.OrdinalIgnoreCase) != true) continue;
+            foreach (var piece in pieces)
+                TreeRunner.RunWithParameters(current, piece, scope, (short)instruction.Opcode, piece.StackObjectKey, []);
+            break;
+        }
+    }
+
+    private XObject? ApplyFence(SimulationWorld current, FamilyBudget budget, FenceEdit fence, bool undo)
+    {
+        var charge = undo ? -fence.Charge : fence.Charge;
+        if (charge > budget.ReadFamilyBudget()) throw new InvalidOperationException("Insufficient family funds");
+        var items = new List<XObject>();
+        if (undo)
+        {
+            foreach (var token in fence.Tokens)
+                items.Add(current.ObjectById(token.CurrentId) ?? throw new InvalidOperationException("Fence is no longer on the lot"));
+            foreach (var item in items)
+            {
+                current.DemolishObject(item, runCleanup: true);
+                audio?.RemoveOwner(item.Id);
+                liveTokens.Remove(item.Id);
+            }
+        }
+        else
+        {
+            using var savedTypes = current.BeginSavedObjectTypeRegistrationScope();
+            try
+            {
+                foreach (var position in fence.Positions)
+                {
+                    var item = CreateAndPlaceBuildObject(current, fence.Guid, position, fence.Direction, null);
+                    item.Recolour = fence.Paint;
+                    items.Add(item);
+                }
+            }
+            catch
+            {
+                foreach (var item in items) current.DemolishObject(item, runCleanup: true);
+                throw;
+            }
+            savedTypes.Commit();
+            for (var i = 0; i < items.Count; i++)
+            {
+                fence.Tokens[i].CurrentId = items[i].Id;
+                liveTokens[items[i].Id] = fence.Tokens[i];
+            }
+        }
+        lot = LotTiles.RefreshStructuralFlags(lot!, current.WalkOrder);
+        RefreshWorldRoomMaps(current, lot);
+        budget.AlterFamilyBudget(7, charge);
+        lotValuationEdited = true;
+        FlushPendingLotUpdates(current);
+        if (!undo) JoinFence(current, registry!.Find(fence.Guid)!, items);
+        return undo ? null : items[0];
+    }
+
     private XObject BuyObject(JsonElement request, out int catalogPrice)
     {
         var current = world ?? throw new InvalidOperationException("There is no loaded native lot.");
@@ -70,6 +158,17 @@ internal sealed partial class SimulationServer
         IReadOnlyList<XObject>? group = null;
         XObject? item = null;
         var destination = new ObjectPosition(x, y, level);
+        if (FencePositions(request, current, entry, destination) is { } positions)
+        {
+            if (positions.Length == 0) throw new InvalidOperationException("There's already a fence here.");
+            catalogPrice = checked(price * positions.Length);
+            var edit = new FenceEdit(guid, directionFlag, paint, catalogPrice, positions,
+                positions.Select(_ => new BuildObjectToken(0)).ToArray());
+            var first = ApplyFence(current, budget, edit, false);
+            undoStack.Push(edit);
+            redoStack.Clear();
+            return first!;
+        }
         IffFile? previousLotBeforeFireplace = null;
         var lotBeforeBuy = lot;
         using var savedTypes = current.BeginSavedObjectTypeRegistrationScope();
@@ -1261,6 +1360,9 @@ internal sealed partial class SimulationServer
                     member.Recolour = undo ? paint.Before : paint.After;
                 break;
             }
+            case FenceEdit fence:
+                ApplyFence(current, budget, fence, undo);
+                break;
             case BuildObjectEdit change:
             {
                 var targetLot = undo ? change.LotBefore : change.LotAfter;
@@ -1438,7 +1540,7 @@ internal sealed partial class SimulationServer
         return new { applied = true, changed, charge = changed > 0 ? charge : 0, insufficientFunds = insufficient, refused, canUndo = undoStack.Count > 0, canRedo = redoStack.Count > 0, budget = budget.ReadFamilyBudget() };
     }
 
-    private object ArchitectureCommand(JsonElement request)
+    private object ArchitectureCommand(JsonElement request, bool previewPool = false)
     {
         var current = world ?? throw new InvalidOperationException("There is no loaded native lot.");
         var currentLot = lot ?? throw new InvalidOperationException("There is no loaded native lot.");
@@ -1447,6 +1549,8 @@ internal sealed partial class SimulationServer
         if (current.FamilyBudget is not FamilyBudget budget || (budget.ActiveFamily is null && current[SimulationGlobal.SimlessBuildMode] == 0))
             throw new InvalidOperationException("Architecture editing requires an active household");
         var command = request.TryGetProperty("command", out var commandValue) ? commandValue.GetString() : null;
+        if (previewPool && command is not ("POOL_RECT" or "POOL_ERASE"))
+            throw new ArgumentException("Unsupported pool preview command");
         if (command is "TERRAIN_RAISE" or "TERRAIN_FLATTEN" or "GRASS_DOT")
         {
             using var batchDoc = JsonSerializer.SerializeToDocument(new { commands = new[] { request } });
@@ -1508,7 +1612,8 @@ internal sealed partial class SimulationServer
             var poolFloors = LotFloors.Read(currentLot, 1);
             var poolLayer = LotPool.Read(currentLot);
             var poolTiles = EffectiveLotTiles(currentLot, current);
-            var poolTool = new PoolTool(current, poolFloors, poolLayer, poolTiles, LotTerrain.Read(currentLot), LotWalls.Read(currentLot, 1), poolCatalog, budget,
+            IFamilyBudget poolFunds = previewPool ? new QuotingFamilyBudget(budget) : budget;
+            var poolTool = new PoolTool(current, poolFloors, poolLayer, poolTiles, LotTerrain.Read(currentLot), LotWalls.Read(currentLot, 1), poolCatalog, poolFunds,
                 IsWaterBuildModeObject, LotWater.Read(currentLot));
             var poolX = Number("x");
             var poolY = Number("y");
@@ -1517,6 +1622,11 @@ internal sealed partial class SimulationServer
             if (Math.Abs((long)poolDeltaX) > 128 || Math.Abs((long)poolDeltaY) > 128)
                 throw new ArgumentException("Pool rectangle extent is outside the lot");
             var poolResult = poolTool.Rectangle(poolX, poolY, checked(poolX + poolDeltaX), checked(poolY + poolDeltaY), command == "POOL_ERASE");
+            if (previewPool)
+            {
+                poolPreview = poolResult.Applied ? (currentLot, poolLayer.WriteTo(poolFloors.WriteTo(currentLot))) : null;
+                return new { command, applied = poolResult.Applied, charge = poolResult.Charge, refused = poolResult.Refused };
+            }
             if (poolResult.Applied)
             {
                 var updated = poolLayer.WriteTo(poolFloors.WriteTo(currentLot));
@@ -1958,6 +2068,46 @@ internal sealed partial class SimulationServer
         return new { moved = true, objectID = (int)id, x = item.Position.X / 16f, y = item.Position.Y / 16f, level = item.Position.Height, canUndo = undoStack.Count > 0, canRedo = redoStack.Count > 0 };
     }
 
+    private object PreviewFence(SimulationWorld current, ObjectCatalogEntry catalogItem, ObjectPosition start,
+        ObjectPosition[] positions, int direction, UInt128 paint, int funds)
+    {
+        var valid = positions.Length > 0;
+        var pieces = new List<XObject>(positions.Length);
+        object? ghost = null;
+        try
+        {
+            foreach (var at in positions)
+            {
+                var piece = current.PlacementPreviewFactory?.Invoke(unchecked((int)catalogItem.Guid))
+                    ?? throw new ArgumentException("Object definition could not be loaded");
+                piece.Position = new ObjectPosition(-16, -16, at.Height);
+                current.Add(piece);
+                pieces.Add(piece);
+                current.InitializeCreatedObject(piece);
+                piece.Recolour = paint;
+                current.FaceCreatedObject(piece, [piece], (short)direction);
+                valid &= current.CanPlaceObjectFromEditor(piece, at, out _, out _);
+                current.SetObjectPosition(piece, at);
+                JoinFence(current, catalogItem.Source, [piece]);
+            }
+            JoinFence(current, catalogItem.Source, pieces);
+            if (pieces.Count > 0)
+                SceneExporter.TryBuildPlacementGhost(registry!, current, house, animationState, revision, SceneDirectory,
+                    pieces, positions[0].Height, cameraOrientation, LotWidth, out ghost);
+        }
+        finally
+        {
+            foreach (var piece in pieces) current.Remove(piece.Id);
+        }
+        var status = !valid ? "CannotPlace" : checked(catalogItem.Price * positions.Length) > funds ? "InsufficientFunds" : "Success";
+        if (positions.Length == 0) positions = [start];
+        return new
+        {
+            schemaVersion = 1, valid = status == "Success", status, direction = 1 << direction, ghost,
+            tiles = positions.Select(at => new { x = at.X >> 4, y = at.Y >> 4, level = at.Height }).ToArray(),
+        };
+    }
+
     private object PreviewObject(JsonElement request, bool cursor = false)
     {
         var current = world ?? throw new InvalidOperationException("There is no loaded native lot.");
@@ -2020,6 +2170,8 @@ internal sealed partial class SimulationServer
         object? ghost;
         object? wallPreview = null;
         var destination = new ObjectPosition(x, y, level);
+        if (catalogItem is not null && FencePositions(request, current, entry, destination) is { } positions)
+            return PreviewFence(current, catalogItem, destination, positions, direction, paint, budget.ReadFamilyBudget());
         IReadOnlyList<object> tiles;
         var effectivePrice = catalogItem?.Price ?? 0;
         try

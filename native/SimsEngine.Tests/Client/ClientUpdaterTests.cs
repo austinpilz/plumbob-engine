@@ -183,6 +183,83 @@ public sealed class ClientUpdaterTests
     }
 
     [Fact]
+    public void WindowsPayloadRequiresStartupShadersForEveryDriver()
+    {
+        string root = Directory.CreateTempSubdirectory("plumbob-shaders-").FullName;
+        try
+        {
+            WriteWindowsPayload(root, "new");
+            string Validate() => ClientUpdater.ValidateExtractedPayload(root, UpdateInstallKind.PortableDirectory);
+            Assert.Equal(root, Validate());
+            foreach (string file in Directory.GetFiles(Path.Combine(root, "Shaders")))
+            {
+                File.Delete(file);
+                Assert.Throws<InvalidDataException>(Validate);
+                File.WriteAllText(file, "");
+                Assert.Throws<InvalidDataException>(Validate);
+                File.WriteAllText(file, "new");
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WindowsUpdateInstallsOrRestoresTheWholeRelease(bool failAfterShaders)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        string temp = Directory.CreateTempSubdirectory("plumbob-swap-").FullName;
+        try
+        {
+            string root = Path.Combine(temp, "Plumbob Engine [test]");
+            WriteWindowsPayload(root, "old");
+            File.WriteAllText(Path.Combine(root, "personal.txt"), "keep");
+            string stage = Path.Combine(root, ".plumbob-update-test");
+            string payload = Path.Combine(stage, "extracted", "Plumbob Engine");
+            WriteWindowsPayload(payload, "new");
+            File.WriteAllText(Path.Combine(payload, "extra.dll"), "new");
+            if (failAfterShaders)
+            {
+                Directory.CreateDirectory(Path.Combine(payload, "ZConflict"));
+                File.WriteAllText(Path.Combine(root, "ZConflict"), "keep");
+            }
+
+            var target = ClientUpdater.ResolveInstallTarget(root);
+            var plan = new StagedUpdatePlan(target, stage, payload, []);
+            using var helper = ClientUpdater.LaunchDetachedSwapAndRelaunch(plan, 0, relaunch: false);
+            await helper.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.Equal(!failAfterShaders, helper.ExitCode == 0);
+            Assert.False(Directory.Exists(stage));
+            Assert.Equal(!failAfterShaders, File.Exists(Path.Combine(root, "extra.dll")));
+            Assert.Equal("keep", File.ReadAllText(Path.Combine(root, "personal.txt")));
+            string expected = failAfterShaders ? "old" : "new";
+            foreach (string file in new[] { "SimsSDL.exe", "SDL3.dll", "Shaders/sprite.vert.spv", "Packs/pack.json" })
+                Assert.Equal(expected, File.ReadAllText(Path.Combine(root, file)));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    private static void WriteWindowsPayload(string root, string version)
+    {
+        Directory.CreateDirectory(Path.Combine(root, "Packs"));
+        Directory.CreateDirectory(Path.Combine(root, "Shaders"));
+        foreach (string file in new[] { "SimsSDL.exe", "SDL3.dll", "Packs/pack.json" })
+            File.WriteAllText(Path.Combine(root, file), version);
+        foreach (string shader in new[] { "sprite.vert", "sprite.frag" })
+        foreach (string format in new[] { "spv", "dxbc", "dxil" })
+            File.WriteAllText(Path.Combine(root, "Shaders", $"{shader}.{format}"), version);
+    }
+
+    [Fact]
     public async Task DownloadAndStageAsync_RejectsHashMismatchAndZipSlipAndAppliesValidBundleSwap()
     {
         string temp = Path.Combine(Path.GetTempPath(), "sims-updater-stage-" + Guid.NewGuid().ToString("N"));

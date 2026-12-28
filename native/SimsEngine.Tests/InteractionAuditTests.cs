@@ -547,8 +547,10 @@ public sealed class InteractionAuditTests
         }
     }
 
-    [InstalledFact]
-    public void PoolSwimming_AdultUsesAdultSwimAnimations_SwimsMultipleLapsAndExitsLadder()
+    [InstalledTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PoolSwimming_AdultUsesAdultSwimAnimations_SwimsMultipleLapsAndExitsLadder(bool raised)
     {
         var gameDir = E2E.E2EHarness.RequireGameDir();
         var homePath = Path.Combine(gameDir, "UserData", "Houses", "House05.iff");
@@ -609,6 +611,14 @@ public sealed class InteractionAuditTests
             Call("\"op\":\"cheat\",\"command\":\"rosebud\"");
             Call("\"op\":\"cheat\",\"command\":\"rosebud\"");
             Call("\"op\":\"view\",\"editing\":true");
+            if (raised)
+            {
+                server.World!.FamilyBudget!.AlterFamilyBudget(0, -5000);
+                var slab = Call("\"op\":\"architecture\",\"command\":\"FOUNDATION_RECT\",\"x\":20,\"y\":33,\"level\":1,\"x2\":8,\"y2\":8,\"height\":4,\"pattern\":21");
+                Assert.True(slab.GetProperty("applied").GetBoolean(), slab.ToString());
+                var steps = Call("\"op\":\"architecture\",\"command\":\"FOUNDATION_STEPS\",\"x\":19,\"y\":37,\"level\":1,\"x2\":0,\"y2\":0,\"pattern\":21");
+                Assert.True(steps.GetProperty("applied").GetBoolean(), steps.ToString());
+            }
             var poolRes = Call("\"op\":\"architecture\",\"command\":\"POOL_RECT\",\"x\":22,\"y\":35,\"level\":1,\"x2\":4,\"y2\":4,\"pattern\":65535,\"style\":0");
             Assert.True(poolRes.GetProperty("applied").GetBoolean());
 
@@ -658,9 +668,21 @@ public sealed class InteractionAuditTests
             var sawAdultSwimLoop = false;
             var sawChildSwimClip = false;
             var sawPoolStandingBg = false;
+            var crossedSteps = false;
             for (var step = 0; step < 140; step++)
             {
-                server.BatchRun(20);
+                if (raised && !crossedSteps)
+                {
+                    for (var tick = 0; tick < 20; tick++)
+                    {
+                        server.BatchRun(1);
+                        if (world.LotFoundation!.IsSteps(mortimer.Position.X >> 4, mortimer.Position.Y >> 4))
+                            crossedSteps = true;
+                        if (world.LotFoundation.IsFoundation(mortimer.Position.X >> 4, mortimer.Position.Y >> 4))
+                            Assert.True(crossedSteps, "Mortimer reached the diving board without taking the steps.");
+                    }
+                }
+                else server.BatchRun(20);
                 var clip = mortimer.AnimationPlayback?.Clip.Name ?? "";
                 if (clip.StartsWith("c2o-pool-", StringComparison.OrdinalIgnoreCase)) sawChildSwimClip = true;
                 if (clip.Equals("a2o-pool-swim-loop", StringComparison.OrdinalIgnoreCase)) sawAdultSwimLoop = true;
@@ -671,6 +693,7 @@ public sealed class InteractionAuditTests
                 if (sawAdultSwimLoop && sawPoolStandingBg && distinctPoolPositions.Count >= 3)
                     break;
             }
+            if (raised) Assert.True(crossedSteps);
             Assert.False(sawChildSwimClip, "Adult Sim should never play child c2o-pool-* swim animations.");
             Assert.True(sawAdultSwimLoop, "Expected adult Sim to play a2o-pool-swim-loop.");
             Assert.True(sawPoolStandingBg, "Expected swimming adult Sim to switch background idle to a2o-pool-standing-loop.");

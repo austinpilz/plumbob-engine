@@ -2,6 +2,7 @@ using System.Numerics;
 
 namespace SimsNative.Plugins;
 
+public enum PluginAgeGroup { Child, Adult, Elder }
 public enum PluginYouthStage { Child, Toddler, Teen }
 
 /// <summary>Versions of the gameplay plugin contract that the native simulation host accepts.</summary>
@@ -237,6 +238,8 @@ public partial interface IPluginContext
     /// may take a new job later. False when the Sim has no job or is at work.
     /// </summary>
     bool TryRetire(short simId) => throw new NotSupportedException("Retiring needs API 7");
+
+    bool TrySetAgeGroup(short simId, PluginAgeGroup group, IReadOnlyList<string> elderHeads, IReadOnlyList<string> elderBodies) => false;
 
     void SetToddlerWalking(short simId, bool learned) { }
     void SetYouthStage(short simId, PluginYouthStage stage, string? outfit, bool celebrate = false) { }

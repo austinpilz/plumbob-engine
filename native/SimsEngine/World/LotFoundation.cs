@@ -30,18 +30,23 @@ public sealed class LotFoundation
     private readonly byte[] units;
     private readonly ushort[] patterns;
     private readonly TreadCovering[] treadCoverings;
+    private readonly Dictionary<int, (int Direction, ushort Pattern)> raisedSteps;
     private const int TreadOffset = 1 + TileCount * 10;
     private const int TreadKindOffset = TreadOffset + TileCount * 2;
+    private const int RaisedStepsOffset = TreadKindOffset + TileCount;
+    private const int RaisedStepSize = 5;
 
-    private LotFoundation(byte[] tiles, byte[] units, ushort[] patterns, TreadCovering[] treadCoverings)
+    private LotFoundation(byte[] tiles, byte[] units, ushort[] patterns, TreadCovering[] treadCoverings,
+        Dictionary<int, (int Direction, ushort Pattern)> raisedSteps)
     {
         this.tiles = tiles;
         this.units = units;
         this.patterns = patterns;
         this.treadCoverings = treadCoverings;
+        this.raisedSteps = raisedSteps;
     }
 
-    public static LotFoundation Empty() => new(new byte[TileCount], new byte[TileCount], new ushort[TileCount * 4], new TreadCovering[TileCount]);
+    public static LotFoundation Empty() => new(new byte[TileCount], new byte[TileCount], new ushort[TileCount * 4], new TreadCovering[TileCount], []);
 
     public static LotFoundation Read(IffFile lot)
     {
@@ -52,6 +57,14 @@ public sealed class LotFoundation
         var detailed = data[0] >= 2 && data.Length >= 1 + TileCount * 4;
         var perSide = data[0] == Version && data.Length >= TreadOffset;
         var hasTreads = perSide && data.Length >= TreadKindOffset;
+        if (hasTreads)
+            for (var offset = RaisedStepsOffset; offset + RaisedStepSize <= data.Length; offset += RaisedStepSize)
+            {
+                var index = BinaryPrimitives.ReadUInt16LittleEndian(data[offset..]);
+                var direction = data[offset + 2];
+                if (index >= TileCount || data[1 + index] != Raised || direction >= 4) continue;
+                result.raisedSteps[index] = (direction, Valid(BinaryPrimitives.ReadUInt16LittleEndian(data[(offset + 3)..])));
+            }
         for (var i = 0; i < TileCount; i++)
         {
             var value = data[1 + i];
@@ -80,9 +93,17 @@ public sealed class LotFoundation
     {
         if (!Any)
             return lot.Find(ChunkType, ChunkId) is null ? lot : lot.WithoutChunk(ChunkType, ChunkId);
-        var hasWallpaper = Array.Exists(treadCoverings, t => t.Wallpaper);
-        var hasTreads = hasWallpaper || Array.Exists(treadCoverings, t => t.Pattern != 0);
-        var data = new byte[hasWallpaper ? TreadKindOffset + TileCount : hasTreads ? TreadKindOffset : TreadOffset];
+        var hasTreadKinds = raisedSteps.Count > 0 || Array.Exists(treadCoverings, t => t.Wallpaper);
+        var hasTreads = hasTreadKinds || Array.Exists(treadCoverings, t => t.Pattern != 0);
+        var data = new byte[hasTreadKinds ? RaisedStepsOffset + raisedSteps.Count * RaisedStepSize : hasTreads ? TreadKindOffset : TreadOffset];
+        var offset = RaisedStepsOffset;
+        foreach (var (index, step) in raisedSteps)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(offset), (ushort)index);
+            data[offset + 2] = (byte)step.Direction;
+            BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(offset + 3), step.Pattern);
+            offset += RaisedStepSize;
+        }
         if (hasTreads)
             for (var i = 0; i < TileCount; i++)
             {
@@ -97,7 +118,7 @@ public sealed class LotFoundation
         return lot.WithAddedOrReplacedChunk(ChunkType, ChunkId, data, label: "foundation");
     }
 
-    public LotFoundation Clone() => new(tiles.ToArray(), units.ToArray(), patterns.ToArray(), treadCoverings.ToArray());
+    public LotFoundation Clone() => new(tiles.ToArray(), units.ToArray(), patterns.ToArray(), treadCoverings.ToArray(), new(raisedSteps));
 
     public bool Any => tiles.AsSpan().ContainsAnyExcept((byte)0);
 
@@ -117,7 +138,7 @@ public sealed class LotFoundation
         for (var dy = -1; dy <= 1; dy++)
         {
             int x = source.X + dx, y = source.Y + dy;
-            if (!InBounds(x, y) || (Value(x, y) != 0 && StepsDirection(x, y) < 0) || !reached.Add((x, y))) continue;
+            if (!InBounds(x, y) || IsFoundation(x, y) || !reached.Add((x, y))) continue;
             if (groundRooms is not null && FoundationTool.Indoor(groundRooms, x, y)) continue;
             (lifted ??= Clone()).Set(x, y, Raised, source.Units, DefaultPattern);
             if (builtAbove?.Invoke(x, y) == true) spreading.Enqueue((x, y, source.Units));
@@ -128,6 +149,8 @@ public sealed class LotFoundation
     public IEnumerable<ushort> Patterns()
     {
         var seen = new HashSet<ushort>();
+        foreach (var step in raisedSteps.Values)
+            if (seen.Add(step.Pattern)) yield return step.Pattern;
         foreach (var t in treadCoverings)
             if (t.Wallpaper && seen.Add(t.Pattern)) yield return t.Pattern;
         for (var i = 0; i < TileCount * 4; i++)
@@ -181,13 +204,29 @@ public sealed class LotFoundation
 
     public ushort SidePattern(int x, int y, int side)
     {
-        if (side is >= StepsSide and < TreadsSide && IsSteps(x, y)) side = StepPatternSide(RaisedHalf(x, y));
+        if (side is >= StepsSide and < TreadsSide && IsSteps(x, y))
+        {
+            if (raisedSteps.TryGetValue(x * LotWalls.Size + y, out var step)) return step.Pattern;
+            side = StepPatternSide(RaisedHalf(x, y));
+        }
         if (!InBounds(x, y) || tiles[x * LotWalls.Size + y] == 0 || side is < 0 or > 3) return DefaultPattern;
         return patterns[(x * LotWalls.Size + y) * 4 + side];
     }
 
     public bool SetSidePattern(int x, int y, int side, ushort pattern)
     {
+        if (side is >= StepsSide and < TreadsSide && IsSteps(x, y))
+        {
+            var tile = x * LotWalls.Size + y;
+            if (raisedSteps.TryGetValue(tile, out var step))
+            {
+                if (step.Pattern == Valid(pattern)) return false;
+                raisedSteps[tile] = (step.Direction, Valid(pattern));
+                Revision++;
+                return true;
+            }
+            side = StepPatternSide(RaisedHalf(x, y));
+        }
         if (!(IsFoundation(x, y) || IsSteps(x, y)) || side is < 0 or > 3) return false;
         var index = (x * LotWalls.Size + y) * 4 + side;
         if (patterns[index] == Valid(pattern)) return false;
@@ -307,10 +346,31 @@ public sealed class LotFoundation
 
     public bool Occupies(int x, int y) => Value(x, y) != 0;
 
-    public int StepsDirection(int x, int y) => Value(x, y) is var value and >= StepsBase and < StepsBase + 4 ? value - StepsBase : -1;
+    public int StepsDirection(int x, int y)
+    {
+        var value = Value(x, y);
+        if (value is >= StepsBase and < StepsBase + 4) return value - StepsBase;
+        return value == Raised && raisedSteps.TryGetValue(x * LotWalls.Size + y, out var step) ? step.Direction : -1;
+    }
 
-    public void SetFoundation(int x, int y, bool raised, int height = DefaultUnits, ushort pattern = DefaultPattern) =>
+    public int StepBaseUnits(int x, int y) => IsWholeFoundation(x, y) ? Units(x, y) : 0;
+
+    public int StepRiseUnits(int x, int y) => StepRiseUnits(x, y, StepsDirection(x, y));
+
+    internal int StepRiseUnits(int x, int y, int direction)
+    {
+        if (direction < 0) return HasDiagonalSteps(x, y) ? Units(x, y) : 0;
+        var (dx, dy) = Directions[direction];
+        return RaisedAtEdge(x + dx, y + dy, (direction + 2) & 3)
+            ? Math.Max(0, Units(x + dx, y + dy) - StepBaseUnits(x, y)) : 0;
+    }
+
+    public void SetFoundation(int x, int y, bool raised, int height = DefaultUnits, ushort pattern = DefaultPattern)
+    {
+        if (raised && !IsFoundation(x, y) && StepsDirection(x, y) is >= 0 and var direction)
+            raisedSteps[x * LotWalls.Size + y] = (direction, SidePattern(x, y, StepsSide));
         Set(x, y, raised ? Raised : (byte)0, height, pattern);
+    }
 
     public void SetHalfFoundation(int x, int y, int half, int height = DefaultUnits, ushort pattern = DefaultPattern)
     {
@@ -322,14 +382,29 @@ public sealed class LotFoundation
         if (!InBounds(x, y)) return;
         if (direction is < 0 or >= 4)
         {
-            Set(x, y, 0, 0, 0);
+            if (IsWholeFoundation(x, y))
+            {
+                var index = x * LotWalls.Size + y;
+                if (raisedSteps.Remove(index))
+                {
+                    treadCoverings[index] = default;
+                    Revision++;
+                }
+            }
+            else Set(x, y, 0, 0, 0);
             return;
         }
         var (dx, dy) = Directions[direction];
         var target = (x + dx) * LotWalls.Size + y + dy;
         var leads = IsFoundation(x + dx, y + dy);
-        Set(x, y, (byte)(StepsBase + direction), leads ? units[target] : DefaultUnits,
-            leads ? SidePattern(x + dx, y + dy, (direction + 2) & 3) : DefaultPattern);
+        var pattern = leads ? SidePattern(x + dx, y + dy, (direction + 2) & 3) : DefaultPattern;
+        if (IsWholeFoundation(x, y))
+        {
+            var index = x * LotWalls.Size + y;
+            raisedSteps[index] = (direction, raisedSteps.TryGetValue(index, out var step) ? step.Pattern : pattern);
+            Revision++;
+        }
+        else Set(x, y, (byte)(StepsBase + direction), leads ? units[target] : DefaultUnits, pattern);
     }
 
     private void Set(int x, int y, byte value, int height, ushort pattern)
@@ -337,6 +412,7 @@ public sealed class LotFoundation
         if (!InBounds(x, y)) return;
         Revision++;
         var index = x * LotWalls.Size + y;
+        if (value != Raised) raisedSteps.Remove(index);
         tiles[index] = value;
         if (!IsSteps(x, y)) treadCoverings[index] = default;
         units[index] = value == 0 ? (byte)0 : (byte)(HeightChoices.Contains(height) ? height : DefaultUnits);
@@ -345,13 +421,13 @@ public sealed class LotFoundation
 
     public float TileLift(int x, int y, float fx, float fy)
     {
-        if (IsFoundation(x, y))
+        var direction = StepsDirection(x, y);
+        if (direction < 0)
         {
+            if (!IsFoundation(x, y)) return 0f;
             if (InHalf(RaisedHalf(x, y), Math.Clamp(fx, 0f, 1f), Math.Clamp(fy, 0f, 1f))) return TileHeight(x, y);
             return DiagonalStepLift(x, y, fx - 0.5f, fy - 0.5f);
         }
-        var direction = StepsDirection(x, y);
-        if (direction < 0) return 0f;
         fx = Math.Clamp(fx, 0f, 1f);
         fy = Math.Clamp(fy, 0f, 1f);
         var rise = direction switch
@@ -361,8 +437,8 @@ public sealed class LotFoundation
             2 => fx,
             _ => fy,
         };
-        var height = Units(x, y);
-        return height * UnitHeight * StepFraction(rise, height);
+        var height = StepRiseUnits(x, y, direction);
+        return (StepBaseUnits(x, y) + height * StepFraction(rise, height)) * UnitHeight;
     }
 
     public static float StepFraction(float rise, int height)
@@ -434,10 +510,11 @@ public sealed class LotFoundation
         var direction = DirectionBetween(ax, ay, bx, by);
         var raisedA = direction < 0 ? IsFoundation(ax, ay) : RaisedAtEdge(ax, ay, direction);
         var raisedB = direction < 0 ? IsFoundation(bx, by) : RaisedAtEdge(bx, by, (direction + 2) & 3);
-        if (raisedA != raisedB)
-            return raisedA ? !StepsLeadTo(bx, by, ax, ay) : !StepsLeadTo(ax, ay, bx, by);
-        if (raisedA && Units(ax, ay) != Units(bx, by)) return true;
-        return StepsSideBlocked(ax, ay, bx, by) || StepsSideBlocked(bx, by, ax, ay);
+        if (StepsSideBlocked(ax, ay, bx, by) || StepsSideBlocked(bx, by, ax, ay)) return true;
+        var a = raisedA ? Units(ax, ay) : 0;
+        var b = raisedB ? Units(bx, by) : 0;
+        if (a == b) return false;
+        return a > b ? !StepsLeadTo(bx, by, ax, ay) : !StepsLeadTo(ax, ay, bx, by);
     }
 
     private bool StepsLeadTo(int sx, int sy, int fx, int fy)

@@ -208,6 +208,25 @@ internal sealed partial class PluginWorld(
         });
     }
 
+    internal bool TrySetAgeGroup(short simId, PluginAgeGroup group, IReadOnlyList<string> elderHeads, IReadOnlyList<string> elderBodies)
+    {
+        var person = HouseholdSim(simId);
+        if (AwayLot || !Enum.IsDefined(group) || person[PersonData.IsPersonAtWorkSchool] != 0 ||
+            person.NativeOutfitTransitionActive || person.PendingYouth != null || person.ToddlerCarry != null ||
+            person.Crib != null || registry() is not { GameRoot: { } root } catalog) return false;
+
+        var elder = group == PluginAgeGroup.Elder;
+        var geometry = AvatarSceneGeometry.For(root, catalog);
+        if (!WardrobeSuitService.ChangeAge(World, person, group == PluginAgeGroup.Child, true,
+                group == PluginAgeGroup.Adult ? [.. elderHeads, .. elderBodies] : null,
+                elder ? elderHeads : null, elder ? elderBodies : null,
+                (current, candidates) => HeadResemblance.Choose(geometry.TryReadBitmap, current, candidates,
+                    unchecked((uint)(person.TypeRecord?.Key ?? 0)), byHair: !elder))) return false;
+        person.ToddlerClips = null;
+        AvatarSceneGeometry.DressYouth(person, YouthStage.Child, null);
+        return true;
+    }
+
     public bool TryGrowUp(short simId, bool keepSkills, IReadOnlyList<string>? withoutLooks, bool afterAnimation)
     {
         var person = HouseholdSim(simId);

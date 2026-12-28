@@ -9,6 +9,8 @@ internal static partial class RouteExecutor
     internal static SelectedRouteGoal? SelectDestination(SimulationWorld world, XPerson person, XObject anchor,
         RoutingSlotRequest slot, TreeStack? stack = null)
     {
+        if (world.LotFoundation is { Any: true } foundation &&
+            !SimsEngine.World.PoolTool.HasLevelApproach(anchor, anchor.Position, foundation)) return null;
         var orientation = (slot.Flags & 0x0200) != 0 ? (short)0 : anchor[ObjectData.Direction];
         var center = LotGeometry.SlotPosition(RouteAnchorOrigin(world, anchor, slot), orientation, slot.X, slot.Y);
         if (person.NativeRoute?.PendingPortalId == anchor.Id &&

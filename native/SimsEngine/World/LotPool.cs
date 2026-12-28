@@ -80,7 +80,7 @@ public sealed class LotPool
     }
 
     public void RebuildDeck(LotTiles lotTiles, LotTerrain terrain, LotWalls walls,
-        Func<int, int, bool>? hasBlockingObject = null)
+        Func<int, int, bool>? hasBlockingObject = null, LotFoundation? foundation = null)
     {
         for (var i = 0; i < tiles.Length; i++)
             if (tiles[i] == PoolDeck) tiles[i] = NoPool;
@@ -95,6 +95,8 @@ public sealed class LotPool
                 var nx = x + dx;
                 var ny = y + dy;
                 if (!InBounds(nx, ny)) continue;
+                if (foundation is not null && (foundation.IsSteps(nx, ny) || foundation.RaisedHalf(nx, ny) != 0 ||
+                    foundation.Units(nx, ny) != foundation.Units(x, y))) continue;
                 var neighbourIndex = nx * LotWalls.Size + ny;
                 if (tiles[neighbourIndex] <= PoolDeck)
                 {

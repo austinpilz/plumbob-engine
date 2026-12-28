@@ -97,7 +97,7 @@ public sealed class MarriageTests
         }
     }
 
-    private static XPerson VisitingNeighbor(SimulationWorld world, XPerson host, int key)
+    internal static XPerson VisitingNeighbor(SimulationWorld world, XPerson host, int key)
     {
         var visitor = Assert.IsType<XPerson>(world.ObjectFactory!(key));
         world.Add(visitor);

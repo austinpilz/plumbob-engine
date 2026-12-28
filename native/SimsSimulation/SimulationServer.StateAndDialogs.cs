@@ -1126,6 +1126,8 @@ internal sealed partial class SimulationServer
         var queued = new List<object>();
         if (person.CurrentActionRecord is { Owner: not null, Secondary: not null } current)
             queued.Add(DescribeAction(current, person, true));
+        if (person.Conversation is { } chat && person.CurrentActionRecord?.Owner == null)
+            AddCare(chat.Partner(person), ConversationLabel(false), chat.Token(person), person.NativeRoute == null, false);
         if (person.ToddlerCarry is { ShowingCare: true, Title: { } title } care)
             AddCare(person == care.Actor ? care.Child : care.Actor, title, care.Token, care.Frame > 0, care.Cancelling, !care.Finishing);
         if (person.Huggle is { } hug)

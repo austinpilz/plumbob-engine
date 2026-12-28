@@ -17,7 +17,7 @@ internal static class SpecialBuildCatalogPage
             "A raised stone base that lifts a house above the yard. Drag across level ground to lay it out, even under rooms that are already built. Pick a height and a stone or siding for the sides first. Hold Ctrl and drag to take it away.",
             FoundationTool.TilePrice),
         ("Foundation Steps",
-            "A short flight of steps up to a foundation. Click a tile right beside a foundation to build steps leading onto it, or drag along the edge for a wider flight. At a diagonal entrance, click the foundation under the door. Click straight steps again to turn them. Hold Ctrl and click to remove them.",
+            "Click the ground or a lower foundation beside a higher one to add steps. Drag along the edge for a wider flight. At a diagonal entrance, click the foundation under the door. Click straight steps again to turn them. Hold Ctrl and click to remove them.",
             FoundationTool.StepsPrice),
         ("Raise House",
             "Sets a whole house on a foundation in one go, with steps outside each door. Click inside any room of the house. Pick a height and a stone or siding for the sides first. Hold Ctrl and click to lower the house back to the ground.",
@@ -56,6 +56,10 @@ internal static class SpecialBuildCatalogPage
         };
     }
 
+    internal static bool IsFence(ObjectEntry entry) =>
+        entry.Definition[ObjdField.RoomSort] == 0 && entry.Definition[ObjdField.BuildModeType] == 6 &&
+        entry.Definition[ObjdField.MasterId] == 0 && entry.Chunk.Label.StartsWith("Fence - ", StringComparison.OrdinalIgnoreCase);
+
     public static object WallStyles(string game, ObjectRegistry registry, byte language, int offset, int count, string session, CatalogFocus focus = default)
     {
         Validate(offset, count);
@@ -83,6 +87,7 @@ internal static class SpecialBuildCatalogPage
                 id,
                 pattern = (int?)pattern,
                 guid = (uint?)null,
+                fence = false,
                 name,
                 description,
                 price,
@@ -106,6 +111,7 @@ internal static class SpecialBuildCatalogPage
                 id = 0,
                 pattern = (int?)null,
                 guid = (uint?)source.Guid,
+                fence = IsFence(source),
                 name = source.CatalogString(0, language) ?? source.Chunk.Label,
                 description = source.CatalogString(1, language) ?? "",
                 price = (int)definition[ObjdField.Price],

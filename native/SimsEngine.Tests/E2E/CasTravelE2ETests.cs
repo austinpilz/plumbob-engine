@@ -650,6 +650,33 @@ public sealed class CasTravelE2ETests
     }
 
     [Fact]
+    public void BulldozingTheBeachKeepsTheWaterfrontAndRecoversOldEmptySaves()
+    {
+        const short house = 47;
+        var game = E2EHarness.RequireGameDir(house);
+        using var profile = E2EHarness.CreateIsolatedProfile(game, house);
+        var path = Path.Combine(profile.UserData, "Houses", "House47.iff");
+        var original = IffFile.Open(path);
+        var water = LotWater.Read(original);
+        var tiles = LotTiles.Read(original);
+        var shore = (from x in Enumerable.Range(1, 62) from y in Enumerable.Range(1, 62)
+                     where water.IsWater(x, y) && !tiles.InsideLot(x, y) select (x, y)).ToArray();
+        Assert.NotEmpty(shore);
+        NeighborhoodEdits.Bulldoze(profile.UserData, game, house, mapMode: 3);
+        var cleared = IffFile.Open(path);
+        var saved = LotWater.Read(cleared);
+        Assert.All(shore, tile => Assert.True(saved.IsWater(tile.x, tile.y)));
+        for (var x = 0; x < 64; x++)
+        for (var y = 0; y < 64; y++) saved.ClearWater(x, y);
+        var dry = saved.WriteTo(cleared);
+        var repaired = NeighborhoodEdits.RestoreWaterfront(dry, game, house);
+        var restored = LotWater.Read(repaired);
+        Assert.All(shore, tile => Assert.True(restored.IsWater(tile.x, tile.y)));
+        Assert.Same(repaired, NeighborhoodEdits.RestoreWaterfront(repaired, game, house));
+        Assert.Same(dry, NeighborhoodEdits.RestoreWaterfront(dry, game, 5));
+    }
+
+    [Fact]
     public void CommunityLotKeepsRoadBoundaryAndSavedConstructionAfterBulldozing()
     {
         const short house = 75;

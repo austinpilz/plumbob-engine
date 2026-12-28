@@ -419,6 +419,42 @@ internal static class NeighborhoodEdits
         return new { evicted = (int)familyChunkId, house, removedObjects = removed };
     }
 
+    internal static IffFile RestoreWaterfront(IffFile lot, string game, int house)
+    {
+        if (house is < 1 or > 99 || SceneExporter.TerrainType((short)house) != 1) return lot;
+        var tiles = LotTiles.Read(lot);
+        var water = LotWater.Read(lot);
+        for (var x = 1; x < LotWalls.Size - 1; x++)
+        for (var y = 1; y < LotWalls.Size - 1; y++)
+            if (water.IsWater(x, y) && !tiles.InsideLot(x, y)) return lot;
+
+        var path = NeighborhoodExport.ResolveUserFile(Path.Combine(game, "TemplateUserData"), game,
+            Path.Combine("Houses", $"House{house:D2}.iff"));
+        if (path is null) return lot;
+        var original = IffFile.Open(path);
+        static int Size(IffFile file) => file.OfType(ResourceType.Parse("SIMI")).FirstOrDefault() is { } chunk
+            ? SimulationState.Read(file, chunk).Globals.ElementAtOrDefault((int)SimulationGlobal.LotSize) : 0;
+        var size = Size(lot);
+        if (size is < 4 or > LotWalls.Size || size != Size(original)) return lot;
+        var shore = LotWater.Read(original);
+        var originalTiles = LotTiles.Read(original);
+        var originalFloors = LotFloors.Read(original, 1);
+        var floors = LotFloors.Read(lot, 1);
+        var pools = LotPool.Read(lot);
+        var foundation = LotFoundation.Read(lot);
+        var changed = false;
+        for (var x = 1; x < size - 1; x++)
+        for (var y = 1; y < size - 1; y++)
+        {
+            if (!shore.IsWater(x, y) || originalTiles.InsideLot(x, y) || tiles.InsideLot(x, y) ||
+                (floors[x, y] != 0 && floors[x, y] != originalFloors[x, y]) ||
+                pools.Occupies(x, y, 1) || foundation.Occupies(x, y)) continue;
+            water.SetWater(x, y);
+            changed = true;
+        }
+        return changed ? water.WriteTo(lot) : lot;
+    }
+
     internal static object Bulldoze(string userPath, string game, int house, byte language = 1, int mapMode = 1)
     {
         var zoning = NeighborhoodExport.ReadZoningDictionary(userPath, game);

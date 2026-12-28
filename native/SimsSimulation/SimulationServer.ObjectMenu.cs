@@ -5,6 +5,30 @@ namespace SimsSimulation;
 
 internal sealed partial class SimulationServer
 {
+    private (XPerson Host, XPerson Guest, int Sequence)? ConversationChoice(XPerson actor, XObject target)
+    {
+        if (target is not XPerson other || !IsHouseholdPerson(actor) ||
+            !(IsHouseholdPerson(other) || other[PersonData.PersonType] is 0 or 1 && other[PersonData.GreetStatus] != 0)) return null;
+        if (GroupConversation.Offer(other, actor) is int join) return (other, actor, join);
+        if (GroupConversation.Offer(actor, other) is int invite) return (actor, other, invite);
+        return null;
+    }
+
+    private string ConversationLabel(bool invite) => language switch
+    {
+        3 => invite ? "Inviter à discuter" : "Participer à la discussion",
+        4 => invite ? "Zum Gespräch einladen" : "Mitreden",
+        5 => invite ? "Invita a conversare" : "Unisciti alla conversazione",
+        6 => invite ? "Invitar a charlar" : "Unirse a la conversación",
+        7 => invite ? "Uitnodigen voor gesprek" : "Meepraten",
+        8 => invite ? "Invitér til samtale" : "Deltag i samtalen",
+        9 => invite ? "Bjud in till samtalet" : "Delta i samtalet",
+        10 => invite ? "Inviter til samtalen" : "Bli med i samtalen",
+        11 => invite ? "Kutsu keskusteluun" : "Liity keskusteluun",
+        14 => invite ? "Convidar para conversar" : "Entrar na conversa",
+        _ => invite ? "Invite to Join" : "Join Conversation"
+    };
+
     private ActionQueueSlot? JoinChoice(XPerson actor, XObject target)
     {
         if (world?.FanSeasons is null || target is not XPerson guest || !IsHouseholdPerson(actor) ||
@@ -49,6 +73,12 @@ internal sealed partial class SimulationServer
             });
         var join = JoinChoice(actor, target);
         object[] entries = [.. nativeEntries, .. pluginEntries, .. VisitMenuEntries(actor, clicked), .. PhoneMenuEntries(actor, target)];
+        if (ConversationChoice(actor, target) is { } chat)
+            entries = [new
+            {
+                name = ConversationLabel(chat.Host == actor), interaction = 0, param0 = 0, global = false,
+                objectID = target.Id, conversation = chat.Sequence
+            }, .. entries];
         if (join?.Owner is { } group)
         {
             var label = registry?.Find(0x33ad9d51)?.File is { } carolers && carolers.Find(SimsEngine.Formats.ResourceType.Str, 302) is { } labels

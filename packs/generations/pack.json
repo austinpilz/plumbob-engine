@@ -47,8 +47,8 @@
   ],
   "cheats": [
     {
-      "usage": "age [days]",
-      "description": "Shows the selected Sim's age, or adds days to it"
+      "usage": "age [days|toddler|child|adult|elder]",
+      "description": "Set a life stage or add or subtract days, even while paused."
     }
   ]
 }

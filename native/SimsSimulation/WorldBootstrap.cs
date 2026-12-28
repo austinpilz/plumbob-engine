@@ -119,6 +119,8 @@ internal sealed record WorldBootstrap(
         var library = GetOrLoadGlobalLibrary(gameRoot);
         Mark("global library open");
         var lot = preloadedLot ?? IffFile.Open(fullLotPath);
+        var house = lotKey ?? ParseHouseNumber(fullLotPath);
+        lot = NeighborhoodEdits.RestoreWaterfront(lot, gameRoot, house);
         var remappedByTypeIndex = new Dictionary<short, (uint From, uint To)>();
         if (objectMigrations is { Count: > 0 } && lot.OfType(ResourceType.Parse("objt")).FirstOrDefault() is { } objtChunk)
         {
@@ -172,7 +174,6 @@ internal sealed record WorldBootstrap(
         SavedLotObjectLoader.RepairLegacyMissingMotiveChanges(world);
         Mark("career catalog load");
         Neighborhoods.LoadScriptVariables(world, neighborhood, neighborhoodPath);
-        var house = lotKey ?? ParseHouseNumber(fullLotPath);
         world.ActiveLotNumber = house;
         var isNonResidentialLot =
             (house > 0 && Neighborhoods.IsCommunityLot(userData, checked((short)house))) ||

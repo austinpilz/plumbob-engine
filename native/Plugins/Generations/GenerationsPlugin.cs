@@ -503,26 +503,64 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
     public string? OnCheat(string command, string[] args)
     {
         if (command != "age") return null;
-        const string usage = "Cheat Error: Usage: age [days]";
+        const string usage = "Usage: age [days|toddler|child|adult|elder]";
         if (args.Length > 1) throw new ArgumentException(usage);
         var lot = context.Simulation;
-        if (lot.House <= 0 || lot.AwayLot) return "Sims only age at home.";
-        var sim = lot.AllSims.FirstOrDefault(candidate => candidate.ObjectId == lot.SelectedSimId && candidate.Household &&
-                                                          !candidate.Dog && !candidate.Cat);
-        if (sim is null) return "Select a Sim first.";
+        if (lot.House <= 0 || lot.SimlessBuildMode || lot.AwayLot) throw new ArgumentException("Select a Sim at home.");
+        var sims = lot.AllSims.Where(sim => sim.Household && !sim.Dog && !sim.Cat && sim.Guid != 0).ToList();
+        var sim = sims.FirstOrDefault(candidate => candidate.ObjectId == lot.SelectedSimId)
+            ?? throw new ArgumentException("Select a Sim first.");
         var people = PeopleStore.Read(context.NeighborhoodValues);
-        if (!people.TryGetValue(sim.Guid, out var person)) return "This Sim has no age yet.";
-        if (args.Length == 1)
+        var span = Span;
+        if (sims.Any(member => !people.ContainsKey(member.Guid))) Enroll(lot, sims, people, span);
+        var person = people[sim.Guid];
+        if (args.Length == 0) return $"{sim.Name} is {person.Days} days old.";
+        if (sim.AtWorkOrSchool || dying.ContainsKey(sim.Guid)) throw new ArgumentException("This Sim can't change age right now.");
+
+        var numeric = int.TryParse(args[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var days);
+        var target = args[0].ToLowerInvariant() switch
         {
-            if (!Aging) return "Turn on Aging in the settings first.";
-            if (!int.TryParse(args[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var days) ||
-                days is < -10000 or > 10000)
-                throw new ArgumentException(usage);
-            person.Days = Math.Max(0, person.Days + days);
-            if (person.Child && person.Days < Span.SchoolStart) person.FromCrib = true;
-            PeopleStore.Write(context.NeighborhoodValues, people);
-            lastPublished = null;
+            "toddler" => 0,
+            "child" => span.SchoolStart,
+            "adult" => span.ChildDays,
+            "elder" => span.ElderStart,
+            _ when numeric && days is >= -10000 and <= 10000 => (int)Math.Clamp((long)person.Days + days, 0, int.MaxValue),
+            _ => throw new ArgumentException(usage)
+        };
+        var child = target < span.ChildDays && (!numeric || sim.Child);
+        var elder = !child && target >= span.ElderStart;
+        var immediate = !numeric || lot.Paused || !Aging;
+        if (immediate && (child != sim.Child || elder != person.Elder))
+        {
+            var group = child ? PluginAgeGroup.Child : elder ? PluginAgeGroup.Elder : PluginAgeGroup.Adult;
+            if (!context.TrySetAgeGroup(sim.ObjectId, group, configuration.ElderLooks.Heads, configuration.ElderLooks.Bodies))
+                throw new ArgumentException("This Sim can't change age right now.");
+            if (elder && sim.Career is { IsSchool: false, Salary: > 0 } career && context.TryRetire(sim.ObjectId))
+                person.Pension = career.Salary.Value / 2;
+            if (!elder) person.Pension = 0;
+            person.Elder = elder;
+            person.Child = child;
+            person.FromCrib = false;
+            person.Carrier = 0;
+            if (elder)
+            {
+                var manner = manners[sim.ObjectId] = new(lot, (float)configuration.ElderPace) { Active = sim.Active };
+                context.SetManner(sim.ObjectId, manner);
+            }
+            else if (manners.Remove(sim.ObjectId)) context.SetManner(sim.ObjectId, null);
+            sims[sims.IndexOf(sim)] = sim = sim with { Child = child };
         }
+
+        person.Days = target;
+        person.Partied = false;
+        if (sim.Child && target < span.ChildDays)
+        {
+            if (target < span.SchoolStart) person.FromCrib = true;
+            ApplyYouth(sim, StageOf(person, span), false, person);
+        }
+        PeopleStore.Write(context.NeighborhoodValues, people);
+        familyTree = people;
+        PublishClientState(lot, sims, people);
         return $"{sim.Name} is {person.Days} days old.";
     }
 

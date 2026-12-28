@@ -1125,6 +1125,13 @@ internal sealed partial class LiveController
 
         if (_placementAnchor is { } anchor)
         {
+            if (DrawingFence)
+            {
+                var end = FenceEnd(point);
+                if (end is { } to) Ui.Buy.Selection.Face(to.X - anchor.Tile.X, to.Y - anchor.Tile.Y);
+                UpdatePlacement(anchor.Point, fenceEnd: end);
+                return;
+            }
             if (Renderer.GroundTileAt(Simd(point), SimdCanvas) is { } tile
                 && Ui.Buy.Selection.Face(tile.X - anchor.Tile.X, tile.Y - anchor.Tile.Y))
             {
@@ -1151,7 +1158,7 @@ internal sealed partial class LiveController
             return false;
         }
 
-        _placementAnchor = (point, tile);
+        _placementAnchor = (point, DrawingFence ? Renderer.FloorHitAt(Simd(point), SimdCanvas)?.Tile ?? tile : tile);
         return true;
     }
 
@@ -1337,9 +1344,11 @@ internal sealed partial class LiveController
 
         if (_placementAnchor is { } anchor)
         {
+            var fence = DrawingFence;
+            var end = fence ? FenceEnd(point) : null;
             _placementAnchor = null;
             string? moveBefore = _pendingMoveRequest;
-            EditObject(anchor.Point);
+            if (!fence || end is not null) EditObject(anchor.Point, end == anchor.Tile ? null : end);
             if (string.Equals(_pendingMoveRequest, moveBefore, StringComparison.Ordinal))
             {
                 UpdatePlacement(point);
@@ -1748,6 +1757,7 @@ internal sealed partial class LiveController
                             ChooseBuildKind(kindAction.Value);
                             break;
                         case OriginalBuildOverlay.Action.Select selectPattern:
+                            ClearPoolPreview();
                             Ui.Buy.CancelSelection();
                             _desiredPlacement = null;
                             _checkedPlacement = null;
@@ -1797,6 +1807,7 @@ internal sealed partial class LiveController
                             ChooseDormerWindow(dormerWindow.Guid);
                             break;
                         case OriginalBuildOverlay.Action.SelectObject selectObj:
+                            ClearPoolPreview();
                             ClearBuildCursor();
                             if (_floorBrush is not null)
                             {
@@ -3134,6 +3145,7 @@ internal sealed partial class LiveController
         _sampleView = null;
         _sampleTarget = null;
         _sampleOnResponse = false;
+        ClearPoolPreview();
         ClearBuildCursor();
         if (_floorBrush is not null)
         {

@@ -289,7 +289,7 @@ internal static partial class SceneExporter
                         foreach (var (texture, list) in face) AddMesh(texture, list, x, y, order + 0.25f, sideOf: diagonalSide);
                     }
                 }
-                if (!foundation.HasDiagonalSteps(x, y)) continue;
+                if (!foundation.IsSteps(x, y)) continue;
             }
 
             var facing = foundation.StepsDirection(x, y);
@@ -298,9 +298,12 @@ internal static partial class SceneExporter
             var raisedHalf = foundation.RaisedHalf(x, y);
             var front = diagonal ? LotFoundation.Outward(raisedHalf) : LotFoundation.Directions[(facing + 2) & 3];
             var (fx, fy) = (-front.Item1, -front.Item2);
-            var stepsHeight = foundation.TileHeight(x, y);
-            var stepsPattern = foundation.SidePattern(x, y, LotFoundation.StepPatternSide(raisedHalf));
-            var count = LotFoundation.StepCount(foundation.Units(x, y));
+            var riseUnits = foundation.StepRiseUnits(x, y);
+            if (riseUnits == 0) continue;
+            var baseHeight = foundation.StepBaseUnits(x, y) * LotFoundation.UnitHeight;
+            var stepsHeight = riseUnits * LotFoundation.UnitHeight;
+            var stepsPattern = foundation.SidePattern(x, y, LotFoundation.StepsSide);
+            var count = LotFoundation.StepCount(riseUnits);
             var treads = new List<Vertex>();
             var stone = new Dictionary<int, List<Vertex>>[4];
             Dictionary<int, List<Vertex>> Stone((int X, int Y) normal) =>
@@ -320,8 +323,8 @@ internal static partial class SceneExporter
             {
                 var r0 = step / (float)count;
                 var r1 = (step + 1) / (float)count;
-                var lift = stepsHeight * (step + 1) / count;
-                var below = stepsHeight * step / count;
+                var lift = baseHeight + stepsHeight * (step + 1) / count;
+                var below = baseHeight + stepsHeight * step / count;
                 if (diagonal)
                 {
                     Vertex Tread(float rise, float across)
@@ -354,8 +357,9 @@ internal static partial class SceneExporter
                 {
                     if (!FacesCamera(normal.Item1, normal.Item2)) continue;
                     if (!diagonal && foundation.StepsDirection(x + normal.Item1, y + normal.Item2) == facing &&
-                        foundation.Units(x + normal.Item1, y + normal.Item2) == foundation.Units(x, y)) continue;
-                    Vertical(Stone(normal), stepsPattern, normal, Local(r0, across), Local(r1, across), 0, lift);
+                        foundation.StepBaseUnits(x + normal.Item1, y + normal.Item2) == foundation.StepBaseUnits(x, y) &&
+                        foundation.StepRiseUnits(x + normal.Item1, y + normal.Item2) == riseUnits) continue;
+                    Vertical(Stone(normal), stepsPattern, normal, Local(r0, across), Local(r1, across), baseHeight, lift);
                 }
             }
             var material = foundation.Covering(x, y);
