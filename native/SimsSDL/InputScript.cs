@@ -1372,6 +1372,7 @@ internal sealed class InputScript
                 IReadOnlyList<int> simIds = live.ScriptSimIDs;
                 return live.Ui.ShowsLot && live.ScriptSceneReady && simIds.Count > 0 && simIds.All(live.ScriptSceneContains);
             }
+            case "adjacent-lots": return live.Renderer.NeighborLotCount > 0;
             case "scene": return live.Ui.ShowsLot && live.ScriptSceneReady;
             case "menu": return live.Ui.PieMenu is not null;
             case "lit": return live.Renderer.HighlightedObjects.Count > 0;

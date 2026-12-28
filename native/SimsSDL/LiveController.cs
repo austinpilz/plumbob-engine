@@ -229,6 +229,7 @@ internal sealed partial class LiveController
     private bool _liveModePaused;
     private string? _localDialogToken;
     private Action<byte>? _localDialogResponse;
+    private bool _refreshDialogsAfterLocal;
     private HashSet<string> _answeredDialogs = new(StringComparer.Ordinal);
     public CGPoint? Pointer { get; private set; }
     private CGSize _canvas = new(1, 1);

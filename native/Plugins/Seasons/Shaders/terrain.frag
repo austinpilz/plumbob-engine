@@ -32,8 +32,6 @@ void main() {
     float value = 127.0 - inGrass * 255.0;
     float growth = clamp((value + 73.0) / 158.0, 0.0, 1.0);
 
-    // Keep Sims 1's exact hill lighting and soil-to-grass vertex harmony, with only a subtle clean green lift
-    // where the vertex itself is healthy green lawn (0% effect on brown soil, sand, or snow terrain).
     float greenness = smoothstep(0.005, 0.032, inLight.g - inLight.r)
                     * smoothstep(0.08, 0.18, inLight.g - inLight.b) * growth;
     vec3 lightCol = clamp(mix(inLight.rgb, inLight.rgb * vec3(0.95, 1.04, 0.96) + vec3(0.0, 0.010, 0.002), 0.60 * greenness), 0.0, 1.0);
@@ -70,32 +68,36 @@ void main() {
         float coverage = 1.0 - exp(-density);
         float fleck = grain < coverage ? rand01(ivec2(floor(p)), 18u) * 0.47 : fineGrain;
         vec3 shortGrass = mix(turfSrgb, mix(lightCol, darkCol, fleck), 0.68);
-        if (zoom < 3) {
+        if (zoom < 3 || bladeLod <= 0.0) {
             turfSrgb = shortGrass;
         } else {
-            int baseX = int(floor(p.x));
             float aa = max(fw.x * 0.48, 0.07);
             float flow = 0.13 * sin(p.x * 0.085 + 0.75 * sin(p.y * 0.105));
             float second = detail == 2 ? density * 0.30 * growth : 0.0;
             float closestRise = 0.0;
-            for (int i = -1; i <= 1; i++) {
-                int column = baseX + i;
+            float heightScale = mix(0.72, 1.0, smoothstep(0.0, 0.45, growth));
+            // Width plus maximum lean is linear in t², so only the base and tip can set the reach.
+            const float baseWidth = 0.34, tipWidth = 0.10, maxLean = 0.18;
+            int baseX = int(floor(p.x));
+            int first = max(baseX - 1, int(floor(p.x - aa - max(baseWidth, tipWidth + maxLean + flow))));
+            int last = min(baseX + 1, int(floor(p.x + aa + max(baseWidth, tipWidth + maxLean - flow))));
+            for (int column = first; column <= last; column++) {
                 float shift = rand01(ivec2(column, 0), 73u);
                 int row = int(floor(p.y + shift));
                 for (int dy = 0; dy <= 2; dy++) {
                     ivec2 rc = ivec2(column, row + dy);
-                    for (int b = 0; b < detail; b++) {
+                    for (int b = 0; b < 2; b++) {
+                        if (b == 1 && detail < 2) break;
                         uint salt = uint(b) * 37u;
-                        if (rand01(rc, 1u + salt) >= (b == 0 ? density - second : second)) continue;
+                        bool planted = rand01(rc, 1u + salt) < (b == 0 ? density - second : second);
                         float rise = float(rc.y) + rand01(rc, 3u + salt) - shift - p.y;
-                        float h = mix(1.5, 2.0, rand01(rc, 4u + salt)) * mix(0.72, 1.0, smoothstep(0.0, 0.45, growth));
-                        if (rise <= 0.0 || rise >= h) continue;
+                        float h = mix(1.5, 2.0, rand01(rc, 4u + salt)) * heightScale;
                         float t = rise / h;
-                        float lean = (rand01(rc, 5u + salt) - 0.5) * 0.36 + flow;
+                        float lean = (rand01(rc, 5u + salt) - 0.5) * (2.0 * maxLean) + flow;
                         float spineX = float(rc.x) + rand01(rc, 2u + salt) + lean * t * t;
-                        float halfW = mix(0.34, 0.10, t * t);
+                        float halfW = mix(baseWidth, tipWidth, t * t);
                         float cov = 1.0 - smoothstep(halfW - aa, halfW + aa, abs(p.x - spineX));
-                        if (cov <= 0.005) continue;
+                        if (!planted || rise <= 0.0 || rise >= h || cov <= 0.005) continue;
                         float shade = mix(0.06, 0.43, rand01(rc, 6u + salt)) + 0.14 - 0.26 * t;
                         turfSrgb = mix(turfSrgb, mix(lightCol, darkCol, shade), cov);
                         if (cov * bladeLod * (1.0 - granularTerrain) > 0.5 && rise > closestRise)

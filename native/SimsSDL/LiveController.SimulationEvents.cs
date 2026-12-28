@@ -540,6 +540,9 @@ internal sealed partial class LiveController
                 Ui.SoundOptions.Dismiss();
                 Ui.CheatConsole.Close();
                 Ui.GameDialog = null;
+                _localDialogToken = null;
+                _localDialogResponse = null;
+                _refreshDialogsAfterLocal = false;
                 _answeredDialogs.Clear();
                 Ui.BuyMode = false;
                 Ui.BuildMode = false;
@@ -1328,12 +1331,13 @@ internal sealed partial class LiveController
                 ? []
                 : dialogsEl.Deserialize<List<GameDialog>>(PackContentPaths.JsonReadOptions) ?? [];
             GameDialog? travel = pending.FirstOrDefault(static d => OriginalNeighborhoodOverlay.ModeForDialogKind(d.Kind) is not null);
-            if (travel is not null && OriginalNeighborhoodOverlay.ModeForDialogKind(travel.Kind) is int mode)
+            if (_localDialogToken is not null)
             {
-                if (_localDialogToken is null)
-                {
-                    Ui.GameDialog = null;
-                }
+                _refreshDialogsAfterLocal = pending.Count > 0;
+            }
+            else if (travel is not null && OriginalNeighborhoodOverlay.ModeForDialogKind(travel.Kind) is int mode)
+            {
+                Ui.GameDialog = null;
 
                 if (_activeNeighborhoodDialog?.Token != travel.Token
                     && _pendingNeighborhood?.Dialog.Token != travel.Token
@@ -1344,10 +1348,7 @@ internal sealed partial class LiveController
             }
             else if (pending.FirstOrDefault() is { } firstOutfit && (firstOutfit.Kind == 6 || firstOutfit.Kind == 9))
             {
-                if (_localDialogToken is null)
-                {
-                    Ui.GameDialog = null;
-                }
+                Ui.GameDialog = null;
 
                 if (!_answeredDialogs.Contains(firstOutfit.Token)
                     && Ui.OutfitPicker?.Token != firstOutfit.Token
@@ -1358,15 +1359,11 @@ internal sealed partial class LiveController
             }
             else if (Ui.HouseholdCreation is not null)
             {
-                // Suppress queued host help prompts until household creation completes.
-                if (_localDialogToken is null)
-                {
-                    Ui.GameDialog = null;
-                }
+                Ui.GameDialog = null;
             }
             else if ((pending.FirstOrDefault(static d => d.Blocking) ?? pending.FirstOrDefault()) is { } first)
             {
-                if (Ui.GameDialog?.Dialog.Token != first.Token && _localDialogToken is null)
+                if (Ui.GameDialog?.Dialog.Token != first.Token)
                 {
                     if (first.Blocking)
                     {

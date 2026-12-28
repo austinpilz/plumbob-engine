@@ -455,6 +455,7 @@ internal sealed partial class LiveController
             _pendingBiography = null;
             _localDialogToken = null;
             _localDialogResponse = null;
+            _refreshDialogsAfterLocal = false;
             Ui.BuyMode = false;
             Ui.BuildMode = false;
             Ui.SoundOptions.Dismiss();

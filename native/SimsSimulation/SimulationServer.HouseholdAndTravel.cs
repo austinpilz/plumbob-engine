@@ -45,7 +45,7 @@ internal sealed partial class SimulationServer
         simulationError = null;
         viewerMode = 0;
         viewLevel = 1;
-        editingView = false;
+        SetEditingView(false);
         doorWindowBuildToolActive = false;
         wallpaperBuildToolActive = false;
         SyncLightingPreview();
@@ -918,7 +918,7 @@ internal sealed partial class SimulationServer
     private void ClampAwayLotEditingState(bool forceAway = false)
     {
         if (!forceAway && !IsVisitingAwayLot) return;
-        editingView = false;
+        SetEditingView(false);
         doorWindowBuildToolActive = false;
         wallpaperBuildToolActive = false;
         SyncLightingPreview();

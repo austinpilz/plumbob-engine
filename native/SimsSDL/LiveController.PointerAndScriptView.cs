@@ -61,6 +61,11 @@ internal sealed partial class LiveController
             Ui.GameDialog = null;
             response?.Invoke(code);
             if (dialog.Editor != null) SyncSimulatorBlock();
+            if (_refreshDialogsAfterLocal && _localDialogToken is null)
+            {
+                _refreshDialogsAfterLocal = false;
+                _ = Send("state");
+            }
             return;
         }
 

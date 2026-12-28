@@ -730,10 +730,6 @@ internal sealed partial class LiveController
                 BrowseBuyCatalog();
                 break;
 
-            case Key.Character { Value: "f" }:
-                BrowseBuildCatalog();
-                break;
-
             case Key.Character { Value: "e" } when Ui.BuyMode || Ui.BuildMode:
                 if (!Ui.Eyedropper.Active) ToggleEyedropper();
                 break;
@@ -841,16 +837,11 @@ internal sealed partial class LiveController
                 DeleteOrCancelHeldObject();
                 break;
 
-            case Key.Character pluginKey when Ui.BuyMode && !HasBlockingDialog && Ui.Buy.PluginViews.Count > 0:
-            {
-                var matchedView = Ui.Buy.PluginViews.FirstOrDefault(v =>
+            case Key.Character pluginKey when Ui.BuyMode && !HasBlockingDialog && Ui.Buy.PluginViews.Count > 0
+                && Ui.Buy.PluginViews.FirstOrDefault(v =>
                     !string.IsNullOrWhiteSpace(v.Hotkey)
-                    && string.Equals(v.Hotkey, pluginKey.Value, StringComparison.OrdinalIgnoreCase));
-                if (matchedView is null)
-                {
-                    return false;
-                }
-
+                    && string.Equals(v.Hotkey, pluginKey.Value, StringComparison.OrdinalIgnoreCase)) is { } matchedView:
+            {
                 PlayUISound("ui_click");
                 if (Ui.Buy.ActivePluginView is { } cur
                     && string.Equals(cur.PackId, matchedView.PackId, StringComparison.Ordinal)
@@ -867,6 +858,10 @@ internal sealed partial class LiveController
                 }
                 break;
             }
+
+            case Key.Character { Value: "f" }:
+                BrowseBuildCatalog();
+                break;
 
             default:
                 return false;

@@ -122,30 +122,32 @@ fragment main0_out main0(main0_in in [[stage_in]])
         }
         float fleck = _409;
         float3 shortGrass = mix(turfSrgb, mix(lightCol, darkCol, float3(fleck)), float3(0.680000007152557373046875));
-        if (zoom < 3)
+        if ((zoom < 3) || (bladeLod <= 0.0))
         {
             turfSrgb = shortGrass;
         }
         else
         {
-            int baseX = int(floor(p.x));
             float aa = fast::max(fw.x * 0.4799999892711639404296875, 0.070000000298023223876953125);
             float flow = 0.12999999523162841796875 * sin((p.x * 0.085000000894069671630859375) + (0.75 * sin(p.y * 0.104999996721744537353515625)));
-            float _472;
+            float _470;
             if (detail == 2)
             {
-                _472 = (density * 0.300000011920928955078125) * growth;
+                _470 = (density * 0.300000011920928955078125) * growth;
             }
             else
             {
-                _472 = 0.0;
+                _470 = 0.0;
             }
-            float second = _472;
+            float second = _470;
             float closestRise = 0.0;
-            float _546;
-            for (int i = -1; i <= 1; i++)
+            float heightScale = mix(0.7200000286102294921875, 1.0, smoothstep(0.0, 0.449999988079071044921875, growth));
+            int baseX = int(floor(p.x));
+            int first = max((baseX - 1), int(floor((p.x - aa) - fast::max(0.3400000035762786865234375, 0.2800000011920928955078125 + flow))));
+            int last = min((baseX + 1), int(floor((p.x + aa) + fast::max(0.3400000035762786865234375, 0.2800000011920928955078125 - flow))));
+            float _590;
+            for (int column = first; column <= last; column++)
             {
-                int column = baseX + i;
                 int2 param_7 = int2(column, 0);
                 uint param_8 = 73u;
                 float shift = rand01(param_7, param_8);
@@ -153,33 +155,30 @@ fragment main0_out main0(main0_in in [[stage_in]])
                 for (int dy = 0; dy <= 2; dy++)
                 {
                     int2 rc = int2(column, row + dy);
-                    for (int b = 0; b < detail; b++)
+                    for (int b = 0; b < 2; b++)
                     {
+                        if ((b == 1) && (detail < 2))
+                        {
+                            break;
+                        }
                         uint salt = uint(b) * 37u;
                         int2 param_9 = rc;
                         uint param_10 = 1u + salt;
                         if (b == 0)
                         {
-                            _546 = density - second;
+                            _590 = density - second;
                         }
                         else
                         {
-                            _546 = second;
+                            _590 = second;
                         }
-                        if (rand01(param_9, param_10) >= _546)
-                        {
-                            continue;
-                        }
+                        bool planted = rand01(param_9, param_10) < _590;
                         int2 param_11 = rc;
                         uint param_12 = 3u + salt;
                         float rise = ((float(rc.y) + rand01(param_11, param_12)) - shift) - p.y;
                         int2 param_13 = rc;
                         uint param_14 = 4u + salt;
-                        float h = mix(1.5, 2.0, rand01(param_13, param_14)) * mix(0.7200000286102294921875, 1.0, smoothstep(0.0, 0.449999988079071044921875, growth));
-                        if ((rise <= 0.0) || (rise >= h))
-                        {
-                            continue;
-                        }
+                        float h = mix(1.5, 2.0, rand01(param_13, param_14)) * heightScale;
                         float t = rise / h;
                         int2 param_15 = rc;
                         uint param_16 = 5u + salt;
@@ -189,7 +188,7 @@ fragment main0_out main0(main0_in in [[stage_in]])
                         float spineX = (float(rc.x) + rand01(param_17, param_18)) + ((lean * t) * t);
                         float halfW = mix(0.3400000035762786865234375, 0.100000001490116119384765625, t * t);
                         float cov = 1.0 - smoothstep(halfW - aa, halfW + aa, abs(p.x - spineX));
-                        if (cov <= 0.004999999888241291046142578125)
+                        if ((((!planted) || (rise <= 0.0)) || (rise >= h)) || (cov <= 0.004999999888241291046142578125))
                         {
                             continue;
                         }
@@ -205,17 +204,17 @@ fragment main0_out main0(main0_in in [[stage_in]])
                 }
             }
             turfSrgb = mix(shortGrass, turfSrgb, float3(bladeLod));
-            bool _714 = (closestRise > 0.125) && (closestRise >= lawnDistance);
-            bool _721;
-            if (_714)
+            bool _752 = (closestRise > 0.125) && (closestRise >= lawnDistance);
+            bool _759;
+            if (_752)
             {
-                _721 = in.inDark.w < 0.999000012874603271484375;
+                _759 = in.inDark.w < 0.999000012874603271484375;
             }
             else
             {
-                _721 = _714;
+                _759 = _752;
             }
-            if (_721)
+            if (_759)
             {
                 float bladeDepth = in.inDark.w + (closestRise * (depthSlope - 6.1237245972733944654464721679688e-05));
                 out.gl_FragDepth = mix(in.inDetail.z, in.inDetail.w, fast::clamp(bladeDepth, 0.0, 1.0));

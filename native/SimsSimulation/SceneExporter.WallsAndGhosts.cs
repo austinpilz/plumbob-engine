@@ -1819,5 +1819,6 @@ internal static partial class SceneExporter
         [property: JsonPropertyName("roofStories"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int[]? RoofStories = null,
         [property: JsonPropertyName("floorRooms"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int[]? FloorRooms = null,
         [property: JsonPropertyName("floorLifts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] float[]? FloorLifts = null,
-        [property: JsonPropertyName("terrainFrost"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] float TerrainFrost = 0f);
+        [property: JsonPropertyName("terrainFrost"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] float TerrainFrost = 0f,
+        [property: JsonPropertyName("unflooredGround"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IndoorGround[]? UnflooredGround = null);
 }

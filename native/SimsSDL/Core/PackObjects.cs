@@ -17,7 +17,9 @@ public sealed partial class PackStack
         [139] = 192,
         [140] = 194,
         [141] = 194,
-        [142] = 210
+        [142] = 210,
+        [201] = 216,
+        [202] = 216
     };
 
     internal static string? ObjectResourceName(string path)

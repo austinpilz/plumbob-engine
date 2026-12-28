@@ -86,7 +86,7 @@ internal sealed partial class LiveController
         if (_neighborLotsCache.Keys.Any(k => k.House != key.House || k.Neighborhood != key.Neighborhood || k.Quality != key.Quality || k.LiveShadows != key.LiveShadows))
             _neighborLotsCache.Clear();
 
-        if (EnsureLotThumbnailGenerator() is not { } generator)
+        if (Renderer.Streets is not { } streets || EnsureLotThumbnailGenerator() is not { } generator)
             return;
 
         if (_neighborLotsJobs is { } exported && exported.Key with { Quality = key.Quality, LiveShadows = key.LiveShadows } == key)
@@ -118,6 +118,7 @@ internal sealed partial class LiveController
                     key.Orientation,
                     lotWidth,
                     lotHeight,
+                    streets,
                     Cancelled).ConfigureAwait(false);
             }
             catch (Exception ex)

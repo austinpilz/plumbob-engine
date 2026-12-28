@@ -367,19 +367,14 @@ internal static class NeighborhoodExport
         }
         else if (data is { Count: > 81 } && PersonAgeCategory.IsAdult(data[58]) && data[80] > 0 && gameRoot is not null && HasSuperstarPack(gameRoot))
         {
-            var famePath = Path.Combine(gameRoot, "GameData", "fame.iff");
-            if (File.Exists(famePath))
+            if (FameResources.Open(gameRoot) is { } fameFile && fameFile.Find(ResourceType.Str, 1) is { } fameTitles)
             {
-                var fameFile = new IffFile(File.ReadAllBytes(famePath), famePath);
-                if (fameFile.Find(ResourceType.Str, 1) is { } fameTitles)
-                {
-                    var titles = StringTable.Read(fameFile, fameTitles).ForLanguage(language);
-                    career = titles.Count > 11 ? titles[11] : "Superstar";
-                    var fameLevel = Math.Clamp((int)data[81], 0, 10);
-                    job = fameLevel < titles.Count ? titles[fameLevel] : "?";
-                    salary = 0;
-                    performanceLabel = careerCatalog?.GradeString(data[63], language) ?? "?";
-                }
+                var titles = StringTable.Read(fameFile, fameTitles).ForLanguage(language);
+                career = titles.Count > 11 ? titles[11] : "Superstar";
+                var fameLevel = Math.Clamp((int)data[81], 0, 10);
+                job = fameLevel < titles.Count ? titles[fameLevel] : "?";
+                salary = 0;
+                performanceLabel = careerCatalog?.GradeString(data[63], language) ?? "?";
             }
         }
         var description = registry?.Find(guid)?.CatalogString(1, language);

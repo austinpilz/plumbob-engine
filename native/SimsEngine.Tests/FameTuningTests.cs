@@ -1,10 +1,54 @@
 using SimsEngine.Formats;
 using SimsEngine.Simulation;
+using SimsSimulation;
 
 namespace SimsEngine.Tests;
 
 public sealed class FameTuningTests
 {
+    [Fact]
+    public void MissingFameFileUsesDefaultPromotionRulesWithoutCreatingGameFiles()
+    {
+        var game = Directory.CreateTempSubdirectory();
+        try
+        {
+            var data = game.CreateSubdirectory("GameData");
+            var resources = FameResources.Load(game.FullName, 1);
+            Assert.Empty(resources.Titles);
+            Assert.Equal(FamePromotionChecks.DefaultFameStarThresholds, resources.Tuning.FameStarThresholds);
+            Assert.Equal(FamePromotionChecks.DefaultFameFriendThresholds, resources.Tuning.FameFriendThresholds);
+            Assert.Equal(FamePromotionChecks.DefaultFameSkillThresholds, resources.Tuning.FameSkillThresholds);
+            Assert.Empty(data.EnumerateFiles());
+        }
+        finally
+        {
+            game.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData("fame.iff")]
+    [InlineData("Fame.IFF")]
+    public void InstalledFameFileSuppliesTitlesAndCustomPromotionRules(string name)
+    {
+        var game = Directory.CreateTempSubdirectory();
+        try
+        {
+            var data = game.CreateSubdirectory("GameData");
+            var iff = FameIff(Enumerable.Repeat("42", 11).ToArray(), Enumerable.Repeat("5", 11).ToArray(),
+                Enumerable.Repeat("1,2,3,4,5,6", 11).ToArray());
+            File.WriteAllBytes(Path.Combine(data.FullName, name), iff.Bytes.Span);
+            var resources = FameResources.Load(game.FullName, 1);
+            Assert.Equal("Notable", resources.Titles[1]);
+            Assert.Equal(42, resources.Tuning.FameStarThresholds[0]);
+            Assert.Equal("Notable", MenuTextSources.Load(new SimulationWorld(), game.FullName, 1).FameTitle(1));
+        }
+        finally
+        {
+            game.Delete(true);
+        }
+    }
+
     [Fact]
     public void ReadsTheThreeOriginalStringTablesAndTransposesSkillRows()
     {
@@ -42,6 +86,7 @@ public sealed class FameTuningTests
 
     private static IffFile FameIff(string[] scores, string[] friends, string[] skills) => new(
         ChunkBuilder.File(
+            ("STR#", 1, StringTable(["Unknown", "Notable"])),
             ("STR#", 5, StringTable(scores)),
             ("STR#", 4, StringTable(friends)),
             ("STR#", 6, StringTable(skills))),

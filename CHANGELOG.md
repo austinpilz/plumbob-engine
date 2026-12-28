@@ -2,6 +2,24 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.10.1] - 2026-12-28
+
+### Households and custom content
+
+- If the carpool or school bus arrives while the Save House prompt is open, the notices now appear when you close the prompt and play resumes afterward.
+- NPCs show their names in your language on the lot, in menus and in the relationships panel.
+- Households can load even when the installation is missing the Superstar fame file. The game uses the default promotion requirements.
+- Fixed a loading error with custom objects that use newer object definitions, including downloads that mix old and new formats.
+- In Buy Mode, **F** opens the custom content browser when it’s enabled. Otherwise it still opens Floor Patterns.
+
+### Building and scenery
+
+- Returning to Live Mode clears Undo and Redo so an old edit can’t change the house or its budget later. Switching tools keeps your edits available.
+- Aligned the Build Mode toolbar and catalog with Buy Mode.
+- Neighboring houses sit clear of roads and sidewalks. Trees in the surrounding woods no longer grow through neighboring houses in autumn.
+- Fixed indoor shadows changing as you lay or remove flooring in a room.
+- Reduced the graphics work needed to draw grass, including with Seasons enabled.
+
 ## [0.10.0] - 2026-12-28
 
 ### A new look for the house

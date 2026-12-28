@@ -215,32 +215,16 @@ public sealed partial class InteractionMenuContext
 
     private string? NeighborDisplayName(NeighborState neighbor)
     {
-        XObject? liveObject = null;
-        if (neighbor.TypeRecordKey != 0)
-        {
-            liveObject = world.ObjectByTypeRecordKey(neighbor.TypeRecordKey);
-            if (!SimulationWorld.IsInternalUserLabel(liveObject?.Name)) return liveObject!.Name;
-            if (!SimulationWorld.IsInternalUserLabel(neighbor.Name)) return neighbor.Name;
-            if (!SimulationWorld.IsInternalUserLabel(liveObject?.TypeRecord?.CatalogName)) return liveObject!.TypeRecord!.CatalogName;
-            if (world.ObjectRegistry?.Find(unchecked((uint)neighbor.TypeRecordKey)) is { } entry)
-            {
-                try
-                {
-                    if (entry.CatalogString(0, world.Language) is { Length: > 0 } catalogName && !SimulationWorld.IsInternalUserLabel(catalogName))
-                        return catalogName;
-                }
-                catch (InvalidDataException) { }
-            }
-        }
-        if (!SimulationWorld.IsInternalUserLabel(neighbor.Name)) return neighbor.Name;
-        return ObjectName(liveObject);
+        var live = neighbor.TypeRecordKey == 0 ? null : world.ObjectByTypeRecordKey(neighbor.TypeRecordKey);
+        var name = world.CharacterDisplayName(live, neighbor);
+        return name.Length > 0 ? name : null;
     }
 
     private string? ObjectName(XObject? item)
     {
         if (item is null) return null;
-        if (!SimulationWorld.IsInternalUserLabel(item.Name)) return item.Name;
         if (item is XPerson sim) return world.SimDisplayName(sim);
+        if (!SimulationWorld.IsInternalUserLabel(item.Name)) return item.Name;
         if (!string.IsNullOrEmpty(item.TypeRecord?.CatalogName)) return item.TypeRecord.CatalogName;
         if (!string.IsNullOrEmpty(item.Name)) return item.Name;
         if (!string.IsNullOrEmpty(item.TypeRecord?.Name)) return item.TypeRecord.Name;
