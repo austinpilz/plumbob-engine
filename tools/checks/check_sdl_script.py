@@ -1466,6 +1466,56 @@ flows = {
         waitfor pointer UPLEFT 60
         quit
     """,
+    "group-talk": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key f5
+        control Play Options
+        control Free Will
+        key f1
+        control Select Mortimer
+        cancelactions
+        wait 15
+        zoom near
+        centresim 1
+        wait 12
+        clicksim 1
+        waitfor menu 600
+        choose Talk...
+        wait 10
+        choose About Interests
+        key 3
+        waitfor anim a2a-talk- 1200
+        key 0
+        control Select Cassandra
+        cancelactions
+        wait 10
+        centresim 1
+        wait 10
+        clicksim 1
+        waitfor menu 600
+        wait 10
+        shot {shots}/group-talk-join.png
+        choose Join Conversation
+        cursor off
+        key ,
+        wait 15
+        centresim 1
+        key 1
+        waitfor anim c2a-talk- 1500
+        wait 95
+        actions
+        shot {shots}/group-talk-speaker.png
+        waitfor anim c2a-listen- 1200
+        wait 95
+        shot {shots}/group-talk-reply.png
+        cancelactions
+        wait 25
+        actions
+        shot {shots}/group-talk-leave.png
+        quit
+    """,
     "socials": """
         autodismiss
         waitfor lot
@@ -1621,6 +1671,35 @@ flows = {
         waitfor panel 600
         wait 5
         shot {shots}/plugin-panel-2-panel.png
+        quit
+    """,
+    "generations-age": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key 1
+        wait 90
+        control Select Cassandra
+        wait 30
+        zoom near
+        centresim 2
+        wait 30
+        key p
+        hover age-indicator
+        wait 40
+        shot {shots}/generations-age-0-before.png
+    """ + "".join(f"""
+        key ctrl+shift+c
+        type age {stage}
+        key enter
+        wait 25
+        hover age-indicator
+        wait 40
+        shot {{shots}}/generations-age-{index}-{stage}.png
+    """ for index, stage in enumerate(("-10000", "child", "toddler", "adult", "elder", "adult", "toddler"), 1)) + """
+        key 1
+        wait 90
+        shot {shots}/generations-age-9-resumed.png
         quit
     """,
     "generations-create-toddler": """
@@ -2398,6 +2477,241 @@ flows = {
         control Finish 1
         wait 10
         shot {shots}/finishes-43-dinette.png
+        quit
+    """,
+    "fence-drag": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key ctrl+shift+c
+        type money 50000
+        key enter
+        wait 25
+        key f3
+        control Foundation tool
+        waitfor catalog 300
+        zoom near
+        centerground 22 36
+        timesweep 720 720 60
+        wait 25
+        control Medium Foundation
+        drag 640 274 640 568
+        wait 35
+        move 180 250
+        wait 15
+        shot {shots}/fence-slab.png
+        control Water
+        waitfor catalog 300
+        wait 15
+        shot {shots}/fence-tools.png
+        catalogitem Pool
+        moveground 22 36
+        wait 15
+        drag 640 313 640 460
+        wait 35
+        move 180 200
+        wait 15
+        shot {shots}/fence-pool.png
+        control Search catalog
+        type Fence Zilbert
+        wait 40
+        control Fence Zilbert
+        waitfor catalog 300
+        move 640 239
+        wait 25
+        press 640 239
+        dragmove 935 387
+        wait 25
+        shot {shots}/fence-preview.png
+        release 935 387
+        wait 40
+        move 180 200
+        wait 25
+        shot {shots}/fence-fence.png
+        move 640 239
+        wait 25
+        press 640 239
+        dragmove 345 387
+        wait 25
+        shot {shots}/fence-turn.png
+        release 345 387
+        wait 40
+        move 180 200
+        wait 25
+        shot {shots}/fence-corner.png
+        key escape
+        key escape
+        key f1
+        centerground 21 35
+        wait 35
+        shot {shots}/fence-live.png
+        quit
+    """,
+    "foundation-pool": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        cheat money 50000
+        cheat autonomy 0
+        key f3
+        control Water
+        waitfor catalog 300
+        zoom near
+        centerground 22 36
+        timesweep 720 720 60
+        wait 25
+        catalogitem Pool
+        moveground 22 36
+        wait 30
+        shot {shots}/pool-hover.png
+        zoom medium
+        moveground 21 36
+        wait 25
+        shot {shots}/pool-medium.png
+        zoom near
+        centerground 22 36
+        move 640 860
+        wait 30
+        shot {shots}/pool-clear.png
+        control Foundation tool
+        waitfor catalog 300
+        control Medium Foundation
+        drag 640 201 640 641
+        waitfor built 600
+        wait 35
+        control Foundation Steps mode
+        clickgroundcenter 26 36
+        waitfor built 600
+        wait 25
+        control Water
+        waitfor catalog 300
+        catalogitem Pool
+        moveground 22 36
+        wait 30
+        shot {shots}/raised-hover.png
+        moveground 26 36
+        wait 25
+        shot {shots}/pool-steps.png
+        press 640 313
+        dragmove 640 460
+        wait 30
+        shot {shots}/raised-drag.png
+        release 640 460
+        waitfor built 600
+        wait 35
+        move 640 860
+        wait 25
+        shot {shots}/raised-pool.png
+        moveground 22 38
+        wait 25
+        shot {shots}/raised-extend.png
+        hold ctrl
+        moveground 22 36
+        wait 25
+        shot {shots}/raised-erase.png
+        hold none
+        move 640 860
+        wait 25
+        catalogitem In-N-Out Ladder
+        moveground 21 38
+        waitfor placement valid 300
+        clickgroundcenter 21 38
+        waitfor placed 1 600
+        wait 20
+        catalogitem Diving Board
+        moveground 23 38
+        waitfor placement valid 300
+        clickgroundcenter 23 38
+        waitfor placed 1 600
+        wait 30
+        key escape
+        key f1
+        wait 30
+        shot {shots}/raised-equipped.png
+        clickobject Diving Board
+        waitfor menu 300
+        choose Dive In
+        key 1
+        waitfor walked 26.5 36.5 2400
+        actions
+        shot {shots}/raised-stairs.png
+        waitfor walked 23.5 39.5 1200
+        actions
+        shot {shots}/raised-approach.png
+        waitfor anim a2o-pool-dive-walkon 600
+        wait 12
+        shot {shots}/raised-board.png
+        key 3
+        waitfor anim a2o-pool-swim-loop 2200
+        key 1
+        actions
+        wait 6
+        shot {shots}/raised-swimmer.png
+        clickobject Ladder
+        waitfor menu 300
+        choose Get Out
+        key 3
+        waitfor idle 2000
+        key 0
+        actions
+        wait 20
+        shot {shots}/raised-out.png
+        quit
+    """,
+    "foundation-porch": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key f3
+        control Foundation tool
+        waitfor catalog 300
+        centerground 23 36
+        wait 25
+        control Medium Foundation
+        clickground 21 36
+        wait 30
+        clickground 22 36
+        wait 30
+        control Low Foundation
+        clickground 23 36
+        wait 30
+        clickground 24 36
+        wait 30
+        control Foundation Steps mode
+        clickground 25 36
+        wait 30
+        move 200 300
+        wait 15
+        shot {shots}/foundation-porch-before.png
+        clickgroundcenter 23 36
+        waitfor built 300
+        move 200 300
+        wait 25
+        shot {shots}/foundation-porch-steps.png
+        key f1
+        wait 30
+        cheat autonomy 0
+        clickgroundcenter 21 36
+        waitfor menu 300
+        choose Go Here
+        key 3
+        waitfor walked 21.5 36.5 1600
+        key 0
+        actions
+        wait 15
+        shot {shots}/foundation-porch-top.png
+        clickgroundcenter 26 36
+        waitfor menu 300
+        choose Go Here
+        key 1
+        waitfor walked 23.5 36.5 900
+        actions
+        shot {shots}/foundation-porch-crossing.png
+        waitfor walked 26.5 36.5 900
+        key 0
+        actions
+        wait 10
+        shot {shots}/foundation-porch-yard.png
         quit
     """,
     "foundation-floors": """
@@ -6206,7 +6520,7 @@ quit
         start += ["--zoom", "far", "--width", "1280", "--height", "958"]
     if name == "shadow-stability":
         start += ["--width", "1280", "--height", "958", "--zoom", "near"]
-    if name in ("pool-delete", "ui-framework", "catalog-search", "eyedropper", "modes", "cursors", "help-and-dispose", "catalog", "catalog-selection", "buy-rooms", "build-tools", "diagonal-panels", "diagonal-coverage", "diagonal-complex", "diagonal-detail", "diagonal-prints", "diagonal-stone", "diagonal-clear", "diagonal-glazing", "wide-window", "diagonal-wide", "diagonal-decor", "diagonal-wall", "diagonal-door", "wall-scaffold", "portrait-select", "foundation", "basement", "basement-house", "foundation-house", "perf-play", "perf-plain", "perf-pip", "perf-pip", "foundation-room", "unfinished-room", "foundation-first", "foundation-edge", "foundation-hill", "foundation-pick", "foundation-floors", "foundation-paint", "foundation-slope"):
+    if name in ("pool-delete", "ui-framework", "catalog-search", "eyedropper", "modes", "cursors", "help-and-dispose", "catalog", "catalog-selection", "buy-rooms", "build-tools", "diagonal-panels", "diagonal-coverage", "diagonal-complex", "diagonal-detail", "diagonal-prints", "diagonal-stone", "diagonal-clear", "diagonal-glazing", "wide-window", "diagonal-wide", "diagonal-decor", "diagonal-wall", "diagonal-door", "wall-scaffold", "portrait-select", "foundation", "basement", "basement-house", "foundation-house", "perf-play", "perf-plain", "perf-pip", "perf-pip", "foundation-room", "unfinished-room", "foundation-first", "foundation-edge", "foundation-hill", "foundation-pick", "fence-drag", "foundation-pool", "foundation-porch", "foundation-floors", "foundation-paint", "foundation-slope"):
         start += ["--width", "1280", "--height", "958"]
     if name in ("ui-small","ui-large"):
         start += ["--width","1280","--height","958","--scale", "1.65" if name == "ui-small" else "3.1"]

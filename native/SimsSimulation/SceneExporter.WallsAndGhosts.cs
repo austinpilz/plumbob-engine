@@ -393,7 +393,7 @@ internal static partial class SceneExporter
         return (null, legacyFrame, legacyFrame.Width, legacyFrame.Height, legacyArt.PaletteId);
     }
 
-    private static byte[]? GetPartRgbaBytes(
+    internal static byte[]? GetPartRgbaBytes(
         IffFile file,
         DrawGroupSprite part,
         DepthFrame? frame,
@@ -425,6 +425,8 @@ internal static partial class SceneExporter
                 if (doubleAlpha) alpha = alpha < 0x80 ? (byte)(alpha << 1) : (byte)0xff;
                 buffer[at + 3] = alpha;
             }
+            if (frame is not null && !doubleAlpha && frame.Alpha.AsSpan().ContainsAnyInRange((byte)8, (byte)30))
+                SealTileJoins(file, part, frame, buffer);
             return buffer;
         });
     }

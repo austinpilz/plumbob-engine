@@ -963,6 +963,7 @@ public sealed class XPerson(short id, short[] definition, int attributes = 0) : 
     }
 
     public ToddlerFacing? ToddlerFacing => ToddlerCarry?.Facing ?? Huggle?.Facing ?? Play?.FacingOf(this);
+    public GroupConversation? Conversation { get; internal set; }
     public ToddlerStory? Story { get; set; }
     public ToddlerPotty? Potty { get; set; }
     public int PottyFrame => Potty?.Frame ?? 0;

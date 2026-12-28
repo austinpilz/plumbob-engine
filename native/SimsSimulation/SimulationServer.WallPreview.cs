@@ -7,9 +7,11 @@ namespace SimsSimulation;
 internal sealed partial class SimulationServer
 {
     private (IffFile Base, IffFile Lot, string Key)? wallPreview;
+    private (IffFile Base, IffFile Lot)? poolPreview;
 
     private IffFile? ExportedLot =>
-        wallPreview is { } walls && ReferenceEquals(walls.Base, lot) ? walls.Lot
+        poolPreview is { } pool && ReferenceEquals(pool.Base, lot) ? pool.Lot
+        : wallPreview is { } walls && ReferenceEquals(walls.Base, lot) ? walls.Lot
         : roofPreview is { } roofs && ReferenceEquals(roofs.Base, lot) ? roofs.Lot
         : lot is { } current && SelectionLot(current) is { } selected ? selected
         : lot;

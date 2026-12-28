@@ -937,14 +937,15 @@ internal sealed partial class SimulationServer
             return new PersonAnimationRuntimeSnapshot(person.Id, person.AnimationPlayback?.SaveState(),
                 person.BackgroundAnimationPlayback?.SaveState(), person.CarryAnimationPlayback?.SaveState(),
                 person.InteractionAttachments.Order(StringComparer.Ordinal).ToArray(),
-                RoutePersistence.Capture(person, stack), person.BackgroundPracticePersonState,
+                person.Conversation?.Approaching(person) == true ? null : RoutePersistence.Capture(person, stack),
+                person.BackgroundPracticePersonState,
                 person.AnimatorWalkingScale, person.PendingAnimationEvents.ToArray(), person.AnimatorControlState,
                 person.AnimatorRootX, person.AnimatorRootY, person.AnimatorPoolTransitionState,
                 person.AnimatorGaitEntryState, person.AnimatorMilliseconds, person.AnimatorPoolTile,
                 person.AnimatorRootDirection, person.AnimatorDisplacementX, person.AnimatorDisplacementY,
                 person.AnimatorDisplacementDirection, person.AnimatorRouteTransitionState,
                 person.AnimatorStateTailField198, person.AnimatorCurrentSkill,
-                person.AnimatorPracticeScaleEnabled);
+                person.AnimatorPracticeScaleEnabled, person.Conversation?.Capture(person));
         }).ToArray();
         var savedDialogs = currentWorld.DialogRecords.Select(record => new SavedDialogSnapshot(
             record.Token, record.Owner.Id, record.Icon?.Id, record.Kind, record.Title, record.Message,
@@ -1838,6 +1839,8 @@ internal sealed partial class SimulationServer
             person.InteractionAttachments.UnionWith(state.InteractionAttachments ?? []);
             RoutePersistence.Restore(person, world.SavedExecutionStacks.GetValueOrDefault(person.Id), state.Route);
         }
+        foreach (var state in states)
+            if (state.Conversation is { } conversation) GroupConversation.Restore(world, conversation);
     }
 
     private static void RestoreDialogRecords(SimulationWorld world, SavedDialogSnapshot[]? dialogs)

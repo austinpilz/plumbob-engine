@@ -17,7 +17,20 @@ internal sealed partial class LiveController
         _ = Send(history.RawValue());
     }
 
-    private void EditObject(CGPoint point)
+    private bool DrawingFence => Ui.BuildMode && Ui.Buy.Selection.Target is { IsCatalog: true } target &&
+        Ui.Build.Page?.Items.Any(item => item.Guid == target.CatalogGuid && item.Fence) == true && !IsAltHeld();
+
+    private GroundTile? FenceEnd(CGPoint point)
+    {
+        if (_placementAnchor is not { } anchor || OverPanelControls(point) ||
+            Renderer.FloorHitAt(Simd(point), SimdCanvas) is not { } hit) return null;
+        var start = anchor.Tile;
+        var end = hit.Tile;
+        return Math.Abs(end.X - start.X) >= Math.Abs(end.Y - start.Y)
+            ? new GroundTile(end.X, start.Y) : new GroundTile(start.X, end.Y);
+    }
+
+    private void EditObject(CGPoint point, GroundTile? fenceEnd = null)
     {
         if (!Ui.ObjectEditing || Renderer.Speed != 0 || HasBlockingDialog || OverPanelControls(point))
         {
@@ -59,6 +72,8 @@ internal sealed partial class LiveController
                         {
                             ["guid"] = target.CatalogGuid,
                             ["finish"] = target.Finish,
+                            ["fenceX"] = fenceEnd?.PlacementX,
+                            ["fenceY"] = fenceEnd?.PlacementY,
                             ["x"] = resolved.PlacementX,
                             ["y"] = resolved.PlacementY,
                             ["level"] = Renderer.ViewLevel,
@@ -379,8 +394,9 @@ internal sealed partial class LiveController
             return new FloorTileHit(tile, lower);
         }
 
-        if (Ui.Build.Kind == BuildCatalogPage.CatalogKind.Floor && Renderer.FoundationStepsAt(Simd(point), SimdCanvas) is { } step)
-            return new FloorTileHit(step, 0, Treads: true);
+        if ((Ui.Build.Kind == BuildCatalogPage.CatalogKind.Floor || (IsFoundationTool && Ui.Build.FoundationSteps && Renderer.ViewLevel == 1))
+            && Renderer.FoundationStepsAt(Simd(point), SimdCanvas) is { } step)
+            return new FloorTileHit(step, 0, Treads: !IsFoundationTool);
         if (IsFoundationTool && Ui.Build.FoundationSteps && Renderer.ViewLevel == 1)
         {
             if (Renderer.FoundationSideAt(Simd(point), SimdCanvas) is { } slab)
@@ -498,8 +514,9 @@ internal sealed partial class LiveController
 
     private void UpdateBuildPreview(CGPoint point)
     {
+        if (!PoolToolReady || Ui.CatalogSearch.Focused) ClearPoolPreview();
         if (Ui.Eyedropper.Active || Ui.CatalogSearch.Focused) return;
-        if (_wallStroke is null && _floorStroke is null && _roofStroke is null)
+        if (_wallStroke is null && _floorStroke is null && _roofStroke is null && _poolBrush is null)
         {
             DismissBuildRefusal();
         }
@@ -1395,6 +1412,66 @@ internal sealed partial class LiveController
 
     private bool IsFoundationTool => Ui.Build.Kind == BuildCatalogPage.CatalogKind.Foundation;
 
+    private bool PoolToolReady => FloorToolReady && Renderer.ViewLevel == 1 &&
+        Ui.Build.Kind == BuildCatalogPage.CatalogKind.Water && Ui.Build.SelectedItem?.Id == 65535;
+
+    private (FloorBrushRectangle Area, bool Erase)? _poolBrush;
+    private (FloorBrushRectangle Area, bool Erase)? _sentPoolBrush;
+    private string? _poolPreviewRequest;
+    private string? _poolTip;
+
+    private void UpdatePoolPreview(FloorBrushRectangle area, bool erase)
+    {
+        if (_poolBrush != (area, erase))
+        {
+            _poolBrush = (area, erase);
+            _poolTip = null;
+            if (_poolPreviewRequest is null) SendPoolPreview();
+        }
+        ShowBuildRefusal(_poolTip);
+    }
+
+    private void SendPoolPreview()
+    {
+        if (_poolBrush is not { } brush) return;
+        _sentPoolBrush = brush;
+        _poolPreviewRequest = Send("poolPreview", new Dictionary<string, object?>
+        {
+            ["command"] = brush.Erase ? "POOL_ERASE" : "POOL_RECT",
+            ["level"] = 1,
+            ["x"] = brush.Area.X,
+            ["y"] = brush.Area.Y,
+            ["x2"] = brush.Area.Width,
+            ["y2"] = brush.Area.Height,
+        });
+    }
+
+    private void PoolPreviewAnswered(string id, bool ok, IReadOnlyDictionary<string, JsonElement> evt)
+    {
+        if (id != _poolPreviewRequest) return;
+        _poolPreviewRequest = null;
+        if (_poolBrush is null) return;
+        if (_sentPoolBrush != _poolBrush)
+        {
+            SendPoolPreview();
+            return;
+        }
+        if (!ok || evt.JsonDict("result") is not { } result) return;
+        _poolTip = result.JsonInt("charge") is > 0 and var cost ? OriginalUIStrings.Simoleons(cost)
+            : result.JsonString("refused") is "already-pool" or "not-pool" ? null : BuildRefusalText(result);
+        ShowBuildRefusal(_poolTip);
+    }
+
+    private void ClearPoolPreview(bool committing = false)
+    {
+        if (_poolBrush is null) return;
+        _poolBrush = _sentPoolBrush = null;
+        _poolPreviewRequest = null;
+        _poolTip = null;
+        ShowBuildRefusal(null);
+        if (!committing) Send("poolPreview");
+    }
+
     private bool RaisingHouse => IsFoundationTool && Ui.Build.FoundationHouse && FloorToolReady;
 
     private bool FloorToolReady =>
@@ -1474,6 +1551,7 @@ internal sealed partial class LiveController
     {
         if ((IsFoundationTool && Renderer.ViewLevel != 1) || FloorSelection(point) is not { } selected)
         {
+            ClearPoolPreview();
             if (_floorBrush is not null)
             {
                 _floorBrush = null;
@@ -1493,6 +1571,17 @@ internal sealed partial class LiveController
 
         FloorBrushSelection selection = selected.Selection;
         bool deleting = _floorStroke?.Deleting ?? ((SDL_GetModState() & (SDL_KMOD_ALT | SDL_KMOD_CTRL)) != 0 || ScriptDeleteModifier);
+        if (Ui.Build.Kind == BuildCatalogPage.CatalogKind.Water && Ui.Build.SelectedItem?.Id == 65535)
+        {
+            if (_floorBrush is not null)
+            {
+                _floorBrush = null;
+                Renderer.UpdateFloorBrush(null);
+            }
+            if (PoolToolReady) UpdatePoolPreview(selected.Rectangle, deleting);
+            else ClearPoolPreview();
+            return;
+        }
         if (IsFoundationTool)
         {
             UpdateFoundationPreview(selected.Rectangle, selection, deleting);
@@ -1550,6 +1639,7 @@ internal sealed partial class LiveController
         if ((!stroke.Deleting && Ui.Build.SelectedItem?.Id != stroke.Selection)
             || selected is not { } hit)
         {
+            ClearPoolPreview();
             return;
         }
 
@@ -1565,6 +1655,7 @@ internal sealed partial class LiveController
         }
         else if (Ui.Build.Kind == BuildCatalogPage.CatalogKind.Water && stroke.Selection == 65535)
         {
+            ClearPoolPreview(committing: true);
             command = stroke.Deleting ? "POOL_ERASE" : "POOL_RECT";
         }
         else if (Ui.Build.Kind == BuildCatalogPage.CatalogKind.Water && stroke.Selection == 65534)
@@ -1655,8 +1746,9 @@ internal sealed partial class LiveController
             null);
     }
 
-    private void UpdatePlacement(CGPoint point, bool rotate = false)
+    private void UpdatePlacement(CGPoint point, bool rotate = false, GroundTile? fenceEnd = null)
     {
+        if (_poolBrush is not null && !PoolToolReady) ClearPoolPreview();
         if (Ui.Eyedropper.Active)
         {
             TrackEyedropper(point);
@@ -1764,7 +1856,8 @@ internal sealed partial class LiveController
             Renderer.SceneRevisionNumber,
             Renderer.ViewLevel,
             Renderer.CameraOrientation,
-            resolved.WallDirection);
+            resolved.WallDirection,
+            fenceEnd == resolved.Tile ? null : fenceEnd);
         if (_desiredPlacement != key)
         {
             _snappedPlacementDirection = null;
@@ -1806,6 +1899,11 @@ internal sealed partial class LiveController
         if (key.WallDirection is int wallDir)
         {
             parameters["wallDirection"] = wallDir;
+        }
+        if (key.FenceEnd is { } end)
+        {
+            parameters["fenceX"] = end.PlacementX;
+            parameters["fenceY"] = end.PlacementY;
         }
         if (key.Target.IsPlaced && key.Target.PlacedObject is { } obj)
         {

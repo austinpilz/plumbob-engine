@@ -8,6 +8,8 @@ namespace SimsEngine.Simulation;
 public sealed partial class SimulationWorld
 {
 
+    internal List<GroupConversation> Conversations { get; } = [];
+
     public ushort ResidentialStrayFamily { get; set; }
 
     internal bool RestrictStray(XPerson sim) =>
@@ -41,6 +43,8 @@ public sealed partial class SimulationWorld
             OffLotTransit.StepAfterTick(this);
             if (Clock.Ticks % 30 == 0) DismissIndoorStrays();
             foreach (var scene in Scenes.ToArray()) scene.Update();
+            for (int i = Conversations.Count - 1; i >= 0; i--)
+                if (!Conversations[i].Tick(this)) Conversations.RemoveAt(i);
             ToddlerRemoval?.Tick(this);
             foreach (var item in WalkOrder)
                 if (item is XPerson { ToddlerCarry: { } pair } && (item == pair.Actor || ObjectById(pair.Actor.Id) != pair.Actor))
@@ -72,6 +76,7 @@ public sealed partial class SimulationWorld
                 if (item is XPerson { Crib: { } bed, ToddlerCarry: null }) bed.RestTick(this);
                 if (item is XPerson { Potty: { } potty } trainee) potty.Tick(this, trainee);
                 var carrying = item is not XPerson { DoorDepth: not null } && (item is XPerson { Crawl.Rising: true } || item is XPerson { Huggle: not null } || item is XPerson { Play: { } play } player && play.Suspends(player) || item is XPerson { Crib: not null, ToddlerCarry: null } || item is XPerson { Potty: not null } ||
+                    item is XPerson { Conversation: { } chat } member && chat.Suspends(member) ||
                     item is XPerson { Story: { } story } reader && story.Suspends(reader) ||
                     item is XPerson { ToddlerCarry: { } carry } participant && carry.Suspends(participant) ||
                     item is XPerson collected && ToddlerRemoval?.Suspends(collected) == true ||

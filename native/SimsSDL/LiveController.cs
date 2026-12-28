@@ -39,7 +39,8 @@ internal sealed partial class LiveController
         long Revision,
         int Level,
         SimsSDL.Core.LotCamera Orientation,
-        int? WallDirection = null);
+        int? WallDirection = null,
+        GroundTile? FenceEnd = null);
 
     private readonly record struct WallStrokeMode(bool Rectangle, bool Deleting);
 
@@ -1366,6 +1367,7 @@ internal sealed partial class LiveController
         _placementAnchor = null;
         CancelRoofStroke();
         FinishWallScaffold(committing: false);
+        ClearPoolPreview();
         _wallStroke = null;
         _wallBrush = null;
         _floorStroke = null;

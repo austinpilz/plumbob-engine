@@ -13,12 +13,12 @@ internal sealed partial class LiveController
         "outside-lot" or "unbuildable" => OutsideLotRefusal,
         "uneven" => "Foundations need level ground.",
         "occupied" => "Something is in the way.",
-        "pool" => "Foundations can't be built over a pool.",
+        "pool" => "Remove the pool before changing the foundation.",
         "water" => "Foundations can't be built over water.",
         "straddles-edge" => "Something here would end up half on the foundation.",
         "insufficient-funds" => "You can't afford this.",
         "not-a-house" => "Click inside a room to raise the whole house.",
-        "no-foundation-edge" => "Steps go against the side of a foundation.",
+        "no-foundation-edge" => "Click the ground or a lower foundation beside a higher one.",
         "needs-door" => "Steps here would lead to a wall. Put a door in it first.",
         "blocked-by-wall" => "A wall is in the way.",
         _ => null,
@@ -39,9 +39,32 @@ internal sealed partial class LiveController
 
     private static string? BuildRefusalText(IReadOnlyDictionary<string, JsonElement>? result)
     {
+        if (result?.JsonBool("refused") is { } terrainRefused && result.JsonString("command") is null)
+        {
+            if (result.JsonBool("insufficientFunds") == true) return "You can't afford this.";
+            if (terrainRefused) return "The terrain can't be changed here.";
+        }
         if (result?.JsonString("command") is not { } command)
         {
             return null;
+        }
+
+        if (command is "POOL_RECT" or "POOL_ERASE")
+        {
+            return result.JsonString("refused") switch
+            {
+                "outside-lot" or "unbuildable" => OutsideLotRefusal,
+                "uneven" => "Keep the whole pool at one height.",
+                "insufficient-funds" => "You can't afford this.",
+                "water" => "Pools can't be built over water.",
+                "foundation" => "Pools need full tiles, clear of steps.",
+                "occupied" or "pool-room-not-empty" => "Something is in the way.",
+                "pool-accessory" => "Remove the pool accessories first.",
+                "blocked-by-wall" => "A wall is in the way.",
+                "not-pool" => "There's no pool here.",
+                "already-pool" => "There's already a pool here.",
+                _ => null,
+            };
         }
 
         if (command.StartsWith("BASEMENT_", StringComparison.Ordinal))
@@ -67,7 +90,8 @@ internal sealed partial class LiveController
         _buildRefusalPoint = text is null ? null : point;
         try
         {
-            Ui.CatalogPopup.ShowPlacementError(text, point);
+            Ui.CatalogPopup.ShowPlacementError(text,
+                _poolBrush is null ? point : new CGPoint(point.X + 17, point.Y - 5));
         }
         catch
         {

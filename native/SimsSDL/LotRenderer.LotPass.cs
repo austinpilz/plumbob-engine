@@ -1802,6 +1802,18 @@ public sealed partial class LotRenderer
     private static bool IsPostAmbientOverlaySprite(LotScene.Sprite sprite) =>
         sprite.HideAtFarZoom == true && sprite.Room is null && sprite.DepthTexture is null;
 
+    private readonly Dictionary<UITexture, GPUTexture> _overheadTextures = new();
+
+    private void PrepareOverheadIcon(LotScene scene, LotScene.Sprite sprite)
+    {
+        if (!IsPostAmbientOverlaySprite(sprite) || (uint)sprite.Texture >= (uint)scene.Textures.Count ||
+            SimsVectorUiKit.OverheadIcon(scene.Textures[sprite.Texture].File) is not { } icon ||
+            _overheadTextures.ContainsKey(icon))
+            return;
+
+        _overheadTextures.Add(icon, GPU.UploadTextures([(icon.Width, icon.Height, false, icon.Pixels)], [true])[0]);
+    }
+
     private unsafe void EncodePostAmbientOverlaySprites(
         nint pass,
         nint command,
@@ -1956,12 +1968,16 @@ public sealed partial class LotRenderer
                 SDL_BindGPUGraphicsPipeline(pass, pipeline);
             }
 
+            var replacement = SimsBitmapFont.SharpTextEnabled && SimsVectorUiKit.OverheadIcon(scene.Textures[texture].File) is { } icon
+                ? _overheadTextures.GetValueOrDefault(icon) : null;
+            bool sharp = replacement is not null;
+            colorTex = replacement ?? colorTex;
             if (colorTex.Handle != lastTex)
             {
                 var binding = new SDL_GPUTextureSamplerBinding
                 {
                     texture = colorTex.Handle,
-                    sampler = sampler,
+                    sampler = sharp ? GPU.AnisoSampler : sampler,
                 };
                 SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
                 lastTex = colorTex.Handle;
@@ -1972,7 +1988,7 @@ public sealed partial class LotRenderer
                 canvas,
                 sprite.Flip)
             {
-                DepthInterval = new Vector4(0f, 0f, 8.0f / 31.0f, SpriteCoreModeFlag),
+                DepthInterval = new Vector4(0f, 0f, sharp ? 1f : 8.0f / 31.0f, SpriteCoreModeFlag),
                 Tint = Vector4.One,
             };
             SDL_PushGPUVertexUniformData(command, 0, (nint)(&quad), (uint)sizeof(Quad));

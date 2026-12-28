@@ -14,6 +14,59 @@ namespace SimsEngine.Tests.E2E;
 public sealed class SimulationBuildSaveE2ETests
 {
     [InstalledFact]
+    public void FenceDragPreviewsChargesAndUndoesAsOneRun()
+    {
+        var game = E2EHarness.RequireGameDir(5);
+        using var profile = E2EHarness.CreateIsolatedProfile(game, 5);
+        using var server = E2EHarness.StartServer(profile, house: 5);
+        var world = server.World!;
+        server.HandleJson("mode", new { mode = "build" });
+        server.HandleJson("scene");
+        const uint fence = 0x2bb9e51d;
+        var before = server.State().GetProperty("budget").GetInt32();
+        var price = world.ObjectRegistry!.Find(fence)!.Definition[ObjdField.Price];
+        int Count() => world.WalkOrder.Count(item => item.TypeRecord?.Key == fence);
+        var existing = Count();
+        object Run(int from, int to, uint guid = fence) =>
+            new { guid, x = from * 16 + 8, y = 36 * 16 + 8, fenceX = to * 16 + 8, fenceY = 36 * 16 + 8, direction = 4, level = 1 };
+        var preview = server.HandleJson("previewObject", Run(23, 20)).GetProperty("result");
+        Assert.True(preview.GetProperty("valid").GetBoolean(), preview.ToString());
+        Assert.Equal(4, preview.GetProperty("tiles").GetArrayLength());
+        Assert.Equal(existing, Count());
+        Assert.False(server.HandleJson("buyObject", Run(23, 20, 0x2e453ea5)).GetProperty("ok").GetBoolean());
+        var bought = server.HandleJson("buyObject", Run(23, 20));
+        Assert.True(bought.GetProperty("ok").GetBoolean(), bought.ToString());
+        Assert.Equal(4 * price, bought.GetProperty("result").GetProperty("price").GetInt32());
+        Assert.Equal(existing + 4, Count());
+        int[] Graphics() => world.WalkOrder.Where(item => item.TypeRecord?.Key == fence && item.Position.Y >> 4 == 36)
+            .OrderBy(item => item.Position.X).Select(item => (int)item[ObjectData.Graphic]).ToArray();
+        Assert.Equal([1, 0, 0, 1], Graphics());
+        Assert.Equal(before, server.HandleJson("undo").GetProperty("result").GetProperty("budget").GetInt32());
+        Assert.Equal(existing, Count());
+        Assert.Equal(before - 4 * price, server.HandleJson("redo").GetProperty("result").GetProperty("budget").GetInt32());
+        Assert.Equal(existing + 4, Count());
+        DismissBlockingDialogs(server);
+        var extension = server.HandleJson("buyObject", Run(22, 24));
+        Assert.True(extension.GetProperty("ok").GetBoolean(), $"Initial funds {before}. {extension}");
+        var extended = extension.GetProperty("result");
+        Assert.Equal(price, extended.GetProperty("price").GetInt32());
+        Assert.Equal(existing + 5, Count());
+        Assert.Equal([1, 0, 1, 0, 1], Graphics());
+        server.HandleJson("undo");
+        Assert.Equal(existing + 4, Count());
+        Assert.Equal([1, 0, 0, 1], Graphics());
+        DismissBlockingDialogs(server);
+        const uint chainLink = 0x354a1785;
+        var blocked = Run(25, 22, chainLink);
+        var original = world.WalkOrder.Count(item => item.TypeRecord?.Key == chainLink);
+        Assert.False(server.HandleJson("previewObject", blocked).GetProperty("result").GetProperty("valid").GetBoolean());
+        Assert.False(server.HandleJson("buyObject", blocked).GetProperty("ok").GetBoolean());
+        Assert.Equal(original, world.WalkOrder.Count(item => item.TypeRecord?.Key == chainLink));
+        Assert.Equal(before - 4 * price, server.State().GetProperty("budget").GetInt32());
+        Assert.Equal([1, 0, 0, 1], Graphics());
+    }
+
+    [InstalledFact]
     public void IndoorLampPlacement()
     {
         var gameDir = E2EHarness.RequireGameDir(5);

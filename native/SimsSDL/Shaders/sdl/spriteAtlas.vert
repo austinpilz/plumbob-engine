@@ -22,11 +22,14 @@ void main() {
     uint idx = uint(gl_VertexIndex);
     SpriteAtlasInstance inst = batch.instances[idx / 6u];
     vec2 uv = corners[idx % 6u];
-    if (inst.tint.a < 0.0) {
+    bool sheared = inst.tint.a < 0.0;
+    if (sheared) {
         inst.rect.x += (1.0 + inst.tint.a) * inst.rect.w * (1.0 - uv.y);
         inst.tint.a = 1.0;
     }
     vec2 pixel = inst.rect.xy + uv * inst.rect.zw;
+    // A cropped tile must cover the same MSAA samples as a padded tile cut by the pixel-center alpha test.
+    if (!sheared) pixel.x = ceil(pixel.x - 0.5);
     gl_Position = vec4(pixel.x / batch.canvas.x * 2.0 - 1.0, 1.0 - pixel.y / batch.canvas.y * 2.0, 0.0, 1.0);
     outRect = vec4(inst.rect.xy, 1.0 / inst.rect.zw);
     outTint = inst.tint;

@@ -47,30 +47,58 @@ void vert_main()
     {
         pixel.x += (((1.0f + quad_tint.w) * quad_rect.w) * (1.0f - uv.y));
     }
+    else
+    {
+        bool _105 = quad_depthInterval.x < quad_depthInterval.y;
+        bool _112;
+        if (_105)
+        {
+            _112 = quad_depthInterval.z != 0.0f;
+        }
+        else
+        {
+            _112 = _105;
+        }
+        bool _118;
+        if (_112)
+        {
+            _118 = quad_rect.z > 0.0f;
+        }
+        else
+        {
+            _118 = _112;
+        }
+        if (_118)
+        {
+            float edge = ceil(pixel.x - 0.5f);
+            uv.x += ((edge - pixel.x) / quad_rect.z);
+            pixel.x = edge;
+        }
+    }
     float2 param = pixel;
     float param_1 = 0.0f;
     gl_Position = canvasPosition(param, param_1);
-    float _114;
+    float _154;
     if (quad_canvasPadding.z > 0.0f)
     {
-        _114 = 1.0f - uv.x;
+        _154 = 1.0f - uv.x;
     }
     else
     {
-        _114 = uv.x;
+        _154 = uv.x;
     }
-    float2 source = float2(_114, uv.y);
+    float2 source = float2(_154, uv.y);
     outUV = quad_uvRect.xy + (source * quad_uvRect.zw);
-    float4 _144;
+    float4 _184;
     if (quad_tint.w < 0.0f)
     {
-        _144 = float4(quad_tint.xyz, 1.0f);
+        _184 = float4(quad_tint.xyz, 1.0f);
     }
     else
     {
-        _144 = quad_tint;
+        _184 = quad_tint;
     }
-    outTint = _144;
+    outTint = _184;
     outDepthInterval = quad_depthInterval;
     outOpacity = quad_canvasPadding.w;
     outUVRect = quad_uvRect;

@@ -7,6 +7,53 @@ namespace SimsEngine.Tests.E2E;
 public sealed partial class GenerationsE2ETests
 {
     [Fact]
+    public void AgeCheatsChangeTheSelectedSimWhilePaused()
+    {
+        var game = E2EHarness.RequireGameDir(5);
+        using var profile = E2EHarness.CreateIsolatedProfile(game, 5);
+        var pack = TrustedPack(profile);
+        uint guid;
+        using (var server = E2EHarness.StartServer(profile, house: 5, packOverlay: pack))
+        {
+            var host = Host(server, aging: false);
+            host.Tick(0);
+            var child = YouthMember(server);
+            guid = unchecked((uint)child.TypeRecord!.Key);
+            Assert.True(server.HandleJson("speed", new { value = 0 }).GetProperty("ok").GetBoolean());
+            Assert.True(server.HandleJson("selectSim", new { objectID = child.Id }).GetProperty("ok").GetBoolean());
+            var clock = server.World!.Clock.Ticks;
+            void Age(string argument, bool young, YouthStage stage = YouthStage.Child)
+            {
+                var response = server.HandleJson("cheat", new { code = $"age {argument}" });
+                Assert.True(response.GetProperty("ok").GetBoolean(), response.ToString());
+                Assert.Equal(young, PersonAgeCategory.IsChild(child));
+                Assert.Equal(stage, child.Youth);
+                Assert.False(child.NativeOutfitTransitionActive);
+                Assert.Equal(clock, server.World.Clock.Ticks);
+            }
+            Age("-10000", true, YouthStage.Toddler);
+            Age("child", true);
+            Age("ToDdLeR", true, YouthStage.Toddler);
+            Age("adult", false);
+            Age("elder", false);
+            Assert.False(WardrobeSuitService.CanChangeLook(server.World, child, ElderHeads));
+            Age("adult", false);
+            Assert.True(WardrobeSuitService.CanChangeLook(server.World, child, ElderHeads));
+            Age("toddler", true, YouthStage.Toddler);
+            Assert.False(server.HandleJson("cheat", new { code = "age unknown" }).GetProperty("ok").GetBoolean());
+            var saved = People(server, profile)[guid];
+            Assert.True(saved.Child);
+            Assert.False(saved.Elder);
+            Assert.Equal(0, saved.Days);
+        }
+        using var reload = E2EHarness.StartServer(profile, house: 5, packOverlay: pack);
+        Host(reload, aging: false).Tick(0);
+        var restored = YouthMember(reload);
+        Assert.Equal(guid, unchecked((uint)restored.TypeRecord!.Key));
+        Assert.Equal(YouthStage.Toddler, restored.Youth);
+    }
+
+    [Fact]
     public void GenerationsYouthPortraitRestoresTheSavedFaceAtSchoolAge()
     {
         var game = E2EHarness.RequireGameDir(5);

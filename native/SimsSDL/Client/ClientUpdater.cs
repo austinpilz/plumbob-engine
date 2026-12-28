@@ -127,7 +127,7 @@ public static class ClientUpdater
             return (parsed, display);
         }
 
-        return (new Version(0, 10, 1, 0), "0.10.1");
+        return (new Version(0, 10, 2, 0), "0.10.2");
     }
 
     public static bool TryParseReleaseVersion(string? raw, out Version version, out string displayText)
@@ -655,9 +655,9 @@ public static class ClientUpdater
             throw new InvalidOperationException("Blocked untrusted update archive URL.");
         }
 
-        string updatesRoot = Path.Combine(dataRoot, "runtime", "updates");
-        Directory.CreateDirectory(updatesRoot);
-        string stageDir = Path.Combine(updatesRoot, $"stage-{Guid.NewGuid():N}");
+        string stageDir = OperatingSystem.IsWindows() && target.Kind == UpdateInstallKind.PortableDirectory
+            ? Path.Combine(target.TargetRoot, $".plumbob-update-{Guid.NewGuid():N}")
+            : Path.Combine(dataRoot, "runtime", "updates", $"stage-{Guid.NewGuid():N}");
         Directory.CreateDirectory(stageDir);
         string? sameVolumeAppStage = null;
 
@@ -1113,6 +1113,17 @@ public static class ClientUpdater
             throw new InvalidDataException("Downloaded archive is missing required Plumbob Engine files.");
         }
 
+        if (hasWin)
+        {
+            foreach (string shader in new[] { "sprite.vert", "sprite.frag" })
+            foreach (string format in new[] { "spv", "dxbc", "dxil" })
+            {
+                var file = new FileInfo(Path.Combine(candidateRoot, "Shaders", $"{shader}.{format}"));
+                if (!file.Exists || file.Length == 0)
+                    throw new InvalidDataException($"Downloaded archive is missing the required shader {file.Name}.");
+            }
+        }
+
         return candidateRoot;
     }
 
@@ -1243,33 +1254,64 @@ public static class ClientUpdater
                 [string[]]$PassArgs
             )
             $ErrorActionPreference = 'Stop'
-            if ($WaitPid -gt 0) {
-                Wait-Process -Id $WaitPid -Timeout 30 -ErrorAction SilentlyContinue
-            }
-            $applied = $false
-            for ($attempt = 0; $attempt -lt 25; $attempt++) {
-                try {
-                    $shaders = Join-Path $TargetDir 'Shaders'
-                    $packs = Join-Path $TargetDir 'Packs'
-                    if (Test-Path $shaders) { Remove-Item -LiteralPath $shaders -Recurse -Force }
-                    if (Test-Path $packs) { Remove-Item -LiteralPath $packs -Recurse -Force }
-                    Get-ChildItem -LiteralPath $PayloadDir -Force | ForEach-Object {
-                        Copy-Item -LiteralPath $_.FullName -Destination $TargetDir -Recurse -Force
+            $undo = New-Object System.Collections.Stack
+            function Move-UpdateItem($Item, $Destination, [switch]$Rollback) {
+                $original = $Item.FullName
+                for ($attempt = 0; ; $attempt++) {
+                    try {
+                        $Item.MoveTo($Destination)
+                        break
+                    } catch [System.IO.IOException] {
+                        if ($attempt -ge 24) { throw }
+                        Start-Sleep -Milliseconds 250
                     }
-                    $applied = $true
-                    break
-                } catch {
-                    Start-Sleep -Milliseconds 250
                 }
+                if (!$Rollback) { $undo.Push(@($Item, $original)) }
             }
-            if ($applied -and $Relaunch -eq '1' -and (Test-Path -LiteralPath $RelaunchExe)) {
+            try {
+                if ($WaitPid -gt 0) {
+                    $running = Get-Process -Id $WaitPid -ErrorAction SilentlyContinue
+                    if ($running -and !$running.WaitForExit(30000)) { throw 'Plumbob Engine is still running.' }
+                }
+                foreach ($required in 'SimsSDL.exe', 'SDL3.dll', 'Packs', 'Shaders/sprite.vert.spv') {
+                    if (!(Test-Path -LiteralPath (Join-Path $PayloadDir $required))) { throw "Missing $required" }
+                }
+                $backup = [IO.Directory]::CreateDirectory((Join-Path $StageDir 'previous'))
+                $items = Get-ChildItem -LiteralPath $PayloadDir -Force | Sort-Object PSIsContainer, Name
+                foreach ($item in $items) {
+                    $dest = Join-Path $TargetDir $item.Name
+                    if (Test-Path -LiteralPath $dest) {
+                        $old = Get-Item -LiteralPath $dest -Force
+                        if ($old.PSIsContainer -ne $item.PSIsContainer -or
+                            ($old.PSIsContainer -and $old.Name -notin 'Shaders', 'Packs')) {
+                            throw "Unexpected update destination: $dest"
+                        }
+                        Move-UpdateItem $old (Join-Path $backup.FullName $item.Name)
+                    }
+                    Move-UpdateItem $item $dest
+                }
+            } catch {
+                $failure = $_.Exception.Message
+                $restored = $true
+                while ($undo.Count) {
+                    $entry = $undo.Pop()
+                    try { Move-UpdateItem $entry[0] $entry[1] -Rollback }
+                    catch { $restored = $false }
+                }
+                if ($restored) { Remove-Item -LiteralPath $StageDir -Recurse -Force -ErrorAction SilentlyContinue }
+                if ($env:PLUMBOB_UPDATE_LOG) {
+                    Add-Content -LiteralPath $env:PLUMBOB_UPDATE_LOG -Encoding UTF8 -Value "[ERROR] Windows update failed: $failure (restored=$restored, stage=$StageDir)"
+                }
+                throw
+            }
+            Remove-Item -LiteralPath $StageDir -Recurse -Force -ErrorAction SilentlyContinue
+            if ($Relaunch -eq '1') {
                 if ($PassArgs -and $PassArgs.Count -gt 0) {
                     Start-Process -FilePath $RelaunchExe -WorkingDirectory $TargetDir -ArgumentList $PassArgs
                 } else {
                     Start-Process -FilePath $RelaunchExe -WorkingDirectory $TargetDir
                 }
             }
-            Remove-Item -LiteralPath $StageDir -Recurse -Force -ErrorAction SilentlyContinue
             """;
 
         File.WriteAllText(scriptPath, psBody, new UTF8Encoding(false));
@@ -1279,6 +1321,7 @@ public static class ClientUpdater
             CreateNoWindow = true,
             WorkingDirectory = Path.GetTempPath(),
         };
+        psi.Environment["PLUMBOB_UPDATE_LOG"] = AppLog.CurrentLogPath;
         psi.ArgumentList.Add("-NoProfile");
         psi.ArgumentList.Add("-NonInteractive");
         psi.ArgumentList.Add("-ExecutionPolicy");

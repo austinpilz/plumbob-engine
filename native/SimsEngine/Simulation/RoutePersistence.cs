@@ -43,7 +43,7 @@ public sealed record PersonAnimationRuntimeSnapshot(short PersonId,
     float? AnimatorDisplacementX = null, float? AnimatorDisplacementY = null,
     float? AnimatorDisplacementDirection = null, int? AnimatorRouteTransitionState = null,
     int? AnimatorStateTailField198 = null, int? AnimatorCurrentSkill = null,
-    bool? AnimatorPracticeScaleEnabled = null);
+    bool? AnimatorPracticeScaleEnabled = null, GroupConversation.Snapshot? Conversation = null);
 
 public static class RoutePersistence
 {

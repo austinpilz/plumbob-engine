@@ -193,6 +193,9 @@ public sealed record BuildCatalogPage
         [JsonPropertyName("guid")]
         public uint? Guid { get; init; }
 
+        [JsonPropertyName("fence")]
+        public bool Fence { get; init; }
+
         [JsonIgnore]
         public BuildCatalogPage.Target Target => Guid is uint guid
             ? BuildCatalogPage.Target.Object(guid)

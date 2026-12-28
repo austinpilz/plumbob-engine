@@ -779,6 +779,7 @@ public sealed partial class LotRenderer : IDisposable
         foreach (GPUBuffer? ring in _depthStampBatchRing) Collect(all, ring);
         foreach (GPUBuffer? ring in _depthColorBatchRing) Collect(all, ring);
         foreach (GPUTexture tex in _sceneTextures) all.Add(tex);
+        foreach (GPUTexture tex in _overheadTextures.Values) all.Add(tex);
         foreach (SpriteAtlasPage page in _spriteAtlasPages)
         {
             all.Add(page.Color);
@@ -1960,6 +1961,7 @@ public sealed partial class LotRenderer : IDisposable
         for (int sIdx = 0; sIdx < loaded.Scene.Sprites.Count; sIdx++)
         {
             LotScene.Sprite sprite = loaded.Scene.Sprites[sIdx];
+            PrepareOverheadIcon(loaded.Scene, sprite);
             bool isStaticSprite = (sprite.ObjectID ?? 0) == 0;
             if (sprite.DynamicShadow == true && sprite.DepthTexture is not null)
             {
@@ -2506,6 +2508,7 @@ public sealed partial class LotRenderer : IDisposable
         for (int offset = 0; offset < frame.Sprites.Count; offset++)
         {
             LotScene.Sprite sprite = frame.Sprites[offset];
+            PrepareOverheadIcon(updated, sprite);
             int spriteIndex = _staticSpriteCount + offset;
             if (sprite.DynamicShadow == true && sprite.DepthTexture is not null)
             {

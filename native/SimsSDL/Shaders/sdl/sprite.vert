@@ -14,6 +14,12 @@ void main() {
     vec2 uv = corners[gl_VertexIndex];
     vec2 pixel = quad.rect.xy + uv * quad.rect.zw;
     if (quad.tint.a < 0.0) pixel.x += (1.0 + quad.tint.a) * quad.rect.w * (1.0 - uv.y);
+    else if (quad.depthInterval.x < quad.depthInterval.y && quad.depthInterval.z != 0.0 && quad.rect.z > 0.0) {
+        // Match spriteAtlas.vert coverage without moving the texture samples.
+        float edge = ceil(pixel.x - 0.5);
+        uv.x += (edge - pixel.x) / quad.rect.z;
+        pixel.x = edge;
+    }
     gl_Position = canvasPosition(pixel, 0.0);
     vec2 source = vec2(quad.canvasPadding.z > 0.0 ? 1.0 - uv.x : uv.x, uv.y);
     outUV = quad.uvRect.xy + source * quad.uvRect.zw;

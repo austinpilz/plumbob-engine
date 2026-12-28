@@ -1,9 +1,79 @@
 using SimsEngine.Formats;
 using SimsEngine.Simulation;
+using SimsEngine.Tests.E2E;
 using SimsEngine.World;
 using SimsSimulation;
 
 namespace SimsEngine.Tests;
+
+[Collection("Neighborhoods")]
+public sealed class FoundationPorchTests
+{
+    [InstalledFact]
+    public void FrontDoorConnectsAMediumHouseToALowPorchAfterReload()
+    {
+        using var profile = E2EHarness.CreateIsolatedProfile(E2EHarness.RequireGameDir(5), 5);
+        using var session = new ServerSession(profile, 5);
+        System.Text.Json.JsonElement Run(string op, object? args = null)
+        {
+            for (var i = 0; i < 16 && session.World!.HasVisibleBlockingDialog; i++)
+            {
+                var dialog = session.World.DialogRecords.First(d => d.Visible && d.Blocking && d.State < 2);
+                session.HandleJson("dialogResponse", new { token = dialog.Token, code = 0 });
+            }
+            var response = session.HandleJson(op, args);
+            Assert.True(response.GetProperty("ok").GetBoolean(), response.ToString());
+            return response.GetProperty("result");
+        }
+
+        Run("mode", new { mode = "build" });
+        Run("view", new { editing = true });
+        session.World!.FamilyBudget!.AlterFamilyBudget(0, -50000);
+        var house = new { command = "FOUNDATION_HOUSE", x = 25, y = 25, x2 = 0, y2 = 0, level = 1, height = 4, pattern = 21 };
+        Run("architecture", house);
+        var porch = house with { command = "FOUNDATION_RECT", x = 26, x2 = 1, height = 2 };
+        Run("architecture", porch);
+        Assert.Equal(2, session.World.LotFoundation!.StepRiseUnits(26, 25));
+        var steps = porch with { command = "FOUNDATION_STEPS_ERASE", x2 = 0 };
+        Run("architecture", steps);
+        Assert.True(session.World.LotFoundation!.EdgeBlocked(25, 25, 26, 25));
+        var add = steps with { command = "FOUNDATION_STEPS" };
+        Assert.Equal(FoundationTool.StepsPrice, Run("foundationPreview", add).GetProperty("charge").GetInt32());
+        Run("architecture", add);
+        Run("undo");
+        Assert.False(session.World.LotFoundation!.IsSteps(26, 25));
+        Run("redo");
+        Run("save", new { slot = "porch", lot = true });
+        Run("load", new { slot = "porch" });
+        Run("view", new { editing = false });
+        Run("mode", new { mode = "live" });
+        var world = session.World!;
+        world.AutonomyForced = false;
+        Assert.Equal(2, world.LotFoundation!.StepRiseUnits(26, 25));
+        var sim = Assert.IsType<XPerson>(world.ObjectById(Run("state").GetProperty("selectedSim").GetInt16()));
+        world.PlaceObject(sim, new ObjectPosition(27 * 16 + 8, 25 * 16 + 8, 1));
+        sim.CurrentActionRecord = null;
+        sim.ActionQueueCurrent = sim.ActionQueueEnd = 0;
+        foreach (var target in new[] { 24, 27 })
+        {
+            foreach (var other in world.ObjectsAtTile(25, 25, 1).OfType<XPerson>().ToArray())
+                world.PlaceObject(other, new ObjectPosition(23 * 16 + 8, 25 * 16 + 8, 1));
+            int x = target * 16 + 8, y = 25 * 16 + 8;
+            var go = Run("groundMenu", new { x, y, level = 1 }).EnumerateArray().First();
+            Run("groundInteract", new { x, y, level = 1, interaction = go.GetProperty("interaction").GetInt32(), param0 = go.GetProperty("param0").GetInt32() });
+            var crossed = false;
+            for (var i = 0; i < 400; i++)
+            {
+                if (world.HasVisibleBlockingDialog) Run("state");
+                session.BatchRun(1);
+                crossed |= sim.Position.X >> 4 == 26 && sim.Position.Y >> 4 == 25;
+                if (sim.Position == new ObjectPosition(x, y, 1) && sim.NativeRoute == null && sim.CurrentActionRecord == null) break;
+            }
+            Assert.Equal(new ObjectPosition(x, y, 1), sim.Position);
+            Assert.True(crossed);
+        }
+    }
+}
 
 public sealed class FoundationToolTests
 {
@@ -363,6 +433,111 @@ public sealed class FoundationToolTests
         Assert.True(tool.Rectangle(10, 10, 12, 12, erase: true).Applied);
         Assert.False(foundation.IsSteps(13, 11));
         Assert.False(foundation.Any);
+    }
+
+    [Fact]
+    public void RaisedFlightsKeepThePorchAndItsFinishesThroughPaintSaveAndRemoval()
+    {
+        var lot = CreateLot();
+        var (tool, foundation, _, _, _) = CreateTool(lot);
+        tool.Rectangle(10, 10, 11, 10, false, 4, 7);
+        tool.Rectangle(10, 11, 11, 12, false, 2, 9);
+        Assert.True(foundation.EdgeBlocked(10, 10, 10, 11));
+        var flight = tool.Steps(10, 11, 11, 11, false);
+        Assert.Equal(2 * FoundationTool.StepsPrice, flight.Charge);
+        Assert.Equal(7, foundation.SidePattern(10, 11, LotFoundation.StepsSide));
+        Assert.Equal(2, tool.PaintSide(10, 11, LotFoundation.StepsSide, 8, true, 1).Changed);
+        Assert.Equal(2, tool.PaintSide(10, 11, LotFoundation.TreadsSide, 321, true, 1).Changed);
+        var (loadedTool, loaded, _, _, _) = CreateTool(foundation.Clone().WriteTo(lot));
+        Assert.Equal(8, loaded.SidePattern(11, 11, LotFoundation.StepsSide));
+        Assert.Equal(new LotFoundation.TreadCovering(321, true), loaded.Covering(11, 11));
+        Assert.Equal(1, loaded.StepsDirection(10, 11));
+        Assert.False(loaded.EdgeBlocked(10, 10, 10, 11));
+        Assert.False(loaded.EdgeBlocked(10, 11, 10, 10));
+        Assert.False(loaded.EdgeBlocked(10, 11, 10, 12));
+        Assert.True(loaded.EdgeBlocked(10, 11, 11, 11));
+        Assert.Equal(-FoundationTool.StepsRefund, loadedTool.Steps(10, 11, 10, 11, true).Charge);
+        Assert.Equal(2, loaded.Units(10, 11));
+        Assert.Equal(9, loaded.Pattern(10, 11));
+        Assert.True(loaded.EdgeBlocked(10, 10, 10, 11));
+        Assert.True(loaded.IsSteps(11, 11));
+        Assert.True(foundation.IsSteps(10, 11));
+    }
+
+    [Theory]
+    [InlineData(2, 4, 0)]
+    [InlineData(2, 6, 1)]
+    [InlineData(4, 6, 2)]
+    [InlineData(2, 4, 3)]
+    public void RaisedTreadsAndWalkersClimbOnlyTheDifference(int lower, int upper, int direction)
+    {
+        var (tool, foundation, _, _, _) = CreateTool(CreateLot());
+        var (dx, dy) = LotFoundation.Directions[direction];
+        foundation.SetFoundation(2, 2, true, lower);
+        foundation.SetFoundation(2 + dx, 2 + dy, true, upper);
+        Assert.True(tool.Steps(2, 2, 2, 2, false).Applied);
+        Assert.True(tool.Steps(2 - dx, 2 - dy, 2 - dx, 2 - dy, false).Applied);
+        Assert.False(foundation.EdgeBlocked(2 - dx, 2 - dy, 2, 2));
+        Assert.Equal(lower * LotFoundation.UnitHeight, foundation.PointLift(2.5f - dx * 0.6f, 2.5f - dy * 0.6f));
+        var count = LotFoundation.StepCount(upper - lower);
+        var camera = new LotCamera(direction, 5, 5);
+        var meshes = new List<SceneExporter.Mesh>();
+        SceneExporter.EmitFoundations(foundation, camera, 5, (_, _) => 0,
+            _ => new SceneExporter.FoundationTop(1, null, null), (_, _) => new SceneExporter.FoundationSide(2, 3),
+            (_, _) => 0, (_, _) => 0, (_, _) => true, (_, _, _) => false, meshes, []);
+        var treads = Assert.Single(meshes, mesh => mesh.Treads is { X: 2, Y: 2 });
+        Assert.Equal(count * 6, treads.Vertices.Length);
+        for (var i = 0; i < count; i++)
+        {
+            var along = (i + 0.5f) / count - 0.5f;
+            var x = 2.5f + along * dx;
+            var y = 2.5f + along * dy;
+            var height = (lower + (upper - lower) * (i + 1f) / count) * LotFoundation.UnitHeight;
+            Assert.Equal(height, foundation.PointLift(x, y), 4);
+            Assert.Equal(camera.Project(x, y, height).Y, treads.Vertices.Skip(i * 6).Take(6).Average(v => v.Y), 3);
+        }
+    }
+
+    [Fact]
+    public void APorchCanGoUnderExistingStepsAndInvalidFlightsAreRefundedOnce()
+    {
+        var (tool, foundation, _, _, _) = CreateTool(CreateLot());
+        foundation.SetFoundation(10, 10, true, 4);
+        tool.Steps(11, 10, 11, 10, false);
+        foundation.SetTreadCovering(11, 10, new(5));
+        Assert.Equal(FoundationTool.TilePrice, tool.Rectangle(11, 10, 11, 10, false, 2).Charge);
+        Assert.Equal(5, foundation.TreadFloor(11, 10));
+        Assert.Equal(2, foundation.StepRiseUnits(11, 10));
+        Assert.Equal(FoundationTool.TilePrice - FoundationTool.TileRefund - FoundationTool.StepsRefund,
+            tool.Rectangle(10, 10, 10, 10, false, 2).Charge);
+        Assert.False(foundation.IsSteps(11, 10));
+        Assert.True(foundation.IsWholeFoundation(11, 10));
+        Assert.False(tool.Steps(11, 10, 11, 10, false).Applied);
+        tool.Rectangle(10, 10, 10, 10, false, 6);
+        Assert.True(tool.Steps(11, 10, 11, 10, false).Applied);
+        Assert.Equal(0, foundation.TreadFloor(11, 10));
+        Assert.Equal(-FoundationTool.TileRefund - FoundationTool.StepsRefund, tool.Rectangle(11, 10, 11, 10, true).Charge);
+        Assert.False(foundation.Occupies(11, 10));
+    }
+
+    [Fact]
+    public void RaisedStepsOnlyTurnTowardHigherOpenEdges()
+    {
+        var (tool, foundation, _, walls, _) = CreateTool(CreateLot());
+        foundation.SetFoundation(10, 10, true, 2);
+        foundation.SetFoundation(9, 10, true, 2);
+        foundation.SetFoundation(10, 9, true, 4);
+        walls[10, 10][0] = 2;
+        Assert.Equal("needs-door", tool.Steps(10, 10, 10, 10, false).Refused);
+        Assert.False(tool.Steps(10, 9, 10, 9, false).Applied);
+        walls[10, 10][0] = 0;
+        foundation.SetFoundation(11, 10, true, 6);
+        Assert.True(tool.Steps(10, 10, 10, 10, false).Applied);
+        Assert.Equal(1, foundation.StepsDirection(10, 10));
+        Assert.Equal(0, tool.Steps(10, 10, 10, 10, false).Charge);
+        Assert.Equal(2, foundation.StepsDirection(10, 10));
+        Assert.True(foundation.EdgeBlocked(10, 10, 10, 9));
+        Assert.False(foundation.EdgeBlocked(10, 10, 11, 10));
     }
 
     [Fact]

@@ -215,7 +215,8 @@ public sealed partial class SimulationWorld
             LotGeometry.OffsetLevel(requested.Height, -itemOffset.Height));
         var lead = item.MultiTileMasterId == 0 ? item : ObjectById(item.MultiTileMasterId) ?? item;
         var visited = new HashSet<short>();
-        bool? raised = null;
+        float? support = null;
+        var poolAccessory = SimsEngine.World.PoolTool.IsAccessory(lead);
         var straddlesWall = lead.Definition[(int)ObjdField.WallStyle] != 0;
         for (var member = lead; member is not null && visited.Add(member.Id);
              member = member.MultiTileNextId == 0 ? null : ObjectById(member.MultiTileNextId))
@@ -232,13 +233,15 @@ public sealed partial class SimulationWorld
             }
             if (memberTarget.Height == 1 && LotFoundation is { Any: true } foundation)
             {
-                var memberRaised = foundation.IsFoundation(memberTarget.X >> 4, memberTarget.Y >> 4);
-                if (!straddlesWall && raised is { } expected && expected != memberRaised)
+                var lift = foundation.TileTopLift(memberTarget.X >> 4, memberTarget.Y >> 4);
+                if ((member == lead && poolAccessory && !SimsEngine.World.PoolTool.HasLevelApproach(lead, memberTarget, foundation)) ||
+                    (!straddlesWall && support is { } expected &&
+                     (poolAccessory ? expected != lift : (expected > 0) != (lift > 0))))
                 {
                     LastPlacementFailureCode = 0x1d;
                     return false;
                 }
-                raised = memberRaised;
+                support = lift;
             }
             if (!PassesCommonPlacementChecks(member, memberTarget, hasRelativeObject, checkStack, relativeObjectClockManagerIndex) ||
                 !PassesUpperFloorPlacementCheck(member, memberTarget)) return false;
