@@ -365,12 +365,13 @@ public sealed class PlumbobUiTests
                         for (int column = 0; column < tools.Length; column++)
                         {
                             var button = Bounds(tools[column]);
-                            Assert.InRange(Math.Abs(button.MidX - (286 + column * 44)), 0, 1);
+                            Assert.InRange(Math.Abs(button.MidX - (261 + column * 44)), 0, 1);
                             Assert.InRange(Math.Abs(button.MidY - y), 0, 1);
                         }
                     }
                     CheckRow(108, "tool.terrain", "tool.water", "tool.wall", "tool.wallpaper", "tool.stairs", "tool.fireplace", "tool.hand");
                     CheckRow(158, "tool.tree", "tool.floor", "tool.door", "tool.window", "tool.roof");
+                    Assert.Equal(OriginalBuyLayout.Positions[0].X, Bounds("tool.terrain").MinX);
                     Assert.True(Bounds("previous").MinX - Bounds("tool.hand").MaxX >= 18);
                     Assert.Equal(33, Bounds("tile0").MinX - Bounds("tool.hand").MaxX);
                     var foundation = Bounds("foundation");

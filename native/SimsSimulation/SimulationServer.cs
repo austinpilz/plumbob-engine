@@ -73,8 +73,7 @@ internal sealed partial class SimulationServer
     private readonly byte language;
     private SimulationWorld? world;
     public SimulationWorld? World => world;
-    private FameTuning? fameTuning;
-    private IReadOnlyList<string>? fameTitles;
+    private FameResources? fameResources;
     private IffFile? lot;
     private ObjectRegistry? registry;
     private SuspendedHomeLot? suspendedHomeLot;
@@ -521,7 +520,7 @@ internal sealed partial class SimulationServer
             {
                 if (IsEmergencyBuyBuildLocked)
                 {
-                    editingView = false;
+                    SetEditingView(false);
                     doorWindowBuildToolActive = false;
                     wallpaperBuildToolActive = false;
                     if (viewerMode is 1 or 2)
@@ -1392,7 +1391,7 @@ internal sealed partial class SimulationServer
         lotValuationEdited = false;
         viewLevel = 1;
         viewerMode = 0;
-        editingView = false;
+        SetEditingView(false);
         doorWindowBuildToolActive = false;
         wallpaperBuildToolActive = false;
         roofsVisible = false;

@@ -190,10 +190,14 @@ public sealed partial class LotRenderer
         return _emptyLiftTexture;
     }
 
+    private (int Columns, int Rows, byte[] Bytes)? BuildIndoorMaskBytes(LotScene scene) =>
+        BuildIndoorMaskBytes(scene, (int)_heightMargin, out _indoorBase);
+
     // Packs 5 * stories bands into R8 indoorMap: rooms/windows, floor altitudes,
     // half-tile/road/cement, solid wall edges, and fence/railing edges.
-    private (int Columns, int Rows, byte[] Bytes)? BuildIndoorMaskBytes(LotScene scene)
+    internal static (int Columns, int Rows, byte[] Bytes)? BuildIndoorMaskBytes(LotScene scene, int margin, out float indoorBase)
     {
+        indoorBase = 0f;
         if (scene.LotWidth is not int width || scene.LotHeight is not int height ||
             scene.Lighting is not { } lighting || LotFrame(scene) is not { } frame)
         {
@@ -201,7 +205,6 @@ public sealed partial class LotRenderer
         }
 
         int orientation = ((scene.CameraOrientation ?? 0) % 4 + 4) % 4;
-        int margin = (int)_heightMargin;
         int columns = (orientation % 2 == 0 ? width : height) + 2 * margin;
         int rows = (orientation % 2 == 0 ? height : width) + 2 * margin;
         int stories = Math.Clamp(Math.Max(2, scene.Stories ?? 2), 2, LotScene.MaxSupportedStories);
@@ -249,6 +252,15 @@ public sealed partial class LotRenderer
                 _ => half,
             }
             : 0;
+
+        void MarkIndoor(int index, int room, int half)
+        {
+            mask[index] = (byte)(((room % 127 + 1) * 2) | (mask[index] & 1));
+            if (half == 0 || halves.ContainsKey(index))
+                whole.Add(index);
+            else
+                halves[index] = (byte)half;
+        }
 
         // Foundation tops go first: a cell split between a raised half and open ground stands at the raised height.
         IReadOnlyList<LotScene.Mesh> sceneMeshes = scene.Meshes ?? [];
@@ -318,11 +330,18 @@ public sealed partial class LotRenderer
                 continue;
             }
 
-            mask[at.Index] = (byte)(((room % 127 + 1) * 2) | (mask[at.Index] & 1));
-            if (half == 0 || halves.ContainsKey(at.Index))
-                whole.Add(at.Index);
-            else
-                halves[at.Index] = (byte)half;
+            MarkIndoor(at.Index, room, half);
+        }
+
+        foreach (var ground in scene.UnflooredGround ?? [])
+        {
+            if (TryCell(ground.X, ground.Y, 1) is not { } at ||
+                (uint)ground.Room >= (uint)lighting.Rooms.Count || lighting.Rooms[ground.Room].Outside)
+                continue;
+            MarkIndoor(at.Index, ground.Room, CameraHalf(ground.Half));
+            baseAltitudes[at.Index] ??= ground.Altitude;
+            if (seenAltitudes.Add(at.Index + catAltitudes))
+                altitudes.Add((at.Index + catAltitudes, ground.Altitude));
         }
 
         foreach (var (index, half) in halves)
@@ -423,10 +442,10 @@ public sealed partial class LotRenderer
             }
         }
 
-        _indoorBase = altitudes.Count > 0 ? altitudes.Min(a => a.Altitude) : 0f;
+        indoorBase = altitudes.Count > 0 ? altitudes.Min(a => a.Altitude) : 0f;
         foreach (var (index, altitude) in altitudes)
         {
-            mask[index] = (byte)MathF.Max(1f, MathF.Min(255f, MathF.Round((altitude - _indoorBase) * 8f, MidpointRounding.AwayFromZero) + 1f));
+            mask[index] = (byte)MathF.Max(1f, MathF.Min(255f, MathF.Round((altitude - indoorBase) * 8f, MidpointRounding.AwayFromZero) + 1f));
         }
 
         return (columns, rows * 5 * stories, mask);

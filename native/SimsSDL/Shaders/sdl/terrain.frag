@@ -16,6 +16,10 @@ uint hash(ivec2 point, uint salt) {
     return value;
 }
 
+bool planted(ivec2 root, float threshold) {
+    return float(hash(root, 1u) & 0xffffffu) < threshold;
+}
+
 vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 
 void main() {
@@ -41,17 +45,23 @@ void main() {
         if (zoom == 1) count = floor(count / 4.0);
         float tile = float(16 << zoom);
         float coverage = 1.0 - exp(-count / (tile * tile * 0.25));
-        int tallest = zoom == 3 ? 4 : 1;
-        for (int below = tallest - 1; below >= 0; below--) {
+        float threshold = coverage * 16777216.0;
+        bool dry = value <= -73.0;
+        int below = planted(pixel, threshold) ? 0 : -1;
+        if (zoom == 3) {
+            if (planted(pixel + ivec2(0, 1), threshold)) below = 1;
+            if (!dry && planted(pixel + ivec2(0, 2), threshold)) below = 2;
+            int tip = dry ? 2 : 3;
+            ivec2 root = pixel + ivec2(0, tip);
+            if (planted(root, threshold) && (hash(root, 2u) & 1u) == 0u) below = tip;
+        }
+        if (below >= 0) {
             ivec2 start = pixel + ivec2(0, below);
-            if (float(hash(start, 1u) & 0xffffffu) >= coverage * 16777216.0) continue;
             uint random = hash(start, 2u);
-            int height = tallest > 1 ? tallest - int(random % uint(tallest / 2)) : tallest;
-            if (value <= -73.0) height = max(1, height - 1);
-            if (below >= height) continue;
             uint spread = (random >> 8) % 31u;
             shade = ((random >> 16) & 1u) == 1u ? 30.0 - float(spread) : 30.0 + float(spread);
-            if (zoom == 3 && value > -73.0) {
+            if (zoom == 3 && !dry) {
+                int height = 4 - int(random & 1u);
                 shade = clamp(shade + 12.0 - 20.0 * float(below) / float(height - 1), 0.0, 60.0);
                 float rise = (float(below) + 0.5) * 0.5;
                 float rootDistance = (float(start.y + 1) - artCoord.y) * 0.5;
@@ -60,7 +70,6 @@ void main() {
                     gl_FragDepth = mix(inDetail.z, inDetail.w, clamp(bladeDepth, 0.0, 1.0));
                 }
             }
-            break;
         }
     }
     vec3 ramp = clamp(inLight.rgb + (inDark.rgb - inLight.rgb) * shade / 128.0, 0.0, 1.0);

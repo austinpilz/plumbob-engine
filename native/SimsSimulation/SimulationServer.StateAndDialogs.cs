@@ -366,10 +366,9 @@ internal sealed partial class SimulationServer
                         caller.Relationships.Count(contact.Id) < 1)
                         continue;
 
-                    var catalogName = registry?.Find(guid)?.CatalogString(0, language);
                     var livePerson = current.WalkOrder.OfType<XPerson>().FirstOrDefault(person => person[PersonData.NeighborId] == contact.Id);
                     var contactName = livePerson is not null ? current.SimDisplayName(livePerson)
-                        : SimulationWorld.CharacterName(contact.Name, catalogName);
+                        : current.NeighborDisplayName(contact);
                     familyContacts.Add(new { neighborId = (int)contact.Id, name = contactName, portrait = images?.Portrait(guid) });
                 }
 
@@ -395,10 +394,9 @@ internal sealed partial class SimulationServer
             if (family <= 0 || family == caller.PersonData[(int)PersonData.FamilyNumber] ||
                 contact.PersonData[(int)PersonData.Gender] > 1) continue;
             var guid = unchecked((uint)contact.TypeRecordKey);
-            var catalogName = registry?.Find(guid)?.CatalogString(0, language);
             var livePerson = current.WalkOrder.OfType<XPerson>().FirstOrDefault(person => person[PersonData.NeighborId] == relation);
             var name = livePerson is not null ? current.SimDisplayName(livePerson)
-                : SimulationWorld.CharacterName(contact.Name, catalogName);
+                : current.NeighborDisplayName(contact);
             contacts.Add((family, (short)relation, name, images?.Portrait(guid)));
         }
 
@@ -519,7 +517,6 @@ internal sealed partial class SimulationServer
             var guid = unchecked((uint)target.TypeRecordKey);
             var reverseDaily = target.Relationships.Count(owner.Id) > 0 ? target.Relationships.Get(owner.Id, 0) : 0;
             var daily = pair.Value.Count > 0 ? pair.Value[0] : 0;
-            var catalogName = registry?.Find(guid)?.CatalogString(0, language);
             var livePerson = current.WalkOrder.OfType<XPerson>().FirstOrDefault(sim => sim[PersonData.NeighborId] == target.Id);
             var targetData = livePerson?.PersonData ?? target.PersonData;
             return (object)new
@@ -527,7 +524,7 @@ internal sealed partial class SimulationServer
                 neighborID = (int)target.Id,
                 guid,
                 name = livePerson is not null ? current.SimDisplayName(livePerson)
-                    : SimulationWorld.CharacterName(target.Name, catalogName),
+                    : current.NeighborDisplayName(target),
                 description = registry?.Find(guid)?.CatalogString(1, language) ?? "",
                 zodiac = (int)targetData[(int)PersonData.Zodiac],
                 personality = new Dictionary<string, short>
@@ -598,9 +595,9 @@ internal sealed partial class SimulationServer
     private object? FamePanel(XPerson person)
     {
         if (!IsFamePanelEligible(person)) return null;
-        var (tuning, titles) = FameResources();
+        var (tuning, titles) = Fame;
         var level = Math.Clamp((int)person[PersonData.FameStarPower09], 0, 10);
-        var title = level < titles.Count ? titles[level] : "?";
+        var title = level < titles.Count ? titles[level] : $"{level}/10";
         var skillData = new[]
         {
             person[PersonData.CookingHouseBrokenSkill], person[PersonData.MechanicalTricksSkill],
@@ -634,17 +631,7 @@ internal sealed partial class SimulationServer
         return jobType == 0 || career?.JobData(jobType, person[PersonData.JobPromotionLevel], 0) is null;
     }
 
-    private (FameTuning Tuning, IReadOnlyList<string> Titles) FameResources()
-    {
-        if (fameTuning is not null && fameTitles is not null) return (fameTuning, fameTitles);
-        var famePath = Path.Combine(game, "GameData", "fame.iff");
-        var file = new IffFile(File.ReadAllBytes(famePath), famePath);
-        var titleChunk = file.Find(ResourceType.Str, 1)
-            ?? throw new InvalidDataException("fame.iff is missing STR# 1 fame titles");
-        fameTuning = FameTuning.Read(file);
-        fameTitles = StringTable.Read(file, titleChunk).ForLanguage(language);
-        return (fameTuning, fameTitles);
-    }
+    private FameResources Fame => fameResources ??= FameResources.Load(game, language);
 
     private bool weekendHolidays;
     private int needsDecayPercent = NeedsDecay.Normal;
@@ -659,7 +646,7 @@ internal sealed partial class SimulationServer
         targetWorld.WeekendHolidays = weekendHolidays;
         if (freeWill is { } allowed) targetWorld.AutonomyForced = allowed;
         targetWorld.GenericSimsCallRecordCallbackTarget = HasSuperstarPack()
-            ? GenericSimsCallRecordTarget.FromFameTuning(FameResources().Tuning)
+            ? GenericSimsCallRecordTarget.FromFameTuning(Fame.Tuning)
             : new GenericSimsCallRecordTarget();
     }
 

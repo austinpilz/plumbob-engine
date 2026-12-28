@@ -8,13 +8,9 @@ internal sealed class MenuTextSources(SimulationWorld world, IReadOnlyList<strin
 {
     public static MenuTextSources Load(SimulationWorld world, string gameRoot, byte language, IffFile? neighborhood = null)
     {
-        var path = Path.Combine(gameRoot, "GameData", "fame.iff");
         IReadOnlyList<string>? titles = null;
-        if (File.Exists(path))
-        {
-            var file = IffFile.Open(path);
-            if (file.Find(ResourceType.Str, 1) is { } chunk) titles = StringTable.Read(file, chunk).ForLanguage(language);
-        }
+        if (FameResources.Open(gameRoot) is { } file && file.Find(ResourceType.Str, 1) is { } chunk)
+            titles = StringTable.Read(file, chunk).ForLanguage(language);
         return new MenuTextSources(world, titles, neighborhood, language);
     }
 

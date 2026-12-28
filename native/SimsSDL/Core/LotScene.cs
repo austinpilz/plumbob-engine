@@ -827,6 +827,9 @@ public sealed record LotScene
     [JsonPropertyName("floorRooms")]
     public IReadOnlyList<int>? FloorRooms { get; init; }
 
+    [JsonInclude, JsonPropertyName("unflooredGround")]
+    internal SimsSimulation.SceneExporter.IndoorGround[]? UnflooredGround { get; init; }
+
     // Height of each FloorRooms entry above its ConstructionVertices.
     [JsonPropertyName("terrainFrost")]
     public float TerrainFrost { get; init; }
@@ -1136,6 +1139,7 @@ public sealed record LotScene
             LotHeight = payload.LotSize,
             FloorDiagonals = diagonals,
             FloorRooms = payload.FloorRooms,
+            UnflooredGround = payload.UnflooredGround,
             FloorLifts = payload.FloorLifts,
             TerrainFrost = payload.TerrainFrost,
             TerrainHeights = payload.TerrainHeights,
@@ -1659,6 +1663,9 @@ public sealed record LotScene
         {
             int slots = (LotWidth ?? 0) * (LotHeight ?? 0) * 2;
             if ((FloorRooms is { } rooms && rooms.Count != slots)
+                || (UnflooredGround is { } ground && (ground.Length > slots ||
+                    ground.Any(g => g.X < 0 || g.X >= LotWidth || g.Y < 0 || g.Y >= LotHeight ||
+                        g.Half is < 0 or > 4 || !float.IsFinite(g.Altitude) || g.Room < 0 || g.Room >= roomLimit)))
                 || (FloorLifts is { } lifts && (lifts.Count != slots || !lifts.All(float.IsFinite))))
             {
                 throw new ContentError("Invalid floor room grid");

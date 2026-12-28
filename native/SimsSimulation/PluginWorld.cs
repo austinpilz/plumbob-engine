@@ -934,8 +934,7 @@ internal sealed partial class PluginWorld(
             var isHousehold = live is not null
                 ? familyChunk is { } chunk && (ushort)live[PersonData.FamilyNumber] == chunk
                 : familyChunk is { } fChunk && (ushort)target.PersonData.ElementAtOrDefault((int)PersonData.FamilyNumber) == fChunk;
-            var targetName = live is not null ? Name(live) : SimulationWorld.CharacterName(target.Name,
-                registry()?.Find(unchecked((uint)target.TypeRecordKey))?.CatalogString(0, (byte)LanguageCode));
+            var targetName = live is not null ? Name(live) : currentWorld.NeighborDisplayName(target);
             var mutual = daily >= currentWorld.FriendshipThreshold && reverseDaily >= currentWorld.FriendshipThreshold;
             list.Add(new PluginSimRelationship(
                 TargetNeighborId: targetId,

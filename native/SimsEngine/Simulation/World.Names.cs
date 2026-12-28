@@ -24,17 +24,36 @@ public sealed partial class SimulationWorld
 
     public string SimDisplayName(XPerson person)
     {
-        if (!IsInternalUserLabel(person.Name)) return person.Name!;
         Neighbors.TryGetValue(person[PersonData.NeighborId], out var neighbor);
-        var name = CharacterName(neighbor?.Name, person.TypeRecord?.CatalogName);
-        if (name.Length != 0) return name;
-        var key = person.TypeRecord?.Key ?? neighbor?.TypeRecordKey ?? 0;
+        return CharacterDisplayName(person, neighbor);
+    }
+
+    public string NeighborDisplayName(NeighborState neighbor) => CharacterDisplayName(null, neighbor);
+
+    internal string CharacterDisplayName(XObject? live, NeighborState? neighbor)
+    {
+        var key = live?.TypeRecord?.Key ?? neighbor?.TypeRecordKey ?? 0;
         var entry = ObjectRegistry?.Find(unchecked((uint)key));
+        bool IsDisplayName(string value)
+        {
+            if (IsInternalUserLabel(value)) return false;
+            if (entry is null || entry.Definition[Formats.ObjdField.Type] != XPerson.PersonType) return true;
+            var source = entry.Source.AsSpan();
+            var file = source[(source.LastIndexOfAny('/', '\\', ':') + 1)..];
+            var name = value.AsSpan().Trim();
+            return !name.Equals(Path.GetFileNameWithoutExtension(file), StringComparison.OrdinalIgnoreCase) &&
+                   !name.Equals(file, StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (live?.Name is { } liveName && IsDisplayName(liveName)) return liveName;
+        if (neighbor?.Name is { } savedName && IsDisplayName(savedName)) return savedName;
+        if (live?.TypeRecord?.CatalogName is { } catalog && !IsInternalUserLabel(catalog)) return catalog;
         try
         {
-            name = CharacterName(entry?.CatalogString(0, Language), Language == 1 ? null : entry?.CatalogString(0, 1));
+            var name = CharacterName(entry?.CatalogString(0, Language), Language == 1 ? null : entry?.CatalogString(0, 1));
+            if (name.Length != 0) return name;
         }
-        catch (InvalidDataException) { }
-        return CharacterName(name, null, person.TypeRecord?.Name);
+        catch (Exception error) when (error is InvalidDataException or Formats.ResourceFormatException) { }
+        return CharacterName(null, null, live?.TypeRecord?.Name);
     }
 }

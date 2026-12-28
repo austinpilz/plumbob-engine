@@ -38,6 +38,28 @@ public sealed class LotSurroundings
     public int SurfaceMaskMargin { get; }
     public byte[] SurfaceMask { get; }
 
+    internal readonly record struct StreetMap(byte[] Mask, int Width, int Height, int Margin)
+    {
+        // Beyond the generated terrain the exit lanes continue straight, even at the closest zoom.
+        private int X(float x) => Math.Clamp((int)MathF.Floor(x) + Margin, 1, Width - 2);
+        private int Y(float y) => Math.Clamp((int)MathF.Floor(y) + Margin, 1, Height - 2);
+
+        internal bool HasRoad(Vector2 point) => Width > 0 && (Mask[Y(point.Y) * Width + X(point.X)] & 0x40) != 0;
+
+        internal bool Overlaps(Vector2 min, Vector2 max)
+        {
+            if (Width == 0) return false;
+            int left = X(min.X), right = X(MathF.Ceiling(max.X) - 1);
+            int bottom = Y(MathF.Ceiling(max.Y) - 1);
+            for (int y = Y(min.Y); y <= bottom; y++)
+            for (int x = left; x <= right; x++)
+                if ((Mask[y * Width + x] & 0xc0) != 0) return true;
+            return false;
+        }
+    }
+
+    internal StreetMap Streets => new(SurfaceMask, SurfaceMaskWidth, SurfaceMaskHeight, SurfaceMaskMargin);
+
     private static int ResolveTerrainType(int house) => house switch
     {
         28 or 29 or 46 or 47 or 48 => 1,
@@ -2115,9 +2137,11 @@ public sealed class LotSurroundings
 
         float LotBoundaryDist(float x, float y)
         {
-            float dx = x < 1f ? 1f - x : (x > width - 1f ? x - (width - 1f) : 0f);
-            float dy = y < 1f ? 1f - y : (y > height - 1f ? y - (height - 1f) : 0f);
-            return MathF.Sqrt(dx * dx + dy * dy);
+            var point = new Vector2(x, y);
+            float distance = Vector2.Distance(point, Vector2.Clamp(point, Vector2.One, size - Vector2.One));
+            foreach (var neighbor in neighbors)
+                distance = Math.Min(distance, neighbor.Distance(point));
+            return distance;
         }
 
         (float Canopy, float Raw, float WarpedX, float WarpedY) EvaluateWoodland(float x, float y, float lotDist, float streetDist)

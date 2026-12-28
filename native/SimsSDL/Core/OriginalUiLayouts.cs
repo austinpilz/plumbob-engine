@@ -380,27 +380,16 @@ public static class OriginalBuildLayout
 
     public static readonly IReadOnlyList<CGPoint> Positions =
     [
-        new(267, 5), new(318, 6), new(358, 5), new(401, 5), new(445, 6), new(492, 7),
-        new(269, 55), new(309, 61), new(361, 54), new(404, 56), new(442, 58), new(534, 7),
+        new(242, 5), new(293, 6), new(333, 5), new(376, 5), new(420, 6), new(467, 7),
+        new(244, 55), new(284, 61), new(336, 54), new(379, 56), new(417, 58), new(509, 7),
     ];
 
-    public static readonly CGPoint FoundationPosition = new(490, 55);
+    public static readonly CGPoint FoundationPosition = new(465, 55);
 
-    public static readonly IReadOnlyList<CGPoint> HistoryPositions = [new(227, 15), new(227, 53)];
-
-    public static int HistoryFrameIndex(bool enabled) => enabled ? 0 : 3;
-
-    internal static CatalogGrid Grid(CGSize canvas) => new(canvas, 597);
+    internal const int CatalogLeft = 572;
+    internal static CatalogGrid Grid(CGSize canvas) => new(canvas, CatalogLeft);
     public static int Columns(CGSize canvas) => Grid(canvas).Columns;
     public static int Capacity(CGSize canvas) => Grid(canvas).Capacity;
-
-    public static CGRect HistoryControl(int index, CGSize canvas, CGSize imageSize)
-    {
-        if (index < 0 || index >= HistoryPositions.Count || imageSize.Width <= 0 || imageSize.Height <= 0)
-            return CGRect.Zero;
-        return new CGRect(HistoryPositions[index], new CGSize(imageSize.Width / 4.0, imageSize.Height))
-            .OffsetBy(0, canvas.Height - 100);
-    }
 
     public static CGRect Arrow(bool forward, CGSize size, CGSize canvas) => Grid(canvas).Arrow(forward, size);
 

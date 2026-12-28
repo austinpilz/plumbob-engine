@@ -39,7 +39,7 @@ public sealed class OriginalBuildOverlay
     private static readonly float[] RoofPitchValues = [0f, 0.4f, 0.6f, 1f];
     private const int RoofTileColumns = 4;
     private const int FoundationTileColumns = 4;
-    private const double PanelBlockX = 596.0;
+    private const double PanelBlockX = OriginalBuildLayout.CatalogLeft - 1;
     private const int AutoRoofCount = 3;
     private const double RoofShapeStartX = PanelBlockX;
     private const double RoofPitchX = RoofShapeStartX + RoofTileColumns * 45.0 + 6.0;

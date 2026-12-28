@@ -194,6 +194,7 @@ internal static partial class SceneExporter
         HashSet<int> nonInteractiveIds = [];
 
         var terrain = animating ? null! : prevStatic is not null ? prevStatic.UnshiftedTerrain! : new List<TerrainVertex>();
+        List<IndoorGround>? unflooredGround = null;
         var meshVertices = animating ? null! : prevStatic is not null ? prevStatic.StaticMeshVertices! : new List<(Vertex Vertex, int TileX, int TileY)>();
         var textures = animating ? kept.Textures : prevStatic is not null ? new List<Texture>(prevStatic.Textures) : new List<Texture>();
         var animationStart = animating ? textures.Count : 0;
@@ -747,8 +748,17 @@ internal static partial class SceneExporter
             }
             void EmitFloor(int tileX, int tileY, ushort pattern, int half, (int Dx, int Dy, float U, float V)[] corners, int? room)
             {
-                if (!HasFloorArtwork(pattern)) return;
                 if (floorLevel == 1 && foundation?.StepsDirection(tileX, tileY) >= 0) return;
+                if (!HasFloorArtwork(pattern))
+                {
+                    if (floorLevel == 1 && !lotThumbnail && room is int id && baseLighting is not null &&
+                        (uint)id < (uint)baseLighting.Rooms.Length && !baseLighting.Rooms[id].Outside)
+                    {
+                        var altitude = (Elevation(tileX, tileY) + (foundation?.HalfLift(tileX, tileY, half) ?? 0f)) / 40f;
+                        (unflooredGround ??= []).Add(new IndoorGround(tileX, tileY, half, id, altitude));
+                    }
+                    return;
+                }
                 int texture;
                 int nearTexture;
                 int farTexture;
@@ -4616,7 +4626,8 @@ internal static partial class SceneExporter
             overhangLift,
             viewFloorRooms,
             floorLifts,
-            TerrainFrost: fanGround?.Frost ?? 0f);
+            TerrainFrost: fanGround?.Frost ?? 0f,
+            UnflooredGround: prevStatic?.Exported?.UnflooredGround ?? unflooredGround?.ToArray());
         static FullJsonPayload BuildJsonScene(ExportedLotScene payload) => new(
             1,
             payload.House,
@@ -4678,7 +4689,8 @@ internal static partial class SceneExporter
             payload.RoofStories?.Select(static story => (int)story).ToArray(),
             payload.FloorRooms,
             payload.FloorLifts,
-            payload.TerrainFrost);
+            payload.TerrainFrost,
+            payload.UnflooredGround);
         Lap("write");
         if (retain is not null)
         {

@@ -187,6 +187,81 @@ def diagonal_openings(flow, *placements):
     """.replace("@flow", flow)
 
 flows = {
+    "unfinished-room": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key f3
+        centerground 22 36
+        wait 30
+        control Walls and fences
+        waitfor catalog 120
+        control Wall Tool —
+        wait 30
+        move 640 330
+        waitfor cursor 120
+        hold shift
+        drag 640 330 640 477
+        hold none
+        waitfor built 300
+        wait 60
+        control Floor patterns
+        waitfor catalog 300
+        catalogitem Repurposed Boards
+        control Walls down
+        key home
+        timesweep 600 600 60
+        move 200 300
+        wait 40
+        shot {shots}/unfinished-room-grass.png
+        click 641 395
+        move 200 300
+        waitfor built 300
+        wait 40
+        shot {shots}/unfinished-room-tile.png
+        hold shift
+        click 641 380
+        hold none
+        move 200 300
+        waitfor built 300
+        wait 40
+        shot {shots}/unfinished-room-filled.png
+        hold ctrl shift
+        click 641 380
+        hold none
+        move 200 300
+        waitfor built 300
+        wait 40
+        shot {shots}/unfinished-room-removed.png
+        quit
+    """,
+
+    "carpool-dialog": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        autodismiss off
+        cheat set_hour 6 50
+        wait 10
+        key 3
+        key s
+        waitfor dialog 120
+        wait 240
+        actions
+        shot {shots}/carpool-dialog-save.png
+        key escape
+        waitfor dialog 180
+        shot {shots}/carpool-dialog-notice.png
+        key enter
+        waitfor dialog 600
+        shot {shots}/carpool-dialog-bus.png
+        key enter
+        waitfor quiet 1200
+        actions
+        shot {shots}/carpool-dialog-resumed.png
+        quit
+    """,
+
     "portrait-select": """
         autodismiss
         waitfor lot
@@ -821,6 +896,25 @@ flows = {
         pan -4 0
         shot {shots}/shadow-stability-return.png
         snapshot after-shadow
+        quit
+    """,
+    "autumn-neighbors": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key p
+        cheat set_hour 11
+        cheat season autumn 4
+        cheat weather clear
+        zoom far
+        waitfor adjacent-lots 900
+        wait 30
+        pan -10000 0
+        wait 15
+        shot {shots}/autumn-east.png
+        pan 0 20000
+        wait 15
+        shot {shots}/autumn-north.png
         quit
     """,
     "lot-surroundings": """
@@ -1813,6 +1907,16 @@ flows = {
         control Redo construction
         waitfor canundo 180
         waitfor matches sold 300
+        key f1
+        wait 15
+        key f2
+        waitfor catalog 300
+        hold cmd
+        key z
+        hold none
+        wait 30
+        waitfor matches sold 180
+        shot {shots}/history-7-reopened.png
         quit
     """,
     "catalog-finishes": """
@@ -5970,7 +6074,7 @@ def run(name, work):
             return "trust timed out after 30s"
         if trust.returncode != 0:
             return f"trust failed: {trust.stderr[-400:]}"
-    if name in ("winter-clothing", "winter-road-edge", "shadow-stability", "lot-surroundings", "contact-shadows", "seasons-forecast", "view-lighting-seasons", "seasons-rink-buy", "tso-objects", "snowman-build", "snow-angel"):
+    if name in ("winter-clothing", "winter-road-edge", "shadow-stability", "autumn-neighbors", "lot-surroundings", "contact-shadows", "seasons-forecast", "view-lighting-seasons", "seasons-rink-buy", "tso-objects", "snowman-build", "snow-angel"):
         packs = work / "packs"
         shutil.copytree(root / "packs/seasons", packs / "seasons")
         config = packs / "seasons/plugin/seasons.json"
@@ -5992,7 +6096,12 @@ def run(name, work):
             return "Generations trust timed out after 30s"
         if trust.returncode != 0:
             return f"Generations trust failed: {trust.stderr[-400:]}"
-    if name in ("foundation-house", "perf-play", "foundation-room", "foundation-first", "foundation-edge", "foundation-hill", "foundation-pick", "foundation-shadow", "lighting-views", "hover-highlight-lighting", "hover-highlight-lighting-day", "lighting-plants", "basement-house", "basement"):
+    if name == "autumn-neighbors":
+        shutil.copytree(root / "packs/lighting", packs / "lighting")
+        trust = run_app([str(app), *arguments, "--trust-plugin", "local.lighting"], env, timeout=30)
+        if trust.timed_out or trust.returncode != 0:
+            return f"Lighting trust failed: {trust.stderr[-400:]}"
+    if name in ("foundation-house", "perf-play", "foundation-room", "unfinished-room", "foundation-first", "foundation-edge", "foundation-hill", "foundation-pick", "foundation-shadow", "lighting-views", "hover-highlight-lighting", "hover-highlight-lighting-day", "lighting-plants", "basement-house", "basement"):
         packs = work / "packs"
         shutil.copytree(root / "packs/lighting", packs / "lighting")
         arguments += ["--packs", str(packs)]
@@ -6075,6 +6184,8 @@ quit
     before = {path: path.stat().st_mtime_ns for path in expected if path.exists()}
     started = time.time()
     start = ["--neighborhood", "1"] if name in ("generations-create-toddler", "generations-create-elder", "pet-refill", "studio-music", "create-family", "neighborhood-cursors", "neighborhood-picker", "neighborhood-picker-bitmap", "import-family", "pets", "old-town-save", "rollover", "map-switch", "select-family-credits") else ["--house", "99" if name == "wave7-cloud-lot" else ("7" if name in ("fence-faces", "tutorial-flash", "depth", "ground-walk", "walk-frames", "winter-clothing", "contact-shadows", "snowman-build", "snow-angel", "seasons-rink-buy") else "5")]
+    if name == "autumn-neighbors":
+        start = ["--house", "7", "--scale", "1"]
     if name == "sharp-faces-7":
         start = ["--house", "7"]
     if name in ("object-recolour", "catalog-finishes"):
@@ -6095,7 +6206,7 @@ quit
         start += ["--zoom", "far", "--width", "1280", "--height", "958"]
     if name == "shadow-stability":
         start += ["--width", "1280", "--height", "958", "--zoom", "near"]
-    if name in ("pool-delete", "ui-framework", "catalog-search", "eyedropper", "modes", "cursors", "help-and-dispose", "catalog", "catalog-selection", "buy-rooms", "build-tools", "diagonal-panels", "diagonal-coverage", "diagonal-complex", "diagonal-detail", "diagonal-prints", "diagonal-stone", "diagonal-clear", "diagonal-glazing", "wide-window", "diagonal-wide", "diagonal-decor", "diagonal-wall", "diagonal-door", "wall-scaffold", "portrait-select", "foundation", "basement", "basement-house", "foundation-house", "perf-play", "perf-plain", "perf-pip", "perf-pip", "foundation-room", "foundation-first", "foundation-edge", "foundation-hill", "foundation-pick", "foundation-floors", "foundation-paint", "foundation-slope"):
+    if name in ("pool-delete", "ui-framework", "catalog-search", "eyedropper", "modes", "cursors", "help-and-dispose", "catalog", "catalog-selection", "buy-rooms", "build-tools", "diagonal-panels", "diagonal-coverage", "diagonal-complex", "diagonal-detail", "diagonal-prints", "diagonal-stone", "diagonal-clear", "diagonal-glazing", "wide-window", "diagonal-wide", "diagonal-decor", "diagonal-wall", "diagonal-door", "wall-scaffold", "portrait-select", "foundation", "basement", "basement-house", "foundation-house", "perf-play", "perf-plain", "perf-pip", "perf-pip", "foundation-room", "unfinished-room", "foundation-first", "foundation-edge", "foundation-hill", "foundation-pick", "foundation-floors", "foundation-paint", "foundation-slope"):
         start += ["--width", "1280", "--height", "958"]
     if name in ("ui-small","ui-large"):
         start += ["--width","1280","--height","958","--scale", "1.65" if name == "ui-small" else "3.1"]
@@ -6103,13 +6214,13 @@ quit
     flow_env = env | {"SDL_AUDIO_DRIVER": "dummy"} if check_audio else env
     if name == "create-family":
         flow_env["SIMS_LOG_AUDIO"] = "1"
-    if name == "lot-surroundings":
+    if name in ("lot-surroundings", "autumn-neighbors"):
         settings = data / "Settings/options.json"
         settings.parent.mkdir(parents=True, exist_ok=True)
         options = json.loads(settings.read_text()) if settings.exists() else {}
         options.update(neighborLots=True, lotImpostorDetail=2)
         settings.write_text(json.dumps(options))
-    if name in ("shadow-stability", "lot-surroundings", "contact-shadows"):
+    if name in ("shadow-stability", "autumn-neighbors", "lot-surroundings", "contact-shadows"):
         flow_env = env | {"SIMS_SDL_CLOUDS": "0,0,0"}
     if name in ("shadow-stability", "contact-shadows", "winter-road-edge"):
         flow_env = flow_env | {"SIMS_EXPORT_SCENE": "1"}
@@ -6131,6 +6242,23 @@ quit
     failure = next((line for line in result.stderr.splitlines() if "script failed" in line), None)
     if result.returncode != 0:
         return failure or f"exit {result.returncode}: {result.stderr[-400:]}"
+    if name == "carpool-dialog":
+        speeds = [line.rsplit("speed ", 1)[-1] for line in output.splitlines() if "actions: Sim at" in line]
+        if speeds != ["0", "10"]:
+            return f"expected a pause behind Save House and a return to speed 3, got {speeds}"
+        if output.count('dialog "Car Pool"') != 1 or output.count('dialog "School Bus"') != 1:
+            return "expected one carpool notice and one school bus notice"
+    if name == "unfinished-room":
+        from PIL import Image, ImageStat
+        def wall_brightness(stage):
+            with Image.open(shots / f"unfinished-room-{stage}.png") as frame:
+                x, y = frame.width / 1280, frame.height / 958
+                wall = frame.crop((575 * x, 255 * y, 620 * x, 315 * y))
+                return ImageStat.Stat(wall.convert("L")).mean[0]
+        filled = wall_brightness("filled")
+        for stage in ("tile", "removed"):
+            if abs(wall_brightness(stage) - filled) > 10:
+                return f"interior wall lighting changed with flooring ({stage})"
     if name == "create-family":
         for cue in ("bkground_family", "ui_cac_cyclehead", "ui_cac_cycleparts"):
             if f"[Audio] play cue={cue} " not in output:

@@ -123,11 +123,9 @@ internal sealed partial class SimulationServer
                 var selected = current.WalkOrder.OfType<XPerson>().FirstOrDefault(person => person.Id == selectedSim);
                 if (selected is null || !current.Neighbors.TryGetValue(selected[PersonData.NeighborId], out var owner) ||
                     !owner.Relationships.Snapshot().ContainsKey(neighborId)) throw new ArgumentException("Neighbor is not in the selected Sim's relationships");
-                var selector = registry?.Find(unchecked((uint)neighbor.TypeRecordKey));
                 var liveTarget = current.WalkOrder.OfType<XPerson>().FirstOrDefault(person => person[PersonData.NeighborId] == neighbor.Id);
                 var name = liveTarget is not null ? current.SimDisplayName(liveTarget)
-                    : !IsInternalUserLabel(neighbor.Name) ? neighbor.Name!
-                    : selector?.CatalogString(0, language) ?? neighbor.Name ?? "";
+                    : current.NeighborDisplayName(neighbor);
                 var zodiac = current.InitializeRelationshipZodiac(neighbor, !string.IsNullOrEmpty(name),
                     data => (short)(Neighborhoods.ComputeExportZodiac(data) ?? 0));
                 result = new { zodiac = (int)zodiac };
@@ -339,7 +337,7 @@ internal sealed partial class SimulationServer
                 var wallpaperViewChanged = wallpaperBuildToolActive != requestedWallpaperView;
                 if (viewChanged || wallpaperViewChanged)
                 {
-                    editingView = requestedEditingView;
+                    SetEditingView(requestedEditingView);
                     doorWindowBuildToolActive = requestedDoorWindowView;
                     wallpaperBuildToolActive = requestedWallpaperView;
                     SyncLightingPreview();

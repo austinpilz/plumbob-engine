@@ -46,21 +46,73 @@ public sealed class LotSurroundingsTests
         Assert.Equal(middle, LotSurroundings.VacationWeights([woods, beach], 32, 16));
     }
 
-    [InstalledTheory]
-    [InlineData(7, 48, 0, 3, 36, 41)]
-    [InlineData(10, 50, 1, 0, 11, 52)]
-    public void NeighborPathsMeetHouseFiveSidewalks(int house, int size, int cellX, int turns, int pathEdge, int sidewalkEdge)
+    private static IffFile ReadHouse(int number)
     {
         var game = TestGameLocator.Locate();
         Assert.NotNull(game);
-        IffFile Read(int number) => IffFile.Open(Path.Combine(game, "UserData", "Houses", $"House{number:D2}.iff"));
-        var active = LotThumbnailGenerator.StreetBands(Read(5), 52, 52, out var rows, out var columns)[0];
-        var own = LotThumbnailGenerator.StreetBands(Read(house), size, size, out _, out _)[0];
-        var placement = LotThumbnailGenerator.PlaceNeighbor(cellX, 1, 52, 52, active, rows, columns, size, size, own, null);
-        Assert.Equal(46.5f, active.Center);
-        Assert.Equal(turns, placement.Turns);
-        Assert.Equal(sidewalkEdge, pathEdge + placement.Offset.X);
-        Assert.Equal(150f, placement.ElevationOffset);
+        return IffFile.Open(Path.Combine(game, "UserData", "Houses", $"House{number:D2}.iff"));
+    }
+
+    private static LotSurroundings.StreetMap Streets(IffFile lot, int size, int margin)
+    {
+        var floors = SimsEngine.World.LotFloors.Read(lot, 1);
+        var meshes = new List<LotScene.Mesh>();
+        for (int x = 1; x < size - 1; x++)
+        for (int y = 1; y < size - 1; y++)
+            if (floors[x, y] is >= 9 and <= 12)
+                meshes.Add(RoadTileMesh(LotCamera.TopLeft, new(size), x, y, floors[x, y], floors[x, y] == 12 ? 2 : 0));
+        return new LotSurroundings(BuildTestScene(size, size, meshes: meshes), margin).Streets;
+    }
+
+    [InstalledTheory]
+    [InlineData(7, 0, 3, 36, 41)]
+    [InlineData(10, 1, 0, 11, 52)]
+    public void NeighborPathsMeetHouseFiveSidewalks(int house, int cellX, int turns, int pathEdge, int sidewalkEdge)
+    {
+        var active = ReadHouse(5);
+        var streets = LotThumbnailGenerator.StreetBands(active, 52, 52);
+        var layout = new LotThumbnailGenerator.NeighborLayout(52, 52, streets, Streets(active, 52, 24));
+        var placement = layout.Place(cellX, 1, ReadHouse(house));
+        Assert.NotNull(placement);
+        Assert.Equal(46.5f, streets[0].Center);
+        Assert.Equal(turns, placement.Value.Turns);
+        Assert.Equal(sidewalkEdge, pathEdge + placement.Value.Offset.X);
+        Assert.Equal(150f, placement.Value.ElevationOffset);
+    }
+
+    [InstalledFact]
+    public void CornerNeighborsFaceTheStreetAtTheirOwnPathAndClearTheDividedRoad()
+    {
+        var active = ReadHouse(7);
+        var streets = LotThumbnailGenerator.StreetBands(active, 48, 48);
+        var roads = Streets(active, 48, 96);
+        var layout = new LotThumbnailGenerator.NeighborLayout(48, 48, streets, Streets(active, 48, 16));
+        var placed = new List<LotThumbnailGenerator.NeighborPlacement>();
+        foreach (var (house, x, y) in new[] { (5, 0, -1), (10, 1, 0), (3, -1, -1), (6, -1, 1) })
+        {
+            var result = layout.Place(x, y, ReadHouse(house));
+            Assert.NotNull(result);
+            var p = result.Value;
+            Assert.False(roads.Overlaps(p.Min, p.Max));
+            Assert.DoesNotContain(placed, other => other.Min.X < p.Max.X && other.Max.X > p.Min.X &&
+                other.Min.Y < p.Max.Y && other.Max.Y > p.Min.Y);
+            placed.Add(p);
+        }
+        Assert.Equal(0, placed[0].Turns);
+        Assert.Equal(0, placed[1].Turns);
+        Assert.Equal(52f, placed[1].Offset.X + 11);
+        Assert.Equal(3, placed[2].Turns);
+        Assert.True(roads.HasRoad(placed[2].Offset + new Vector2(28, -3.5f)));
+        Assert.Equal(3, placed[3].Turns);
+        Assert.Equal(48f, placed[3].Offset.Y - 32);
+
+        var opposite = new LotThumbnailGenerator.NeighborLayout(48, 48, streets, roads);
+        var across = opposite.Place(0, 1, ReadHouse(10));
+        Assert.NotNull(across);
+        Assert.True(roads.HasRoad(new(14, 80)));
+        Assert.True(roads.HasRoad(new(22, 80)));
+        Assert.False(roads.Overlaps(across.Value.Min, across.Value.Max));
+        Assert.True(across.Value.Max.X <= 9 || across.Value.Min.X >= 28);
     }
 
     private static LotScene BuildTestScene(
@@ -514,7 +566,15 @@ public sealed class LotSurroundingsTests
             ],
         };
 
+        LotSurroundings.NeighborGround yard = new(7, new(36, 0), new(64, 32));
+        var withYard = new LotSurroundings(scene, 36, [yard]);
+        Assert.NotEmpty(withYard.SceneryInstances);
+        Assert.Equal(withYard.Decorations.Count, withYard.SceneryInstances.Count);
+        Assert.All(withYard.SceneryInstances, plant =>
+            Assert.True(yard.Distance(new(plant.X, plant.Y)) >= (plant.Guid == 0x154522AFu ? 3.5f : 4.2f)));
+
         var nearZoom = new LotSurroundings(scene, margin: 36);
+        Assert.Contains(nearZoom.SceneryInstances, plant => yard.Distance(new(plant.X, plant.Y)) == 0f);
         var farZoom = new LotSurroundings(scene, margin: 72);
 
         var nearTrees = nearZoom.SceneryInstances.Where(i => i.Guid != 0x154522AFu).ToList();

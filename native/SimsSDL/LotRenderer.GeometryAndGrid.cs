@@ -338,6 +338,9 @@ public sealed partial class LotRenderer
             : rescaled;
     }
 
+    private LotSurroundings.StreetMap _streets;
+    internal LotSurroundings.StreetMap? Streets => _surroundingsMargin > 0 ? _streets : null;
+
     private int SurroundingsMargin(Vector2 canvas)
     {
         float scale = MathF.Max(0.01f, UIScale * MathF.Min(Zoom.Factor(), _visualZoomFactor));
@@ -416,6 +419,7 @@ public sealed partial class LotRenderer
                 _surroundingsSurfaceMask = uploadedSurf.Count > 0 ? uploadedSurf[0] : null;
             }
         });
+        _streets = surroundings.Streets;
         _surroundingsMargin = margin;
         _surroundingsGeneration++;
         _groundDepthCacheKey = default;

@@ -121,30 +121,32 @@ void frag_main()
         }
         float fleck = _409;
         float3 shortGrass = lerp(turfSrgb, lerp(lightCol, darkCol, fleck.xxx), 0.680000007152557373046875f.xxx);
-        if (zoom < 3)
+        if ((zoom < 3) || (bladeLod <= 0.0f))
         {
             turfSrgb = shortGrass;
         }
         else
         {
-            int baseX = int(floor(p.x));
             float aa = max(fw.x * 0.4799999892711639404296875f, 0.070000000298023223876953125f);
             float flow = 0.12999999523162841796875f * sin((p.x * 0.085000000894069671630859375f) + (0.75f * sin(p.y * 0.104999996721744537353515625f)));
-            float _472;
+            float _470;
             if (detail == 2)
             {
-                _472 = (density * 0.300000011920928955078125f) * growth;
+                _470 = (density * 0.300000011920928955078125f) * growth;
             }
             else
             {
-                _472 = 0.0f;
+                _470 = 0.0f;
             }
-            float second = _472;
+            float second = _470;
             float closestRise = 0.0f;
-            float _546;
-            for (int i = -1; i <= 1; i++)
+            float heightScale = lerp(0.7200000286102294921875f, 1.0f, smoothstep(0.0f, 0.449999988079071044921875f, growth));
+            int baseX = int(floor(p.x));
+            int first = max((baseX - 1), int(floor((p.x - aa) - max(0.3400000035762786865234375f, 0.2800000011920928955078125f + flow))));
+            int last = min((baseX + 1), int(floor((p.x + aa) + max(0.3400000035762786865234375f, 0.2800000011920928955078125f - flow))));
+            float _590;
+            for (int column = first; column <= last; column++)
             {
-                int column = baseX + i;
                 int2 param_7 = int2(column, 0);
                 uint param_8 = 73u;
                 float shift = rand01(param_7, param_8);
@@ -152,33 +154,30 @@ void frag_main()
                 for (int dy = 0; dy <= 2; dy++)
                 {
                     int2 rc = int2(column, row + dy);
-                    for (int b = 0; b < detail; b++)
+                    for (int b = 0; b < 2; b++)
                     {
+                        if ((b == 1) && (detail < 2))
+                        {
+                            break;
+                        }
                         uint salt = uint(b) * 37u;
                         int2 param_9 = rc;
                         uint param_10 = 1u + salt;
                         if (b == 0)
                         {
-                            _546 = density - second;
+                            _590 = density - second;
                         }
                         else
                         {
-                            _546 = second;
+                            _590 = second;
                         }
-                        if (rand01(param_9, param_10) >= _546)
-                        {
-                            continue;
-                        }
+                        bool planted = rand01(param_9, param_10) < _590;
                         int2 param_11 = rc;
                         uint param_12 = 3u + salt;
                         float rise = ((float(rc.y) + rand01(param_11, param_12)) - shift) - p.y;
                         int2 param_13 = rc;
                         uint param_14 = 4u + salt;
-                        float h = lerp(1.5f, 2.0f, rand01(param_13, param_14)) * lerp(0.7200000286102294921875f, 1.0f, smoothstep(0.0f, 0.449999988079071044921875f, growth));
-                        if ((rise <= 0.0f) || (rise >= h))
-                        {
-                            continue;
-                        }
+                        float h = lerp(1.5f, 2.0f, rand01(param_13, param_14)) * heightScale;
                         float t = rise / h;
                         int2 param_15 = rc;
                         uint param_16 = 5u + salt;
@@ -188,7 +187,7 @@ void frag_main()
                         float spineX = (float(rc.x) + rand01(param_17, param_18)) + ((lean * t) * t);
                         float halfW = lerp(0.3400000035762786865234375f, 0.100000001490116119384765625f, t * t);
                         float cov = 1.0f - smoothstep(halfW - aa, halfW + aa, abs(p.x - spineX));
-                        if (cov <= 0.004999999888241291046142578125f)
+                        if ((((!planted) || (rise <= 0.0f)) || (rise >= h)) || (cov <= 0.004999999888241291046142578125f))
                         {
                             continue;
                         }
@@ -204,17 +203,17 @@ void frag_main()
                 }
             }
             turfSrgb = lerp(shortGrass, turfSrgb, bladeLod.xxx);
-            bool _714 = (closestRise > 0.125f) && (closestRise >= lawnDistance);
-            bool _721;
-            if (_714)
+            bool _752 = (closestRise > 0.125f) && (closestRise >= lawnDistance);
+            bool _759;
+            if (_752)
             {
-                _721 = inDark.w < 0.999000012874603271484375f;
+                _759 = inDark.w < 0.999000012874603271484375f;
             }
             else
             {
-                _721 = _714;
+                _759 = _752;
             }
-            if (_721)
+            if (_759)
             {
                 float bladeDepth = inDark.w + (closestRise * (depthSlope - 6.1237245972733944654464721679688e-05f));
                 gl_FragDepth = lerp(inDetail.z, inDetail.w, clamp(bladeDepth, 0.0f, 1.0f));

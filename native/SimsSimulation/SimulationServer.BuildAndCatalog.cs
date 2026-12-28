@@ -763,6 +763,12 @@ internal sealed partial class SimulationServer
     private readonly Stack<IBuildHistoryEntry> redoStack = new();
     private readonly Dictionary<short, BuildObjectToken> liveTokens = new();
 
+    private void SetEditingView(bool editing)
+    {
+        if (editingView && !editing) ClearBuildHistory();
+        editingView = editing;
+    }
+
     private void ClearBuildHistory()
     {
         undoStack.Clear();

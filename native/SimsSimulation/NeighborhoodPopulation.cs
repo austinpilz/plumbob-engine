@@ -115,8 +115,7 @@ internal static class NeighborhoodPopulation
         int fileNumber = 1, id = 1;
         var names = new Dictionary<ushort, Queue<string>>();
         var catalogs = new Dictionary<(bool Female, bool Child, string Skin), AppearanceCatalog>();
-        var fame = Path.Combine(game, "GameData", "fame.iff");
-        var thresholds = missing.Any(g => g.Id == 5000) && File.Exists(fame)
+        var thresholds = missing.Any(g => g.Id == 5000) && FameResources.Open(game) is { } fame
             ? FameTuning.Read(fame).FameStarThresholds : FamePromotionChecks.DefaultFameStarThresholds;
 
         string NextName(ushort table)

@@ -1598,6 +1598,7 @@ public sealed class SimulationBuildSaveE2ETests
         Assert.NotNull(server.World);
         var world = server.World!;
 
+        Assert.True(server.HandleJson("view", new { editing = true }).GetProperty("ok").GetBoolean());
         var emptyUndo = server.HandleJson("undo");
         Assert.True(emptyUndo.GetProperty("ok").GetBoolean(), emptyUndo.ToString());
         Assert.False(emptyUndo.GetProperty("result").GetProperty("applied").GetBoolean());
@@ -1620,6 +1621,23 @@ public sealed class SimulationBuildSaveE2ETests
         var staleRedo = server.HandleJson("redo");
         Assert.True(staleRedo.GetProperty("ok").GetBoolean(), staleRedo.ToString());
         Assert.False(staleRedo.GetProperty("result").GetProperty("applied").GetBoolean());
+
+        var undone = server.HandleJson("undo").GetProperty("result");
+        Assert.True(undone.GetProperty("applied").GetBoolean());
+        var toolChange = server.HandleJson("view", new { editing = true, doorWindowTool = true }).GetProperty("result");
+        Assert.True(toolChange.GetProperty("canUndo").GetBoolean());
+        Assert.True(toolChange.GetProperty("canRedo").GetBoolean());
+
+        var exited = server.HandleJson("view", new { editing = false }).GetProperty("result");
+        Assert.False(exited.GetProperty("canUndo").GetBoolean());
+        Assert.False(exited.GetProperty("canRedo").GetBoolean());
+        Assert.True(server.HandleJson("view", new { editing = true }).GetProperty("ok").GetBoolean());
+        foreach (var op in new[] { "undo", "redo" })
+        {
+            var result = server.HandleJson(op).GetProperty("result");
+            Assert.False(result.GetProperty("applied").GetBoolean());
+            Assert.Equal(undone.GetProperty("budget").GetInt32(), result.GetProperty("budget").GetInt32());
+        }
     }
 
     [Fact]

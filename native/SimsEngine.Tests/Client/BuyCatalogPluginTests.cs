@@ -113,8 +113,8 @@ public sealed class BuyCatalogPluginTests
 
         var buildPrev = OriginalBuildLayout.Arrow(false, arrowSize, canvas);
         var buildNext = OriginalBuildLayout.Arrow(true, arrowSize, canvas);
-        Assert.Equal(597.0, OriginalBuildLayout.Thumbnail(0, canvas).X);
-        Assert.InRange((buildPrev.X - 577.0) - (canvas.Width - buildNext.MaxX), -1.0, 1.0);
+        Assert.Equal(572.0, OriginalBuildLayout.Thumbnail(0, canvas).X);
+        Assert.InRange((buildPrev.X - 552.0) - (canvas.Width - buildNext.MaxX), -1.0, 1.0);
     }
 
     [Theory]
