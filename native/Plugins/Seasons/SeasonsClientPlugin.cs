@@ -904,7 +904,7 @@ public sealed partial class SeasonsClientPlugin : ISimsClientPlugin
 
         var sceneDepth = render.AcquireSceneBuffer(SceneBufferKind.SceneDepth);
         var groundDepth = render.AcquireSceneBuffer(SceneBufferKind.GroundDepth);
-        var indoorMask = render.AcquireSceneBuffer(SceneBufferKind.IndoorArchitectureMask);
+        var indoorCells = render.AcquireSceneBuffer(SceneBufferKind.IndoorArchitectureCells);
         var overheadMap = render.AcquireSceneBuffer(SceneBufferKind.OverheadMap);
         var simMask = render.AcquireSceneBuffer(SceneBufferKind.AvatarMask);
         var surMask = render.AcquireSceneBuffer(SceneBufferKind.SurroundingsSurfaceMask);
@@ -963,7 +963,7 @@ public sealed partial class SeasonsClientPlugin : ISimsClientPlugin
             var folActMap = render.GetOrCreateTarget("autumnFolAct", sceneColor.Width, sceneColor.Height, PluginTextureFormat.MaskR8, out _);
             ReadOnlySpan<PluginTextureHandle> pass1Inputs =
             [
-                seasonDepth, groundDepth, heightMap, indoorMask, sourceCopy, trail, overheadMap, simMask, spriteLayer, outFlora, surMask,
+                seasonDepth, groundDepth, heightMap, indoorCells, sourceCopy, trail, overheadMap, simMask, spriteLayer, outFlora, surMask,
                 render.AcquireSceneBuffer(SceneBufferKind.BuiltSurface),
             ];
             render.DrawFullscreenPass(
@@ -1013,7 +1013,7 @@ public sealed partial class SeasonsClientPlugin : ISimsClientPlugin
                     scene.SurroundingsMargin);
                 if (sfc0 || sfc1 || _snowFieldKey != nextSfKey)
                 {
-                    ReadOnlySpan<PluginTextureHandle> sfInputs = [heightMap, indoorMask, overheadMap, surMask];
+                    ReadOnlySpan<PluginTextureHandle> sfInputs = [heightMap, indoorCells, overheadMap, surMask];
                     render.DrawFullscreenPass(
                         ShaderDir + "snowField.frag",
                         snowField0,
@@ -1030,7 +1030,7 @@ public sealed partial class SeasonsClientPlugin : ISimsClientPlugin
             var stageTarget = render.GetOrCreateTarget("seasonStage", sceneColor.Width, sceneColor.Height, PluginTextureFormat.ColorSrgb8, out _);
             ReadOnlySpan<PluginTextureHandle> pass1Inputs =
             [
-                seasonDepth, groundDepth, heightMap, indoorMask, sourceCopy, winterTrail, overheadMap, simMask, spriteLayer, snowField0, snowField1, surMask,
+                seasonDepth, groundDepth, heightMap, indoorCells, sourceCopy, winterTrail, overheadMap, simMask, spriteLayer, snowField0, snowField1, surMask,
                 render.AcquireSceneBuffer(SceneBufferKind.BuiltSurface),
             ];
             render.DrawFullscreenPass(
@@ -1079,7 +1079,7 @@ public sealed partial class SeasonsClientPlugin : ISimsClientPlugin
         }
         else
         {
-            ReadOnlySpan<PluginTextureHandle> seasonInputs = [seasonDepth, groundDepth, indoorMask, sourceCopy, overheadMap, simMask];
+            ReadOnlySpan<PluginTextureHandle> seasonInputs = [seasonDepth, groundDepth, indoorCells, sourceCopy, overheadMap, simMask];
             render.DrawFullscreenPass(
                 ShaderDir + "season.frag",
                 finalTarget,
@@ -1216,9 +1216,9 @@ public sealed partial class SeasonsClientPlugin : ISimsClientPlugin
             uniforms[3].W = 1f;
         }
 
-        var indoorMask = render.AcquireSceneBuffer(SceneBufferKind.IndoorArchitectureMask);
+        var indoorCells = render.AcquireSceneBuffer(SceneBufferKind.IndoorArchitectureCells);
         var surMask = render.AcquireSceneBuffer(SceneBufferKind.SurroundingsSurfaceMask);
-        ReadOnlySpan<PluginTextureHandle> atmosInputs = [lightingTerm, sceneDepth, groundDepth, overheadMap, trail, outFlora, indoorMask, surMask];
+        ReadOnlySpan<PluginTextureHandle> atmosInputs = [lightingTerm, sceneDepth, groundDepth, overheadMap, trail, outFlora, indoorCells, surMask];
         render.DrawFullscreenPass(
             ShaderDir + "atmosphere.frag",
             sceneColor,

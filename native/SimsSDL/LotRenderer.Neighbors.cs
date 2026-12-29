@@ -174,7 +174,7 @@ public sealed partial class LotRenderer
     }
 
     private void AddNeighborLotShadowCasters(LotScene scene, SimsSDL.Core.SceneViewport viewport, Vector2 canvas,
-        List<(nint T0, nint T1, SpriteBatchVertex Vertex)> entries)
+        List<(nint T0, nint T1, SpriteBatchVertex Vertex)> entries, SceneryShadowCoverage coverage)
     {
         if (!DrawsNeighborLots(scene))
             return;
@@ -182,6 +182,7 @@ public sealed partial class LotRenderer
         {
             if (!NeighborLotScreenRect(neighbor, scene, viewport.Origin, viewport.Scale, 0f, 0f, canvas.X, canvas.Y, out Vector4 rect))
                 continue;
+            coverage.Mark(rect.X, rect.Y, rect.Z, rect.W);
             entries.Add((neighbor.Color.Handle, neighbor.Depth.Handle, new SpriteBatchVertex(
                 rect, new Vector4(neighbor.DepthNear, neighbor.DepthFar, 0f, 0f), Vector4.One, 0f, -1f, 0.15f, 1f)));
         }

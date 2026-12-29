@@ -38,6 +38,7 @@ fragment main0_out main0(main0_in in [[stage_in]], texture2d<float> lightMap [[t
     float width = _54;
     width *= in.inColor.w;
     float coverage = 1.0 - smoothstep(width - aa, width + aa, x);
+    coverage *= fast::clamp((1.0 - t) * 32.0, 0.0, 1.0);
     if (coverage <= 0.004999999888241291046142578125)
     {
         discard_fragment();

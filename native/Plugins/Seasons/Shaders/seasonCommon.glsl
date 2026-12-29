@@ -50,20 +50,39 @@ vec3 maxUnlitOutdoor() {
 }
 
 #ifdef HAS_INDOOR_EXPOSURE
+vec4 positionAt(vec2 pixel) {
+    ivec2 ip = clamp(ivec2(floor(pixel)), ivec2(0), max(ivec2(ambient.extent.xy) - 1, ivec2(0)));
+    vec2 scene = (vec2(ip) + 0.5 - ambient.view.xy) / ambient.view.z;
+    float depth = texelFetch(depthMap, ip, 0).r;
+    if (depth < 1.0) return vec4(scene, (0.62 - depth) / 0.003 * DEPTH_UNIT, 0.0);
+    float ground = texelFetch(groundMap, ip, 0).r;
+    if (ground < 1.0) return vec4(scene, ((0.62 - ground) / 0.003 + ambient.view.w) * DEPTH_UNIT, 0.5);
+    return vec4(scene, -1.0e5, 1.0);
+}
+
+float groundAt(vec2 pixel) {
+    ivec2 ip = clamp(ivec2(floor(pixel)), ivec2(0), max(ivec2(ambient.extent.xy) - 1, ivec2(0)));
+    float ground = texelFetch(groundMap, ip, 0).r;
+    return ground < 1.0 ? ((0.62 - ground) / 0.003 + ambient.view.w) * DEPTH_UNIT : -1.0e5;
+}
+
 float surfaceSkyExposure(vec3 point) {
     float exp0 = architecturalExposure(point);
     if (exp0 > 0.5) return 1.0;
     ivec2 mSize = textureSize(indoorMap, 0);
     if (mSize.x <= 1) return exp0;
     int bandH = indoorBandH(mSize);
-    int stories = max(1, mSize.y / max(1, 5 * bandH));
+    int stories = indoorStories(mSize, bandH);
     ivec2 iAt = ivec2(floor(point.xy + ambient.frame.w));
-    int baseCode = maskCatFast(iAt, 1, 0, mSize, bandH, stories);
+    ivec4 data = indoorData(iAt, 0, mSize.x, bandH);
+    if ((data.a & HAS_DIAGONAL_ROOM) == 0) return exp0;
+    int baseCode = data.g;
     if (baseCode == 0) return exp0;
     float ground = ambient.contact.w + float(baseCode - 1) / 8.0;
     int row = clamp(int(floor((point.z - ground + 0.0999) / STORY_HEIGHT)), 0, stories - 1);
-    if (maskCatFast(iAt, 0, row, mSize, bandH, stories) < 2) return exp0;
-    int part = maskCatFast(iAt, 2, row, mSize, bandH, stories) & 7;
+    if (row > 0) data = indoorData(iAt, row, mSize.x, bandH);
+    if (data.r < 2) return exp0;
+    int part = data.b & 7;
     if (part == 0) return exp0;
     vec2 toward = part == 1 ? vec2(1.0, -1.0) : part == 2 ? vec2(-1.0, 1.0) : part == 3 ? vec2(-1.0) : vec2(1.0);
     float d = dot(point.xy + ambient.frame.w - vec2(iAt) - 0.5, toward);

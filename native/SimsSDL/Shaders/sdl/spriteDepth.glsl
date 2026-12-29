@@ -14,8 +14,12 @@
 layout(set = 2, binding = 0) uniform sampler2D art;
 layout(set = 2, binding = 1) uniform sampler2D depthMap;
 #endif
-#ifdef SPRITE_ATLAS
+#if defined(SPRITE_ATLAS) || defined(SPRITE_MIP_BATCH)
 layout(location = 0) in vec4 inRect;
+#elif defined(SURFACE_INFO)
+layout(location = 0) in vec2 interpolatedUV;
+layout(location = 3) flat in float inUseScreenRect;
+layout(location = 4) flat in vec4 inSurfaceRect;
 #else
 layout(location = 0) in vec2 inUV;
 #endif
@@ -205,31 +209,42 @@ vec4 reshapeEdge(
     return mix(shaped, rebuilt, magnify);
 }
 
+vec2 spriteScreenUV(vec2 origin, vec2 reciprocalSize, bool flip) {
+    vec2 uv = (gl_FragCoord.xy - origin) * reciprocalSize;
+    if (flip) uv.x = 1.0 - uv.x;
+    return uv;
+}
+
 void main() {
 #ifdef SPRITE_ATLAS
     ivec2 artDims = ivec2(abs(inAtlas.zw));
     ivec2 depthDims = artDims;
-    vec2 inUV = (gl_FragCoord.xy - inRect.xy) * inRect.zw;
-    if (inAtlas.z < 0.0) inUV.x = 1.0 - inUV.x;
+    vec2 inUV = spriteScreenUV(inRect.xy, inRect.zw, inAtlas.z < 0.0);
 #elif defined(SPRITE_MIP_BATCH)
-    ivec2 artDims = ivec2(inDimensions.xy);
+    ivec2 artDims = ivec2(abs(inDimensions.xy));
     ivec2 depthDims = ivec2(inDimensions.zw);
+    vec2 inUV = spriteScreenUV(inRect.xy, inRect.zw, inDimensions.x < 0.0);
 #else
     ivec2 artDims = textureSize(art, 0);
     ivec2 depthDims = textureSize(depthMap, 0);
 #endif
     vec2 texSize = vec2(artDims);
+#ifdef SURFACE_INFO
+    vec2 inUV = inUseScreenRect > 0.5 ? spriteScreenUV(inSurfaceRect.xy, abs(inSurfaceRect.zw), inSurfaceRect.z < 0.0) : interpolatedUV;
+#endif
     vec2 halfTexel = 0.5 / texSize;
     vec2 clampedUV = clamp(inUV, halfTexel, 1.0 - halfTexel);
     vec2 texel = clampedUV * texSize;
-#ifdef SPRITE_MIP_BATCH
-    vec2 dx = dFdx(clampedUV);
-    vec2 dy = dFdy(clampedUV);
-#endif
 #ifdef SPRITE_ATLAS
     vec2 fw = max(texSize * inRect.zw, vec2(1e-4));
 #else
-    vec2 fw = max(fwidth(texel), vec2(1e-4));
+    // Clamping the derivatives at the last texel changes the mip level on alternate screen pixels.
+    vec2 dx = dFdx(inUV);
+    vec2 dy = dFdy(inUV);
+    vec2 fw = max((abs(dx) + abs(dy)) * texSize, vec2(1e-4));
+#ifdef SURFACE_INFO
+    if (inUseScreenRect > 0.5) fw = max(texSize * abs(inSurfaceRect.zw), vec2(1e-4));
+#endif
 #endif
     // inDepthInterval.z: alpha cutoff; edge pass below 0 draws only the mostly covered band, above 1 only the rest.
     float cutoff = inDepthInterval.z < 0.0 ? -inDepthInterval.z : (inDepthInterval.z > 1.0 ? inDepthInterval.z - 1.0 : inDepthInterval.z);
@@ -283,7 +298,7 @@ void main() {
 #elif defined(SPRITE_MIP_BATCH)
         sampled = sampleArt(clampedUV, dx, dy);
 #else
-        sampled = texture(art, clampedUV);
+        sampled = textureGrad(art, clampedUV, dx, dy);
 #endif
         if (sampled.a < (1.0 / 255.0)) discard;
         maxTapA = sampled.a;
@@ -351,7 +366,7 @@ void main() {
         }
         // Keep the depth weights continuous across overlapping sprite tiles.
         sampled = opaque && max(fw.x, fw.y) < 1.0
-            ? nearestSpriteColor(f, c00, c10, c01, c11)
+            ? magnifiedSpriteColor(f, fw, c00, c10, c01, c11)
             : c00 * w00 + c10 * w10 + c01 * w01 + c11 * w11;
         if (smoothEdgesRequested() && !opaque) {
             sampled = reshapeEdge(sampled, c00, c10, c01, c11, texel, fw, artDims);
@@ -359,6 +374,11 @@ void main() {
     }
 
     float coreCutoff = (minified || maxTapA >= cutoff) ? min(cutoff, 0.49) : cutoff;
+    if (minified && sampled.a < coreCutoff) {
+        // Independently filtered sprite tiles can both lose coverage at a shared edge.
+        vec4 centre = c00 * w00 + c10 * w10 + c01 * w01 + c11 * w11;
+        if (centre.a >= coreCutoff) sampled = centre;
+    }
     if (isEdgePass) {
         float bandLow = depthFringe ? min(fringeDepthCoverage, coreCutoff) : (1.0 / 255.0);
         float bandHigh = inDepthInterval.z > 1.0 ? min(fringeDepthCoverage, coreCutoff) : coreCutoff;

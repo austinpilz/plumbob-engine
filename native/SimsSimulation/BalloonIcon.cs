@@ -7,7 +7,7 @@ internal static class BalloonIcon
     internal static byte[] Encode(byte[] coverage, IReadOnlyList<PaletteColor> palette, bool flashes = false)
     {
         var frames = flashes ? 6 : 3;
-        Span<byte> tones = stackalloc byte[34];
+        var tones = new byte[34];
         for (var tone = 0; tone < tones.Length; tone++)
         {
             var level = tone % 17;
@@ -25,6 +25,20 @@ internal static class BalloonIcon
             }
         }
 
+        return Encode(frames, -22, (x, y, scale, frame) =>
+        {
+            var value = 0;
+            for (var dy = 0; dy < scale; dy++)
+                for (var dx = 0; dx < scale; dx++)
+                    value += coverage[(y + dy) * 48 + x + dx];
+            var block = scale * scale;
+            var tone = (value * 16 + 127 * block) / (255 * block);
+            return tone == 0 ? -1 : tones[tone + frame / 3 * 17];
+        });
+    }
+
+    internal static byte[] Encode(int frames, int top, Func<int, int, int, int, int> pixel)
+    {
         using var buffer = new MemoryStream();
         using var writer = new BinaryWriter(buffer);
         writer.Write(502);
@@ -41,25 +55,20 @@ internal static class BalloonIcon
             var width = 48 / scale;
             var height = 32 / scale;
             writer.Write((short)(8 / scale));
-            writer.Write((short)(-22 / scale));
+            writer.Write((short)(top / scale));
             writer.Write((ushort)height);
             writer.Write((ushort)width);
             for (var y = 0; y < height; y++)
             {
                 writer.Write((byte)4);
                 writer.Write((byte)(width + 4));
-                var block = scale * scale;
                 for (var x = 0; x < width; x++)
                 {
-                    var value = 0;
-                    for (var dy = 0; dy < scale; dy++)
-                        for (var dx = 0; dx < scale; dx++)
-                            value += coverage[(y * scale + dy) * 48 + x * scale + dx];
-                    var tone = (value * 16 + 127 * block) / (255 * block);
-                    writer.Write((byte)(tone == 0 ? 1 : 2));
+                    var index = pixel(x * scale, y * scale, scale, frame);
+                    writer.Write((byte)(index < 0 ? 1 : 2));
                     writer.Write((byte)1);
-                    if (tone == 0) continue;
-                    writer.Write(tones[tone + frame / 3 * 17]);
+                    if (index < 0) continue;
+                    writer.Write((byte)index);
                     writer.Write((byte)0);
                 }
             }

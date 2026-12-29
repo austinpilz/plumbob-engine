@@ -226,12 +226,12 @@ void main() {
     vec2 maxUV = max(minUV, inUVRect.xy + inUVRect.zw - halfTexel);
     vec2 clampedUV = clamp(inUV, minUV, maxUV);
     vec2 texel = clampedUV * texSize;
-    vec2 fw = max(fwidth(texel), vec2(1e-4));
     ivec2 minTexel = clamp(ivec2(floor(inUVRect.xy * texSize + vec2(1e-3))), ivec2(0), artDims - 1);
     ivec2 maxTexel = clamp(ivec2(ceil((inUVRect.xy + inUVRect.zw) * texSize - vec2(1e-3))) - 1, minTexel, artDims - 1);
 
     // inDepthInterval.z > 0.5: UI / fullscreen overlay mode.
     if (inDepthInterval.z > 0.5) {
+        vec2 fw = max(fwidth(texel), vec2(1e-4));
         if (max(fw.x, fw.y) > 1.05) {
             bool fullTexture = inUVRect.x <= 1e-4 && inUVRect.y <= 1e-4 && inUVRect.z >= 0.9999 && inUVRect.w >= 0.9999;
             if (fullTexture) {
@@ -294,15 +294,18 @@ void main() {
         return;
     }
 
+    vec2 dx = dFdx(inUV);
+    vec2 dy = dFdy(inUV);
+    vec2 fw = max((abs(dx) + abs(dy)) * texSize, vec2(1e-4));
     if (max(fw.x, fw.y) > 1.05) {
-        color = texture(art, clampedUV) * inTint;
+        color = textureGrad(art, clampedUV, dx, dy) * inTint;
         return;
     }
 
     vec4 lc00, lc10, lc01, lc11;
     vec4 beveled = sampleBeveled(texel, fw, minTexel, maxTexel, lc00, lc10, lc01, lc11);
     if (max(fw.x, fw.y) < 1.0 && opaqueFootprint(lc00, lc10, lc01, lc11)) {
-        beveled = nearestSpriteColor(fract(texel - 0.5), lc00, lc10, lc01, lc11);
+        beveled = magnifiedSpriteColor(fract(texel - 0.5), fw, lc00, lc10, lc01, lc11);
     } else if (smoothEdgesRequested()) {
         beveled = reshapeEdge(beveled, lc00, lc10, lc01, lc11, texel, fw, minTexel, maxTexel);
     }

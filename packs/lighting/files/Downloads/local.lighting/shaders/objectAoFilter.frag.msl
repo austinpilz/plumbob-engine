@@ -111,7 +111,10 @@ fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<floa
     }
     float ambScale = _178;
     float scale = fast::max(ambient.view.z, 0.25);
-    float strideAo = fast::max(1.0, scale / ambScale);
+    float density = scale / ambScale;
+    float strideAo = fast::max(1.0, density);
+    float radius = fast::clamp(density, 0.5, 1.0);
+    float falloff = 1.0 / ((4.19999980926513671875 * radius) * radius);
     float2 checkSpan = float2(2.5 * strideAo) * invAoSize;
     float c0 = aoRawMap.sample(aoRawMapSmplr, uv).x;
     float c1 = aoRawMap.sample(aoRawMapSmplr, (uv + float2(-checkSpan.x, -checkSpan.y))).x;
@@ -126,17 +129,17 @@ fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<floa
     float2 param = floor(gl_FragCoord.xy);
     float param_1 = ambScale;
     float2 rawPx = termPixel(param, param_1, ambient);
-    bool _287 = rawPx.x >= (ambient.extent.x + ambScale);
-    bool _298;
-    if (!_287)
+    bool _299 = rawPx.x >= (ambient.extent.x + ambScale);
+    bool _310;
+    if (!_299)
     {
-        _298 = rawPx.y >= (ambient.extent.y + ambScale);
+        _310 = rawPx.y >= (ambient.extent.y + ambScale);
     }
     else
     {
-        _298 = _287;
+        _310 = _299;
     }
-    if (_298)
+    if (_310)
     {
         out.color = float4(1.0);
         return out;
@@ -172,7 +175,7 @@ fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<floa
             {
                 continue;
             }
-            float gW = exp((-r2) / 4.19999980926513671875);
+            float gW = exp((-r2) * falloff);
             if ((ox == 0) && (oy == 0))
             {
                 sum += (c0 * gW);
@@ -213,16 +216,16 @@ fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<floa
             wSum += w;
         }
     }
-    float _581;
+    float _593;
     if (wSum > 9.9999997473787516355514526367188e-05)
     {
-        _581 = sum / wSum;
+        _593 = sum / wSum;
     }
     else
     {
-        _581 = c0;
+        _593 = c0;
     }
-    float filtered = _581;
+    float filtered = _593;
     out.color = float4(fast::clamp(filtered, 0.0, 1.0), 0.0, 0.0, 1.0);
     return out;
 }

@@ -23,7 +23,7 @@ internal static partial class SceneExporter
         return top;
     }
 
-    internal static (int Width, int Height, byte[] Bytes, float StoryFraction, int[] Feet)? FlattenWallFace(byte[] rgba, int width, int height, bool? descending)
+    internal static (int Width, int Height, byte[] Bytes, float StoryFraction, int[] Feet, int[] Top)? FlattenWallFace(byte[] rgba, int width, int height, bool? descending)
     {
         if (width < 2 || height < 2 || rgba.Length < width * height * 4) return null;
         var top = new int[width];
@@ -68,11 +68,47 @@ internal static partial class SceneExporter
                 output[to + 3] = 255;
             }
         }
-        return (width, rows, output, rows / (float)run, feet);
+        return (width, rows, output, rows / (float)run, feet, top);
     }
 
     private const float NearPixelsPerHeight = 80f;
+    private const int NearWallTopPad = 5;
     private const float SeamlessMatch = 0.65f;
+
+    internal static int MatchWallBand(byte[] wall, int[] top, byte[]? siding = null)
+    {
+        const int width = 64;
+        const int stride = width * 4;
+        if (top.Length != width || top.Any(y => y < 0)) return -1;
+        var compareRows = siding is null ? 16 : 10;
+        var last = wall.Length / stride - top.Max() - compareRows;
+        if (last < 0) return -1;
+        var first = siding is null ? NearWallTopPad + 1 : 0;
+        var end = siding is null ? Math.Min(last, width) + 1 : siding.Length / stride;
+        if (end - first < 2 * compareRows) return -1;
+
+        var pattern = siding ?? wall;
+        var best = int.MaxValue;
+        var offset = -1;
+        long total = 0;
+        for (var row = first; row < end; row++)
+        {
+            var difference = 0;
+            for (var i = 0; i < compareRows; i++)
+            {
+                var start = (row + i) % end * stride;
+                for (var x = 0; x < width; x++)
+                {
+                    var a = (top[x] + i) * stride + x * 4;
+                    var b = siding is null ? a + row * stride : start + x * 4;
+                    for (var c = 0; c < 3; c++) difference += Math.Abs(wall[a + c] - pattern[b + c]);
+                }
+            }
+            total += difference;
+            if (difference < best) (best, offset) = (difference, row);
+        }
+        return (long)best * (end - first) < total * SeamlessMatch ? offset : -1;
+    }
 
     internal static byte[] SeamlessSiding(byte[] rgba, int width, int rows)
     {
@@ -121,6 +157,104 @@ internal static partial class SceneExporter
     private static readonly float[] RoofOutlineTint = [1f, 1f, 1f, 0.95f];
     private static readonly float[] RoofRefusedOutlineTint = [1f, 0.35f, 0.3f, 0.95f];
     private const float RoofOutlineWidth = 0.07f;
+
+    // Both slopes can cover the same ridge pixel. Break depth ties without moving the slope behind its trim.
+    internal static float RoofSlopeBias(Vector3 cameraNormal) =>
+        cameraNormal.Y > 0f && Vector3.Dot(cameraNormal, new Vector3(1f, 32f / 40f, 1f)) < 0f ? -4e-7f : 0f;
+
+    internal static void StitchRoofEdges(params List<(Vector3 Position, float U, float V)>[] parts)
+    {
+        // Clipping adjoining slopes independently leaves T-junctions that round differently during rasterization.
+        const float epsilon = 0.00002f;
+        var cells = new Dictionary<(int X, int Z), List<Vector3>>();
+        var candidates = new List<Vector3>();
+        void Collect(Vector3 a, Vector3 b)
+        {
+            candidates.Clear();
+            var lo = Vector3.Min(a, b) - new Vector3(epsilon);
+            var hi = Vector3.Max(a, b) + new Vector3(epsilon);
+            for (int z = (int)MathF.Floor(lo.Z); z <= hi.Z; z++)
+            for (int x = (int)MathF.Floor(lo.X); x <= hi.X; x++)
+                if (cells.TryGetValue((x, z), out var points)) candidates.AddRange(points);
+        }
+
+        Vector3 Weld(Vector3 p)
+        {
+            Collect(p, p);
+            foreach (var other in candidates)
+                if (Vector3.DistanceSquared(p, other) <= epsilon * epsilon) return other;
+            var cell = ((int)MathF.Floor(p.X), (int)MathF.Floor(p.Z));
+            if (!cells.TryGetValue(cell, out var points)) cells[cell] = points = [];
+            points.Add(p);
+            return p;
+        }
+
+        foreach (var part in parts)
+        for (int i = 0; i < part.Count; i++)
+        {
+            var vertex = part[i];
+            part[i] = (Weld(vertex.Position), vertex.U, vertex.V);
+        }
+        var result = new List<(Vector3 Position, float U, float V)>();
+        var boundary = new List<(Vector3 Position, float U, float V)>();
+        var cuts = new List<(float T, Vector3 Point)>();
+        foreach (var part in parts)
+        {
+            result.Clear();
+            for (int i = 0; i < part.Count; i += 3) Split(part, i);
+            part.Clear();
+            part.AddRange(result);
+        }
+
+        void Split(List<(Vector3 Position, float U, float V)> surface, int i)
+        {
+            var a = surface[i];
+            var b = surface[i + 1];
+            var c = surface[i + 2];
+            if (a.Position == b.Position || b.Position == c.Position || c.Position == a.Position) return;
+            boundary.Clear();
+            int splitCount = 0, splitEdge = 0;
+            for (int edge = 0; edge < 3; edge++)
+            {
+                var start = surface[i + edge];
+                var end = surface[i + (edge + 1) % 3];
+                boundary.Add(start);
+                var delta = end.Position - start.Position;
+                float lengthSquared = delta.LengthSquared();
+                cuts.Clear();
+                Collect(start.Position, end.Position);
+                foreach (var p in candidates)
+                {
+                    if (p == a.Position || p == b.Position || p == c.Position) continue;
+                    float t = Vector3.Dot(p - start.Position, delta) / lengthSquared;
+                    if (t <= 0f || t >= 1f || Vector3.DistanceSquared(start.Position + t * delta, p) > epsilon * epsilon) continue;
+                    cuts.Add((t, p));
+                }
+                if (cuts.Count == 0) continue;
+                splitCount++;
+                splitEdge = edge;
+                cuts.Sort(static (l, r) => l.T.CompareTo(r.T));
+                foreach (var (t, p) in cuts)
+                    boundary.Add((p, float.Lerp(start.U, end.U, t), float.Lerp(start.V, end.V, t)));
+            }
+            if (splitCount == 0)
+            {
+                result.AddRange(boundary);
+                return;
+            }
+            var pivot = splitCount == 1
+                ? surface[i + (splitEdge + 2) % 3]
+                : ((a.Position + b.Position + c.Position) / 3f, (a.U + b.U + c.U) / 3f, (a.V + b.V + c.V) / 3f);
+            int first = splitCount == 1 ? splitEdge : 0;
+            int count = splitCount == 1 ? boundary.Count - 2 : boundary.Count;
+            for (int j = first; j < first + count; j++)
+            {
+                result.Add(pivot);
+                result.Add(boundary[j]);
+                result.Add(boundary[(j + 1) % boundary.Count]);
+            }
+        }
+    }
 
     private static (Vector3 Position, float U, float V)[] RoofFootprintOutline(DrawnRoof roof, float altitude)
     {

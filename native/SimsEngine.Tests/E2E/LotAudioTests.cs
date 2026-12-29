@@ -11,6 +11,29 @@ namespace SimsEngine.Tests.E2E;
 public sealed class LotAudioTests
 {
     [Fact]
+    public void FireplacePlaysIgnitionOnceThenLoopsTheFireOnTheSameObject()
+    {
+        using var audio = E2EHarness.CreateAudioSession(E2EHarness.RequireGameDir());
+        const short owner = 42;
+        Assert.True(audio.Runtime.PlayForSimulationObject("fireplace_on", owner, true, true));
+        var ignition = Assert.Single(audio.PlayEvents());
+        Assert.Contains("fireplace_on", ignition.GetProperty("file").GetString());
+        Assert.False(ignition.GetProperty("loop").GetBoolean());
+
+        audio.Runtime.End(ignition.GetProperty("voice").GetInt64());
+        Assert.Equal(2, audio.PlayEvents().Count);
+        var fire = audio.PlayEvents()[1];
+        Assert.Contains("fireplace_loop", fire.GetProperty("file").GetString());
+        Assert.True(fire.GetProperty("loop").GetBoolean());
+        Assert.Equal(owner, fire.GetProperty("ownerID").GetInt16());
+        Assert.True(fire.GetProperty("spatial").GetBoolean());
+        Assert.Equal(1, audio.Runtime.ActiveVoiceCount);
+
+        audio.Runtime.RemoveOwner(owner);
+        Assert.Equal(0, audio.Runtime.ActiveVoiceCount);
+    }
+
+    [Fact]
     public void ReopeningHouseResumesTelevisionAndStereoOnTheirOwnTiles()
     {
         var game = E2EHarness.RequireGameDir(5);

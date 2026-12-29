@@ -5,10 +5,11 @@ struct SurfaceSample
     float z;
     float soft;
     int cls;
+    bool floorMesh;
 };
 
-static const int2 _1736[8] = { int2(-1, 1), int2(4, 1), int2(1, -1), int2(1, 4), int2(-1, 2), int2(4, 2), int2(2, -1), int2(2, 4) };
-static const int2 _2210[8] = { int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2), int2(2, 2), int2(-2, 2), int2(2, -2), int2(-2, -2) };
+static const int2 _1854[8] = { int2(-1, 1), int2(4, 1), int2(1, -1), int2(1, 4), int2(-1, 2), int2(4, 2), int2(2, -1), int2(2, 4) };
+static const int2 _2327[8] = { int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2), int2(2, 2), int2(-2, 2), int2(2, -2), int2(-2, -2) };
 
 cbuffer Ambient : register(b0, space3)
 {
@@ -136,29 +137,30 @@ SurfaceSample surfaceSampleAt(int2 pixel, bool hasLift, bool hasSimMask)
     s.z = -100000.0f;
     s.soft = 0.0f;
     s.cls = -1;
+    s.floorMesh = false;
     float depth = depthMap.Load(int3(pixel, 0)).x;
     bool terrain = depth >= 1.0f;
     float scale = max(ambient_view.z, 0.25f);
-    float4 _194;
+    float4 _197;
     if (hasLift)
     {
-        _194 = liftMap.Load(int3(pixel, 0));
+        _197 = liftMap.Load(int3(pixel, 0));
     }
     else
     {
-        _194 = 0.0f.xxxx;
+        _197 = 0.0f.xxxx;
     }
-    float4 lift = _194;
-    bool _211;
+    float4 lift = _197;
+    bool _214;
     if (terrain)
     {
-        _211 = lift.z <= 0.5f;
+        _214 = lift.z <= 0.5f;
     }
     else
     {
-        _211 = terrain;
+        _214 = terrain;
     }
-    if (_211)
+    if (_214)
     {
         int2 lim = max((int2(ambient_extent.xy) - int2(1, 1)), int2(0, 0));
         int s1 = max(1, int(round(scale * 0.550000011920928955078125f)));
@@ -169,26 +171,26 @@ SurfaceSample surfaceSampleAt(int2 pixel, bool hasLift, bool hasSimMask)
             float dR = min(depthMap.Load(int3(clamp(pixel + int2(s1, 0), int2(0, 0), lim), 0)).x, depthMap.Load(int3(clamp(pixel + int2(s2, 0), int2(0, 0), lim), 0)).x);
             float dU = min(depthMap.Load(int3(clamp(pixel - int2(0, s1), int2(0, 0), lim), 0)).x, depthMap.Load(int3(clamp(pixel - int2(0, s2), int2(0, 0), lim), 0)).x);
             float dD = min(depthMap.Load(int3(clamp(pixel + int2(0, s1), int2(0, 0), lim), 0)).x, depthMap.Load(int3(clamp(pixel + int2(0, s2), int2(0, 0), lim), 0)).x);
-            bool _334 = max(dR, max(dU, dD)) < 1.0f;
-            bool _343;
-            if (_334)
+            bool _337 = max(dR, max(dU, dD)) < 1.0f;
+            bool _346;
+            if (_337)
             {
-                _343 = abs(dL - dR) < 0.00179999996908009052276611328125f;
+                _346 = abs(dL - dR) < 0.00179999996908009052276611328125f;
             }
             else
             {
-                _343 = _334;
+                _346 = _337;
             }
-            bool _351;
-            if (_343)
+            bool _354;
+            if (_346)
             {
-                _351 = abs(dU - dD) < 0.00179999996908009052276611328125f;
+                _354 = abs(dU - dD) < 0.00179999996908009052276611328125f;
             }
             else
             {
-                _351 = _343;
+                _354 = _346;
             }
-            if (_351)
+            if (_354)
             {
                 depth = 0.25f * (((dL + dR) + dU) + dD);
                 terrain = false;
@@ -204,16 +206,16 @@ SurfaceSample surfaceSampleAt(int2 pixel, bool hasLift, bool hasSimMask)
         return s;
     }
     float2 scene = ((float2(pixel) + 0.5f.xx) - ambient_view.xy) / scale.xx;
-    float _397;
+    float _399;
     if (terrain)
     {
-        _397 = ambient_view.w;
+        _399 = ambient_view.w;
     }
     else
     {
-        _397 = 0.0f;
+        _399 = 0.0f;
     }
-    float key = ((0.62000000476837158203125f - depth) / 0.0030000000260770320892333984375f) + _397;
+    float key = ((0.62000000476837158203125f - depth) / 0.0030000000260770320892333984375f) + _399;
     float2 param = scene;
     float param_1 = key;
     bool param_2 = terrain;
@@ -230,17 +232,17 @@ SurfaceSample surfaceSampleAt(int2 pixel, bool hasLift, bool hasSimMask)
         }
         else
         {
-            bool _448 = !terrain;
-            bool _455;
-            if (_448)
+            bool _450 = !terrain;
+            bool _457;
+            if (_450)
             {
-                _455 = lift.z < (-0.00200000009499490261077880859375f);
+                _457 = lift.z < (-0.00200000009499490261077880859375f);
             }
             else
             {
-                _455 = _448;
+                _457 = _450;
             }
-            if (_455)
+            if (_457)
             {
                 s.soft = clamp(-lift.z, 0.0f, 1.0f);
             }
@@ -256,7 +258,9 @@ SurfaceSample surfaceSampleAt(int2 pixel, bool hasLift, bool hasSimMask)
     if (cls == 0)
     {
         float4 built = builtSurfaceMap.Load(int3(pixel, 0));
-        if (int((built.w * 4.0f) + 0.5f) == 2)
+        int kind = int((built.w * 4.0f) + 0.5f);
+        s.floorMesh = kind == 1;
+        if (kind == 2)
         {
             s.wallNormal = (built.xy * 2.0f) - 1.0f.xx;
         }
@@ -275,50 +279,50 @@ bool reconstructPlane(SurfaceSample c, SurfaceSample l, SurfaceSample r, Surface
 {
     outN = float3(0.0f, 0.0f, 1.0f);
     float maxStep = ((0.300000011920928955078125f * pStep) / max(scale, 0.3499999940395355224609375f)) + 0.119999997317790985107421875f;
-    bool _544 = l.cls == c.cls;
-    bool _555;
-    if (_544)
+    bool _551 = l.cls == c.cls;
+    bool _562;
+    if (_551)
     {
-        _555 = length(c.lot - l.lot) < maxStep;
+        _562 = length(c.lot - l.lot) < maxStep;
     }
     else
     {
-        _555 = _544;
+        _562 = _551;
     }
-    bool lOk = _555;
-    bool _561 = r.cls == c.cls;
-    bool _572;
-    if (_561)
+    bool lOk = _562;
+    bool _568 = r.cls == c.cls;
+    bool _579;
+    if (_568)
     {
-        _572 = length(r.lot - c.lot) < maxStep;
+        _579 = length(r.lot - c.lot) < maxStep;
     }
     else
     {
-        _572 = _561;
+        _579 = _568;
     }
-    bool rOk = _572;
-    bool _578 = u.cls == c.cls;
-    bool _589;
-    if (_578)
+    bool rOk = _579;
+    bool _585 = u.cls == c.cls;
+    bool _596;
+    if (_585)
     {
-        _589 = length(c.lot - u.lot) < maxStep;
+        _596 = length(c.lot - u.lot) < maxStep;
     }
     else
     {
-        _589 = _578;
+        _596 = _585;
     }
-    bool uOk = _589;
-    bool _595 = d.cls == c.cls;
-    bool _606;
-    if (_595)
+    bool uOk = _596;
+    bool _602 = d.cls == c.cls;
+    bool _613;
+    if (_602)
     {
-        _606 = length(d.lot - c.lot) < maxStep;
+        _613 = length(d.lot - c.lot) < maxStep;
     }
     else
     {
-        _606 = _595;
+        _613 = _602;
     }
-    bool dOk = _606;
+    bool dOk = _613;
     if (!(((lOk && rOk) && uOk) && dOk))
     {
         return false;
@@ -347,55 +351,59 @@ float effectiveDepthDelta(SurfaceSample here, SurfaceSample tap, bool isPlanar, 
         return 100000.0f;
     }
     float rawDz = abs(tap.z - here.z);
+    if (here.floorMesh != tap.floorMesh)
+    {
+        return rawDz + (8.0f * localTol);
+    }
     float minSoft = min(here.soft, tap.soft);
-    bool _722;
+    bool _742;
     if (isPlanar)
     {
-        _722 = tap.cls == here.cls;
+        _742 = tap.cls == here.cls;
     }
     else
     {
-        _722 = isPlanar;
+        _742 = isPlanar;
     }
-    if (_722)
+    if (_742)
     {
         float planeDist = abs(dot(nLot, tap.lot - here.lot));
         float maxInPlane = (length(deltaPx) / (13.5f * max(scale, 0.25f))) + 0.119999997317790985107421875f;
         float excess3D = max(0.0f, length(tap.lot - here.lot) - maxInPlane);
         return ((planeDist * 2.150000095367431640625f) + (excess3D * 1.85000002384185791015625f)) * 27.7128124237060546875f;
     }
-    bool _765 = here.cls >= 1;
-    bool _771;
-    if (_765)
+    bool _785 = here.cls >= 1;
+    bool _791;
+    if (_785)
     {
-        _771 = tap.cls >= 1;
+        _791 = tap.cls >= 1;
     }
     else
     {
-        _771 = _765;
+        _791 = _785;
     }
-    bool snowVsTerrain = _771;
-    float _781;
+    bool snowVsTerrain = _791;
+    float _801;
     if ((tap.cls != here.cls) && (!snowVsTerrain))
     {
-        _781 = (1.5499999523162841796875f * localTol) * (1.0f - smoothstep(0.100000001490116119384765625f, 0.550000011920928955078125f, minSoft));
+        _801 = (1.5499999523162841796875f * localTol) * (1.0f - smoothstep(0.100000001490116119384765625f, 0.550000011920928955078125f, minSoft));
     }
     else
     {
-        _781 = 0.0f;
+        _801 = 0.0f;
     }
-    float clsPenalty = _781;
-    bool _799 = min(here.cls, tap.cls) == 0;
-    bool _808;
-    if (_799)
+    float clsPenalty = _801;
+    bool _819 = min(here.cls, tap.cls) == 0;
+    bool _828;
+    if (_819)
     {
-        _808 = max(here.cls, tap.cls) == 2;
+        _828 = max(here.cls, tap.cls) == 2;
     }
     else
     {
-        _808 = _799;
+        _828 = _819;
     }
-    if (_808)
+    if (_828)
     {
         clsPenalty = 8.0f * localTol;
     }
@@ -409,28 +417,28 @@ float4 resolveLight(int2 pixel)
     {
         return float4(0.5f, 0.5f, 0.5f, -1.0f);
     }
-    uint _839_dummy_parameter;
-    bool hasLift = int2(spvTextureSize(liftMap, uint(0), _839_dummy_parameter)).x > 1;
-    uint _845_dummy_parameter;
-    bool hasSimMask = int2(spvTextureSize(simMaskMap, uint(0), _845_dummy_parameter)).x > 1;
+    uint _858_dummy_parameter;
+    bool hasLift = int2(spvTextureSize(liftMap, uint(0), _858_dummy_parameter)).x > 1;
+    uint _864_dummy_parameter;
+    bool hasSimMask = int2(spvTextureSize(simMaskMap, uint(0), _864_dummy_parameter)).x > 1;
     float scale = max(ambient_view.z, 0.25f);
     float tolerance = lerp(3.2000000476837158203125f, 8.5f, clamp((1.5f - ambient_view.z) / 1.0f, 0.0f, 1.0f));
-    float _865;
+    float _884;
     if (ambient_extent.w > 0.5f)
     {
-        _865 = ambient_extent.w;
+        _884 = ambient_extent.w;
     }
     else
     {
-        _865 = 1.0f;
+        _884 = 1.0f;
     }
-    float ambScale = _865;
+    float ambScale = _884;
     float3 total = 0.0f.xxx;
     float weight = 0.0f;
     if (ambScale > 1.5f)
     {
-        uint _882_dummy_parameter;
-        int2 ambLimit = int2(spvTextureSize(ambientMap, uint(0), _882_dummy_parameter)) - int2(1, 1);
+        uint _901_dummy_parameter;
+        int2 ambLimit = int2(spvTextureSize(ambientMap, uint(0), _901_dummy_parameter)) - int2(1, 1);
         float2 pCenter = float2(pixel) + 0.5f.xx;
         float param = ambScale;
         float2 ambCoord = ((pCenter - 0.5f.xx) - termShift(param)) / ambScale.xx;
@@ -444,12 +452,29 @@ float4 resolveLight(int2 pixel)
         float3 c11 = 0.5f.xxx;
         float3 radTotal = 0.0f.xxx;
         float radWeight = 0.0f;
+        float2 inv = 1.0f.xx / float2(ambLimit + int2(1, 1));
+        float3 colors[16];
+        for (int by = 0; by < 4; by += 2)
+        {
+            for (int bx = 0; bx < 4; bx += 2)
+            {
+                float2 uv = float2(baseAmb + int2(bx + 1, by + 1)) * inv;
+                float4 r = ambientMap.GatherRed(_ambientMap_sampler, uv);
+                float4 g = ambientMap.GatherGreen(_ambientMap_sampler, uv);
+                float4 b = ambientMap.GatherBlue(_ambientMap_sampler, uv);
+                int start = (by * 4) + bx;
+                colors[start] = float3(r.w, g.w, b.w);
+                colors[start + 1] = float3(r.z, g.z, b.z);
+                colors[start + 4] = float3(r.x, g.x, b.x);
+                colors[start + 5] = float3(r.y, g.y, b.y);
+            }
+        }
         for (int y = 0; y < 4; y++)
         {
             for (int x = 0; x < 4; x++)
             {
                 int2 ambTap = clamp(baseAmb + int2(x, y), int2(0, 0), ambLimit);
-                float3 v = ambientMap.Load(int3(ambTap, 0)).xyz;
+                float3 v = colors[(y * 4) + x];
                 minC = min(minC, v);
                 maxC = max(maxC, v);
                 if ((y == 1) && (x == 1))
@@ -482,7 +507,7 @@ float4 resolveLight(int2 pixel)
                 int2 fullTap = clamp(int2(termPixel(param_1, param_2)), int2(0, 0), limit);
                 float uDist = clamp(1.0f - (length((float2(fullTap) + 0.5f.xx) - pCenter) / rMax), 0.0f, 1.0f);
                 float sw = (uDist * uDist) * (3.0f - (2.0f * uDist));
-                radTotal += (v * sw);
+                radTotal = mad(v, sw.xxx, radTotal);
                 radWeight += sw;
             }
         }
@@ -491,42 +516,42 @@ float4 resolveLight(int2 pixel)
         float3 span = maxC - minC;
         float maxSpan = max(span.x, max(span.y, span.z));
         float dC = depthMap.Load(int3(pixel, 0)).x;
-        bool _1092;
+        bool _1210;
         if (hasLift)
         {
-            _1092 = liftMap.Load(int3(pixel, 0)).z > 0.5f;
+            _1210 = liftMap.Load(int3(pixel, 0)).z > 0.5f;
         }
         else
         {
-            _1092 = hasLift;
+            _1210 = hasLift;
         }
-        bool snow = _1092;
+        bool snow = _1210;
         if (maxSpan <= 0.0024999999441206455230712890625f)
         {
-            bool _1099 = dC >= 1.0f;
-            bool _1108;
-            if (_1099)
+            bool _1217 = dC >= 1.0f;
+            bool _1226;
+            if (_1217)
             {
-                _1108 = groundMap.Load(int3(pixel, 0)).x >= 1.0f;
+                _1226 = groundMap.Load(int3(pixel, 0)).x >= 1.0f;
             }
             else
             {
-                _1108 = _1099;
+                _1226 = _1217;
             }
-            if (_1108)
+            if (_1226)
             {
                 return float4(0.5f, 0.5f, 0.5f, -1.0f);
             }
-            float _1114;
+            float _1232;
             if (snow)
             {
-                _1114 = 2.0f;
+                _1232 = 2.0f;
             }
             else
             {
-                _1114 = float(dC >= 1.0f);
+                _1232 = float(dC >= 1.0f);
             }
-            return float4(biCol, _1114);
+            return float4(biCol, _1232);
         }
         int2 pTL = clamp(pixel + int2(-3, -3), int2(0, 0), limit);
         int2 pTR = clamp(pixel + int2(3, -3), int2(0, 0), limit);
@@ -552,63 +577,63 @@ float4 resolveLight(int2 pixel)
         }
         else
         {
-            bool _1242 = maxSpan <= 0.008000000379979610443115234375f;
-            bool _1255;
-            if (_1242)
+            bool _1360 = maxSpan <= 0.008000000379979610443115234375f;
+            bool _1373;
+            if (_1360)
             {
-                _1255 = max(dC, max(max(dTL, dTR), max(dBL, dBR))) < 1.0f;
+                _1373 = max(dC, max(max(dTL, dTR), max(dBL, dBR))) < 1.0f;
             }
             else
             {
-                _1255 = _1242;
+                _1373 = _1360;
             }
-            bool _1267;
-            if (_1255)
+            bool _1385;
+            if (_1373)
             {
-                _1267 = abs((0.5f * (dTL + dBR)) - dC) < 0.00011999999696854501962661743164062f;
-            }
-            else
-            {
-                _1267 = _1255;
-            }
-            bool _1278;
-            if (_1267)
-            {
-                _1278 = abs((0.5f * (dTR + dBL)) - dC) < 0.00011999999696854501962661743164062f;
+                _1385 = abs((0.5f * (dTL + dBR)) - dC) < 0.00011999999696854501962661743164062f;
             }
             else
             {
-                _1278 = _1267;
+                _1385 = _1373;
             }
-            bool _1292;
-            if (_1278)
+            bool _1396;
+            if (_1385)
             {
-                _1292 = max(abs(dBR - dTL), abs(dBL - dTR)) < 0.00200000009499490261077880859375f;
+                _1396 = abs((0.5f * (dTR + dBL)) - dC) < 0.00011999999696854501962661743164062f;
             }
             else
             {
-                _1292 = _1278;
+                _1396 = _1385;
             }
-            bool _1308;
-            if (_1292)
+            bool _1410;
+            if (_1396)
             {
-                bool _1296 = !hasSimMask;
-                bool _1307;
-                if (!_1296)
+                _1410 = max(abs(dBR - dTL), abs(dBL - dTR)) < 0.00200000009499490261077880859375f;
+            }
+            else
+            {
+                _1410 = _1396;
+            }
+            bool _1426;
+            if (_1410)
+            {
+                bool _1414 = !hasSimMask;
+                bool _1425;
+                if (!_1414)
                 {
-                    _1307 = simMaskMap.Load(int3(pixel, 0)).x <= 0.001000000047497451305389404296875f;
+                    _1425 = simMaskMap.Load(int3(pixel, 0)).x <= 0.001000000047497451305389404296875f;
                 }
                 else
                 {
-                    _1307 = _1296;
+                    _1425 = _1414;
                 }
-                _1308 = _1307;
+                _1426 = _1425;
             }
             else
             {
-                _1308 = _1292;
+                _1426 = _1410;
             }
-            if (_1308 && (radWeight > 9.9999997473787516355514526367188e-05f))
+            if (_1426 && (radWeight > 9.9999997473787516355514526367188e-05f))
             {
                 if (!hasLift)
                 {
@@ -617,58 +642,58 @@ float4 resolveLight(int2 pixel)
                 float4 lC = liftMap.Load(int3(pixel, 0));
                 float4 lTL = liftMap.Load(int3(pTL, 0));
                 float4 lBR = liftMap.Load(int3(pBR, 0));
-                bool _1344 = lC.z <= 0.5f;
-                bool _1350;
-                if (_1344)
+                bool _1462 = lC.z <= 0.5f;
+                bool _1468;
+                if (_1462)
                 {
-                    _1350 = lTL.z <= 0.5f;
+                    _1468 = lTL.z <= 0.5f;
                 }
                 else
                 {
-                    _1350 = _1344;
+                    _1468 = _1462;
                 }
-                bool _1356;
-                if (_1350)
+                bool _1474;
+                if (_1468)
                 {
-                    _1356 = lBR.z <= 0.5f;
+                    _1474 = lBR.z <= 0.5f;
                 }
                 else
                 {
-                    _1356 = _1350;
+                    _1474 = _1468;
                 }
-                if (_1356)
+                if (_1474)
                 {
                     return float4(radTotal / radWeight.xxx, 0.0f);
                 }
-                bool _1370 = lC.z > 0.5f;
-                bool _1376;
-                if (_1370)
+                bool _1488 = lC.z > 0.5f;
+                bool _1494;
+                if (_1488)
                 {
-                    _1376 = lTL.z > 0.5f;
+                    _1494 = lTL.z > 0.5f;
                 }
                 else
                 {
-                    _1376 = _1370;
+                    _1494 = _1488;
                 }
-                bool _1382;
-                if (_1376)
+                bool _1500;
+                if (_1494)
                 {
-                    _1382 = lBR.z > 0.5f;
+                    _1500 = lBR.z > 0.5f;
                 }
                 else
                 {
-                    _1382 = _1376;
+                    _1500 = _1494;
                 }
-                bool _1400;
-                if (_1382)
+                bool _1518;
+                if (_1500)
                 {
-                    _1400 = max(abs(lTL.y - lC.y), abs(lBR.y - lC.y)) < 0.0599999986588954925537109375f;
+                    _1518 = max(abs(lTL.y - lC.y), abs(lBR.y - lC.y)) < 0.0599999986588954925537109375f;
                 }
                 else
                 {
-                    _1400 = _1382;
+                    _1518 = _1500;
                 }
-                if (_1400)
+                if (_1518)
                 {
                     return float4(radTotal / radWeight.xxx, 2.0f);
                 }
@@ -682,16 +707,16 @@ float4 resolveLight(int2 pixel)
         {
             return float4(0.5f, 0.5f, 0.5f, -1.0f);
         }
-        int _1430;
+        int _1548;
         if (here.cls == 0)
         {
-            _1430 = max(1, int(ceil(scale * 1.14999997615814208984375f)));
+            _1548 = max(1, int(ceil(scale * 1.14999997615814208984375f)));
         }
         else
         {
-            _1430 = 1;
+            _1548 = 1;
         }
-        int pStep = _1430;
+        int pStep = _1548;
         int2 param_6 = clamp(pixel + int2(-pStep, 0), int2(0, 0), limit);
         bool param_7 = hasLift;
         bool param_8 = hasSimMask;
@@ -716,15 +741,15 @@ float4 resolveLight(int2 pixel)
         float param_23 = scale;
         float param_24 = float(pStep);
         float3 param_25;
-        bool _1512 = reconstructPlane(param_18, param_19, param_20, param_21, param_22, param_23, param_24, param_25);
+        bool _1630 = reconstructPlane(param_18, param_19, param_20, param_21, param_22, param_23, param_24, param_25);
         float3 nLot = param_25;
-        bool isPlanar = _1512;
+        bool isPlanar = _1630;
         float bestDz = 1000000000.0f;
         float maxTapZ = -1000000000.0f;
         float bestLuma = -1.0f;
         float3 bestColor = 0.5f.xxx;
         float3 brightColor = c00;
-        float _1667;
+        float _1785;
         for (int y_1 = 0; y_1 < 4; y_1++)
         {
             for (int x_1 = 0; x_1 < 4; x_1++)
@@ -771,25 +796,25 @@ float4 resolveLight(int2 pixel)
                     bestColor = tapCol;
                 }
                 float spatialW = (uDist_1 * uDist_1) * (3.0f - (2.0f * uDist_1));
-                bool _1660 = here.cls == 0;
-                bool _1666;
-                if (_1660)
+                bool _1778 = here.cls == 0;
+                bool _1784;
+                if (_1778)
                 {
-                    _1666 = tap.cls == 0;
+                    _1784 = tap.cls == 0;
                 }
                 else
                 {
-                    _1666 = _1660;
+                    _1784 = _1778;
                 }
-                if (_1666)
+                if (_1784)
                 {
-                    _1667 = (0.2800000011920928955078125f * smoothstep(0.60000002384185791015625f, 0.89999997615814208984375f, uDist_1)) * (1.0f - smoothstep(5.0f, 18.0f, dz));
+                    _1785 = (0.2800000011920928955078125f * smoothstep(0.60000002384185791015625f, 0.89999997615814208984375f, uDist_1)) * (1.0f - smoothstep(5.0f, 18.0f, dz));
                 }
                 else
                 {
-                    _1667 = 0.0f;
+                    _1785 = 0.0f;
                 }
-                float creaseAA = _1667;
+                float creaseAA = _1785;
                 float w = max(exp((-dz) / localTol), creaseAA) * spatialW;
                 total += (tapCol * w);
                 weight += w;
@@ -800,7 +825,7 @@ float4 resolveLight(int2 pixel)
             float rOuter = 2.849999904632568359375f * ambScale;
             for (int i = 0; i < 8; i++)
             {
-                int2 ambTap_2 = clamp(baseAmb + _1736[i], int2(0, 0), ambLimit);
+                int2 ambTap_2 = clamp(baseAmb + _1854[i], int2(0, 0), ambLimit);
                 float2 param_38 = float2(ambTap_2);
                 float param_39 = ambScale;
                 int2 fullTap_2 = clamp(int2(termPixel(param_38, param_39)), int2(0, 0), limit);
@@ -840,18 +865,18 @@ float4 resolveLight(int2 pixel)
                 weight += w_1;
             }
         }
-        bool3 _1869 = ((here.z - maxTapZ) > (2.5f * tolerance)).xxx;
-        float3 fallbackCol = float3(_1869.x ? brightColor.x : bestColor.x, _1869.y ? brightColor.y : bestColor.y, _1869.z ? brightColor.z : bestColor.z);
-        float3 _1874;
+        bool3 _1987 = ((here.z - maxTapZ) > (2.5f * tolerance)).xxx;
+        float3 fallbackCol = float3(_1987.x ? brightColor.x : bestColor.x, _1987.y ? brightColor.y : bestColor.y, _1987.z ? brightColor.z : bestColor.z);
+        float3 _1992;
         if (weight > 9.9999997473787516355514526367188e-05f)
         {
-            _1874 = total / weight.xxx;
+            _1992 = total / weight.xxx;
         }
         else
         {
-            _1874 = fallbackCol;
+            _1992 = fallbackCol;
         }
-        float3 resolved = _1874;
+        float3 resolved = _1992;
         return float4(resolved, float(here.cls));
     }
     int2 param_50 = pixel;
@@ -864,38 +889,38 @@ float4 resolveLight(int2 pixel)
     }
     int gIdx = 0;
     SurfaceSample grid[9];
-    SurfaceSample _1935;
+    SurfaceSample _2053;
     for (int y_2 = -1; y_2 <= 1; y_2++)
     {
         for (int x_2 = -1; x_2 <= 1; x_2++)
         {
-            int _1928 = gIdx;
-            gIdx = _1928 + 1;
+            int _2046 = gIdx;
+            gIdx = _2046 + 1;
             if ((x_2 == 0) && (y_2 == 0))
             {
-                _1935 = here_1;
+                _2053 = here_1;
             }
             else
             {
                 int2 param_53 = clamp(pixel + int2(x_2, y_2), int2(0, 0), limit);
                 bool param_54 = hasLift;
                 bool param_55 = hasSimMask;
-                _1935 = surfaceSampleAt(param_53, param_54, param_55);
+                _2053 = surfaceSampleAt(param_53, param_54, param_55);
             }
-            grid[_1928] = _1935;
+            grid[_2046] = _2053;
         }
     }
-    int _1963;
+    int _2081;
     if (here_1.cls == 0)
     {
-        _1963 = max(1, int(ceil(scale * 1.14999997615814208984375f)));
+        _2081 = max(1, int(ceil(scale * 1.14999997615814208984375f)));
     }
     else
     {
-        _1963 = 1;
+        _2081 = 1;
     }
-    int pStep1 = _1963;
-    bool _1976;
+    int pStep1 = _2081;
+    bool _2094;
     float3 nLot_1;
     if (pStep1 == 1)
     {
@@ -907,9 +932,9 @@ float4 resolveLight(int2 pixel)
         float param_61 = scale;
         float param_62 = 1.0f;
         float3 param_63;
-        bool _2000 = reconstructPlane(param_56, param_57, param_58, param_59, param_60, param_61, param_62, param_63);
+        bool _2117 = reconstructPlane(param_56, param_57, param_58, param_59, param_60, param_61, param_62, param_63);
         nLot_1 = param_63;
-        _1976 = _2000;
+        _2094 = _2117;
     }
     else
     {
@@ -933,30 +958,30 @@ float4 resolveLight(int2 pixel)
         float param_81 = scale;
         float param_82 = float(pStep1);
         float3 param_83;
-        bool _2065 = reconstructPlane(param_76, param_77, param_78, param_79, param_80, param_81, param_82, param_83);
+        bool _2182 = reconstructPlane(param_76, param_77, param_78, param_79, param_80, param_81, param_82, param_83);
         nLot_1 = param_83;
-        _1976 = _2065;
+        _2094 = _2182;
     }
-    bool isPlanar_1 = _1976;
-    float _2072;
+    bool isPlanar_1 = _2094;
+    float _2189;
     if (here_1.cls == 0)
     {
-        _2072 = max(tolerance * 2.099999904632568359375f, 9.5f);
+        _2189 = max(tolerance * 2.099999904632568359375f, 9.5f);
     }
     else
     {
-        _2072 = tolerance;
+        _2189 = tolerance;
     }
-    float baseTol1 = _2072;
+    float baseTol1 = _2189;
     gIdx = 0;
     for (int y_3 = -1; y_3 <= 1; y_3++)
     {
         for (int x_3 = -1; x_3 <= 1; x_3++)
         {
             int2 tapPx = clamp(pixel + int2(x_3, y_3), int2(0, 0), limit);
-            int _2108 = gIdx;
-            gIdx = _2108 + 1;
-            SurfaceSample tap_2 = grid[_2108];
+            int _2225 = gIdx;
+            gIdx = _2225 + 1;
+            SurfaceSample tap_2 = grid[_2225];
             if (tap_2.cls < 0)
             {
                 continue;
@@ -980,9 +1005,9 @@ float4 resolveLight(int2 pixel)
     {
         for (int i_1 = 0; i_1 < 8; i_1++)
         {
-            float d2 = float((_2210[i_1].x * _2210[i_1].x) + (_2210[i_1].y * _2210[i_1].y));
+            float d2 = float((_2327[i_1].x * _2327[i_1].x) + (_2327[i_1].y * _2327[i_1].y));
             float outerSpatial = outerFade * exp((-d2) / 3.400000095367431640625f);
-            int2 tapPx_1 = clamp(pixel + _2210[i_1], int2(0, 0), limit);
+            int2 tapPx_1 = clamp(pixel + _2327[i_1], int2(0, 0), limit);
             int2 param_91 = tapPx_1;
             bool param_92 = hasLift;
             bool param_93 = hasSimMask;
@@ -996,7 +1021,7 @@ float4 resolveLight(int2 pixel)
             SurfaceSample param_95 = tap_3;
             bool param_96 = isPlanar_1;
             float3 param_97 = nLot_1;
-            float2 param_98 = float2(_2210[i_1]);
+            float2 param_98 = float2(_2327[i_1]);
             float param_99 = scale;
             float param_100 = localTol_3;
             float dz_3 = effectiveDepthDelta(param_94, param_95, param_96, param_97, param_98, param_99, param_100);
@@ -1005,16 +1030,16 @@ float4 resolveLight(int2 pixel)
             weight += w_3;
         }
     }
-    float3 _2317;
+    float3 _2434;
     if (weight > 9.9999997473787516355514526367188e-05f)
     {
-        _2317 = total / weight.xxx;
+        _2434 = total / weight.xxx;
     }
     else
     {
-        _2317 = ambientMap.Load(int3(pixel, 0)).xyz;
+        _2434 = ambientMap.Load(int3(pixel, 0)).xyz;
     }
-    float3 outCol = _2317;
+    float3 outCol = _2434;
     return float4(outCol, float(here_1.cls));
 }
 
@@ -1022,58 +1047,58 @@ void frag_main()
 {
     int2 param = int2(gl_FragCoord.xy);
     color = resolveLight(param);
-    bool _2353 = ambient_previousView.z <= 0.0f;
-    bool _2361;
-    if (!_2353)
+    bool _2470 = ambient_previousView.z <= 0.0f;
+    bool _2478;
+    if (!_2470)
     {
-        _2361 = color.w < 0.0f;
+        _2478 = color.w < 0.0f;
     }
     else
     {
-        _2361 = _2353;
+        _2478 = _2470;
     }
-    bool _2368;
-    if (!_2361)
+    bool _2485;
+    if (!_2478)
     {
-        _2368 = color.w > 1.0f;
+        _2485 = color.w > 1.0f;
     }
     else
     {
-        _2368 = _2361;
+        _2485 = _2478;
     }
-    if (_2368)
+    if (_2485)
     {
         return;
     }
     float2 scene = (gl_FragCoord.xy - ambient_view.xy) / ambient_view.z.xx;
     float2 previousPx = (scene * ambient_previousView.z) + ambient_previousView.xy;
-    bool _2395 = any(bool2(previousPx.x < 0.5f.xx.x, previousPx.y < 0.5f.xx.y));
-    bool _2407;
-    if (!_2395)
+    bool _2512 = any(bool2(previousPx.x < 0.5f.xx.x, previousPx.y < 0.5f.xx.y));
+    bool _2524;
+    if (!_2512)
     {
-        float2 _2404 = ambient_extent.xy - 0.5f.xx;
-        _2407 = any(bool2(previousPx.x > _2404.x, previousPx.y > _2404.y));
+        float2 _2521 = ambient_extent.xy - 0.5f.xx;
+        _2524 = any(bool2(previousPx.x > _2521.x, previousPx.y > _2521.y));
     }
     else
     {
-        _2407 = _2395;
+        _2524 = _2512;
     }
-    if (_2407)
+    if (_2524)
     {
         return;
     }
-    uint _2413_dummy_parameter;
-    bool _2415 = int2(spvTextureSize(simMaskMap, uint(0), _2413_dummy_parameter)).x > 1;
-    bool _2426;
-    if (_2415)
+    uint _2530_dummy_parameter;
+    bool _2532 = int2(spvTextureSize(simMaskMap, uint(0), _2530_dummy_parameter)).x > 1;
+    bool _2543;
+    if (_2532)
     {
-        _2426 = simMaskMap.Load(int3(int2(gl_FragCoord.xy), 0)).x > 0.0f;
+        _2543 = simMaskMap.Load(int3(int2(gl_FragCoord.xy), 0)).x > 0.0f;
     }
     else
     {
-        _2426 = _2415;
+        _2543 = _2532;
     }
-    if (_2426)
+    if (_2543)
     {
         return;
     }
@@ -1084,11 +1109,11 @@ void frag_main()
     }
     float3 delta = history.xyz - color.xyz;
     float difference = max(max(abs(delta.x), abs(delta.y)), abs(delta.z));
-    float4 _2474 = color;
-    float3 _2476 = _2474.xyz + (delta * (0.64999997615814208984375f * (1.0f - smoothstep(0.02500000037252902984619140625f, 0.100000001490116119384765625f, difference))));
-    color.x = _2476.x;
-    color.y = _2476.y;
-    color.z = _2476.z;
+    float4 _2591 = color;
+    float3 _2593 = _2591.xyz + (delta * (0.64999997615814208984375f * (1.0f - smoothstep(0.02500000037252902984619140625f, 0.100000001490116119384765625f, difference))));
+    color.x = _2593.x;
+    color.y = _2593.y;
+    color.z = _2593.z;
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)

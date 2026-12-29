@@ -1,4 +1,4 @@
-static const float2 _135[6] = { 0.0f.xx, float2(1.0f, 0.0f), float2(0.0f, 1.0f), float2(0.0f, 1.0f), float2(1.0f, 0.0f), 1.0f.xx };
+static const float2 _154[6] = { 0.0f.xx, float2(1.0f, 0.0f), float2(0.0f, 1.0f), float2(0.0f, 1.0f), float2(1.0f, 0.0f), 1.0f.xx };
 
 cbuffer Quad : register(b0, space1)
 {
@@ -33,40 +33,55 @@ struct SPIRV_Cross_Output
     float4 gl_Position : SV_Position;
 };
 
-float2 spritePosition(float4 rect, float alpha, float4 depthInterval, inout float2 uv)
+float2 spriteRowOrigin(inout float4 rect, float alpha, float row)
 {
-    float2 pixel = rect.xy + (uv * rect.zw);
     if (alpha < 0.0f)
     {
-        pixel.x += (((1.0f + alpha) * rect.w) * (1.0f - uv.y));
+        rect.x += (((1.0f + alpha) * rect.w) * (1.0f - row));
+    }
+    return rect.xy;
+}
+
+float2 spritePosition(float4 rect, float alpha, float4 depthInterval, inout float2 uv)
+{
+    float4 param = rect;
+    float param_1 = alpha;
+    float param_2 = uv.y;
+    float2 _94 = spriteRowOrigin(param, param_1, param_2);
+    float2 pixel = _94 + (uv * rect.zw);
+    bool _101 = alpha >= 0.0f;
+    bool _109;
+    if (_101)
+    {
+        _109 = depthInterval.x < depthInterval.y;
     }
     else
     {
-        bool _90 = depthInterval.x < depthInterval.y;
-        bool _97;
-        if (_90)
-        {
-            _97 = depthInterval.z != 0.0f;
-        }
-        else
-        {
-            _97 = _90;
-        }
-        bool _103;
-        if (_97)
-        {
-            _103 = rect.z > 0.0f;
-        }
-        else
-        {
-            _103 = _97;
-        }
-        if (_103)
-        {
-            float edge = ceil(pixel.x - 0.5f);
-            uv.x += ((edge - pixel.x) / rect.z);
-            pixel.x = edge;
-        }
+        _109 = _101;
+    }
+    bool _116;
+    if (_109)
+    {
+        _116 = depthInterval.z != 0.0f;
+    }
+    else
+    {
+        _116 = _109;
+    }
+    bool _122;
+    if (_116)
+    {
+        _122 = rect.z > 0.0f;
+    }
+    else
+    {
+        _122 = _116;
+    }
+    if (_122)
+    {
+        float edge = ceil(pixel.x - 0.5f);
+        uv.x += ((edge - pixel.x) / rect.z);
+        pixel.x = edge;
     }
     return pixel;
 }
@@ -79,38 +94,38 @@ float4 canvasPosition(float2 pixel, float z)
 
 void vert_main()
 {
-    float2 uv = _135[gl_VertexIndex];
+    float2 uv = _154[gl_VertexIndex];
     float4 param = quad_rect;
     float param_1 = quad_tint.w;
     float4 param_2 = quad_depthInterval;
     float2 param_3 = uv;
-    float2 _159 = spritePosition(param, param_1, param_2, param_3);
+    float2 _178 = spritePosition(param, param_1, param_2, param_3);
     uv = param_3;
-    float2 pixel = _159;
+    float2 pixel = _178;
     float2 param_4 = pixel;
     float param_5 = 0.0f;
     gl_Position = canvasPosition(param_4, param_5);
-    float _175;
+    float _194;
     if (quad_canvasPadding.z > 0.0f)
     {
-        _175 = 1.0f - uv.x;
+        _194 = 1.0f - uv.x;
     }
     else
     {
-        _175 = uv.x;
+        _194 = uv.x;
     }
-    float2 source = float2(_175, uv.y);
+    float2 source = float2(_194, uv.y);
     outUV = quad_uvRect.xy + (source * quad_uvRect.zw);
-    float4 _204;
+    float4 _223;
     if (quad_tint.w < 0.0f)
     {
-        _204 = float4(quad_tint.xyz, 1.0f);
+        _223 = float4(quad_tint.xyz, 1.0f);
     }
     else
     {
-        _204 = quad_tint;
+        _223 = quad_tint;
     }
-    outTint = _204;
+    outTint = _223;
     outDepthInterval = quad_depthInterval;
     outOpacity = quad_canvasPadding.w;
     outUVRect = quad_uvRect;

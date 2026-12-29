@@ -58,7 +58,7 @@ struct Vehicle
     float4 lot;
 };
 
-constant spvUnsafeArray<int2, 4> _1969 = spvUnsafeArray<int2, 4>({ int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1) });
+constant spvUnsafeArray<int2, 4> _1719 = spvUnsafeArray<int2, 4>({ int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1) });
 
 struct main0_out
 {
@@ -70,26 +70,26 @@ static inline __attribute__((always_inline))
 float3 lotPoint(thread const float2& scene, thread const float& key, thread const bool& terrain, thread const float2& frame)
 {
     float2 local = scene - frame;
-    float _116;
+    float _122;
     if (terrain)
     {
-        _116 = ((16.0 * key) - local.y) / 40.0;
+        _122 = ((16.0 * key) - local.y) / 40.0;
     }
     else
     {
-        _116 = ((16.0 * key) - local.y) / 52.799999237060546875;
+        _122 = ((16.0 * key) - local.y) / 52.799999237060546875;
     }
-    float h = _116;
-    float _140;
+    float h = _122;
+    float _146;
     if (terrain)
     {
-        _140 = key;
+        _146 = key;
     }
     else
     {
-        _140 = key - (0.800000011920928955078125 * h);
+        _146 = key - (0.800000011920928955078125 * h);
     }
-    float s = _140;
+    float s = _146;
     float u = local.x / 32.0;
     return float3(0.5 * (s + u), 0.5 * (s - u), h);
 }
@@ -98,16 +98,16 @@ static inline __attribute__((always_inline))
 float lensLight(thread const float2& scene, thread const float2& lens, thread const float& key, thread const bool& front, thread const float3& surface, constant Vehicle& car, texture2d<float> depthMap, sampler depthMapSmplr)
 {
     float2 delta = scene - lens;
-    float2 _1589;
+    float2 _1338;
     if (front)
     {
-        _1589 = float2(0.87999999523162841796875, 1.32000005245208740234375) * car.body.y;
+        _1338 = float2(0.87999999523162841796875, 1.32000005245208740234375) * car.body.y;
     }
     else
     {
-        _1589 = float2(3.2000000476837158203125);
+        _1338 = float2(3.2000000476837158203125);
     }
-    float2 radius = _1589;
+    float2 radius = _1338;
     float2 uv = delta / fast::max(radius, float2(0.89999997615814208984375 / car.view.z));
     float d = dot(uv, uv);
     if (d > (front ? 1.2000000476837158203125 : 36.0))
@@ -117,17 +117,17 @@ float lensLight(thread const float2& scene, thread const float2& lens, thread co
     float height = car.body.x;
     float lensKey = ((lens.y - car.frame.y) + (height * 52.799999237060546875)) / 16.0;
     int2 at = int2((lens * car.view.z) + car.view.xy);
-    bool _1649 = any(at < int2(0));
-    bool _1660;
-    if (!_1649)
+    bool _1398 = any(at < int2(0));
+    bool _1409;
+    if (!_1398)
     {
-        _1660 = any(at >= int2(depthMap.get_width(), depthMap.get_height()));
+        _1409 = any(at >= int2(depthMap.get_width(), depthMap.get_height()));
     }
     else
     {
-        _1660 = _1649;
+        _1409 = _1398;
     }
-    if (_1660)
+    if (_1409)
     {
         return 0.0;
     }
@@ -174,10 +174,10 @@ float3 surfaceNormal(thread const int2& pixel, thread const float& depth, consta
     }
     gradient -= ((mean.xy * mean.z) / float2(mean.w));
     moment -= ((mean.xxy * mean.xyy) / float3(mean.w));
-    float3 _1884 = moment;
-    float2 _1886 = _1884.xz + float2(0.00999999977648258209228515625);
-    moment.x = _1886.x;
-    moment.z = _1886.y;
+    float3 _1632 = moment;
+    float2 _1634 = _1632.xz + float2(0.00999999977648258209228515625);
+    moment.x = _1634.x;
+    moment.z = _1634.y;
     float2 slope = ((moment.zx * gradient) - (gradient.yx * moment.y)) / float2((moment.x * moment.z) - (moment.y * moment.y));
     float2 param = float2(1.0, 0.0);
     float param_1 = slope.x;
@@ -216,17 +216,17 @@ float dynamicBlocker(thread const float3& q, thread const float& halfStep, const
     float2 scene = car.frame.xy + float2(32.0 * (q.x - q.y), (16.0 * (q.x + q.y)) - (40.0 * q.z));
     float2 pixel = car.shadowView.xy + (scene * car.shadowView.z);
     float2 size = float2(int2(dynamicFront.get_width(), dynamicFront.get_height()));
-    bool _1032 = any(pixel < float2(0.5));
-    bool _1042;
-    if (!_1032)
+    bool _781 = any(pixel < float2(0.5));
+    bool _791;
+    if (!_781)
     {
-        _1042 = any(pixel >= (size - float2(0.5)));
+        _791 = any(pixel >= (size - float2(0.5)));
     }
     else
     {
-        _1042 = _1032;
+        _791 = _781;
     }
-    if (_1042)
+    if (_791)
     {
         return 0.0;
     }
@@ -244,6 +244,13 @@ float dynamicBlocker(thread const float3& q, thread const float& halfStep, const
 }
 
 static inline __attribute__((always_inline))
+bool hullNeedsFraction(thread const float4& whole, thread const float& lower, thread const float& upper)
+{
+    float4 gap = fast::max(float4(lower) - (whole + float4(1.0)), whole - float4(upper));
+    return any(gap <= float4(0.00390625));
+}
+
+static inline __attribute__((always_inline))
 float sampleHullIntervalSlice(thread const float2& op, thread const float& kMin, thread const float& kMax, thread const float& pad, thread const float& kTop, thread const int& yOffset, thread const int2& sliceMax, thread const float2& invVSize, texture2d<float> voxelMap, sampler voxelMapSmplr)
 {
     float2 p = op - float2(0.5);
@@ -252,198 +259,91 @@ float sampleHullIntervalSlice(thread const float2& op, thread const float& kMin,
     float2 gUv = (float2(gi) + float2(1.0, float(yOffset) + 1.0)) * invVSize;
     float4 gR = voxelMap.gather(voxelMapSmplr, gUv, int2(0), component::x) * 255.0;
     float maxR = fast::max(fast::max(gR.x, gR.y), fast::max(gR.z, gR.w));
-    bool _244 = maxR < 0.5;
-    bool _255;
-    if (!_244)
+    bool _270 = maxR < 0.5;
+    bool _281;
+    if (!_270)
     {
-        _255 = (maxR - 14.8999996185302734375) < (kMin - pad);
+        _281 = (maxR - 14.8999996185302734375) < (kMin - pad);
     }
     else
     {
-        _255 = _244;
+        _281 = _270;
     }
-    if (_255)
+    if (_281)
+    {
+        return 0.0;
+    }
+    float4 gG = float4(0.0);
+    bool _292 = (kMin - pad) < (-15.0);
+    bool _312;
+    if (!_292)
+    {
+        float4 param = floor(gR + float4(0.5)) - float4(16.0);
+        float param_1 = kMin - pad;
+        float param_2 = kMin + kTop;
+        _312 = hullNeedsFraction(param, param_1, param_2);
+    }
+    else
+    {
+        _312 = _292;
+    }
+    if (_312)
+    {
+        gG = voxelMap.gather(voxelMapSmplr, gUv, int2(0), component::y) * 255.0;
+    }
+    float4 fCode = (floor(gR + float4(0.5)) * 256.0) + floor(gG + float4(0.5));
+    float maxFrontCode = fast::max(fast::max(fCode.x, fCode.y), fast::max(fCode.z, fCode.w));
+    if (maxFrontCode < ((((kMin - pad) + 16.0) * 256.0) - 1.0))
     {
         return 0.0;
     }
     float4 gB = voxelMap.gather(voxelMapSmplr, gUv, int2(0), component::z) * 255.0;
-    bool _271 = gR.x > 0.5;
-    bool _281;
-    if (_271)
-    {
-        _281 = (gR.x - 14.8999996185302734375) >= (kMin - pad);
-    }
-    else
-    {
-        _281 = _271;
-    }
-    bool _292;
-    if (_281)
-    {
-        _292 = (gB.x - 16.1000003814697265625) <= (kMax + pad);
-    }
-    else
-    {
-        _292 = _281;
-    }
-    bool _295 = gR.y > 0.5;
-    bool _305;
-    if (_295)
-    {
-        _305 = (gR.y - 14.8999996185302734375) >= (kMin - pad);
-    }
-    else
-    {
-        _305 = _295;
-    }
-    bool _315;
-    if (_305)
-    {
-        _315 = (gB.y - 16.1000003814697265625) <= (kMax + pad);
-    }
-    else
-    {
-        _315 = _305;
-    }
-    bool _318 = gR.z > 0.5;
-    bool _328;
-    if (_318)
-    {
-        _328 = (gR.z - 14.8999996185302734375) >= (kMin - pad);
-    }
-    else
-    {
-        _328 = _318;
-    }
-    bool _338;
-    if (_328)
-    {
-        _338 = (gB.z - 16.1000003814697265625) <= (kMax + pad);
-    }
-    else
-    {
-        _338 = _328;
-    }
-    bool _341 = gR.w > 0.5;
-    bool _351;
-    if (_341)
-    {
-        _351 = (gR.w - 14.8999996185302734375) >= (kMin - pad);
-    }
-    else
-    {
-        _351 = _341;
-    }
-    bool _361;
-    if (_351)
-    {
-        _361 = (gB.w - 16.1000003814697265625) <= (kMax + pad);
-    }
-    else
-    {
-        _361 = _351;
-    }
-    bool4 cand = bool4(_292, _315, _338, _361);
-    if (!any(cand))
+    float4 gap = fast::max(fast::max(float4(0.5) - gR, float4(kMin - pad) - (gR - float4(14.8999996185302734375))), (gB - float4(16.1000003814697265625)) - float4(kMax + pad));
+    if (fast::min(fast::min(gap.x, gap.y), fast::min(gap.z, gap.w)) > 0.0)
     {
         return 0.0;
     }
-    float2 f = fast::clamp(p - float2(i0), float2(0.0), float2(1.0));
-    if (all(gi == i0))
+    float2 f = fast::clamp(p - float2(gi), float2(0.0), float2(1.0));
+    float4 gA = float4(0.0);
+    float4 param_3 = floor(gB + float4(0.5)) - float4(16.0);
+    float param_4 = kMax - kTop;
+    float param_5 = kMax + pad;
+    if (hullNeedsFraction(param_3, param_4, param_5))
     {
-        float4 gG = voxelMap.gather(voxelMapSmplr, gUv, int2(0), component::y) * 255.0;
-        float4 gA = voxelMap.gather(voxelMapSmplr, gUv, int2(0), component::w) * 255.0;
-        float4 fCode = (floor(gR + float4(0.5)) * 256.0) + floor(gG + float4(0.5));
-        float4 bCode = (floor(gB + float4(0.5)) * 256.0) + floor(gA + float4(0.5));
-        float4 fk = (fCode * 0.00390625) - float4(16.0);
-        float4 bk = (bCode * 0.00390625) - float4(16.0);
-        float4 nz = step(float4(0.5), fCode);
-        float4 vv = (nz * smoothstep(float4(-pad), float4(kTop), fk - float4(kMin))) * smoothstep(float4(-pad), float4(kTop), float4(kMax) - bk);
-        return mix(mix(vv.w, vv.z, f.x), mix(vv.x, vv.y, f.x), f.y);
+        gA = voxelMap.gather(voxelMapSmplr, gUv, int2(0), component::w) * 255.0;
     }
-    int2 c00 = clamp(i0, int2(0), sliceMax);
-    int2 c10 = clamp(i0 + int2(1, 0), int2(0), sliceMax);
-    int2 c01 = clamp(i0 + int2(0, 1), int2(0), sliceMax);
-    int2 c11 = clamp(i0 + int2(1), int2(0), sliceMax);
-    int4 r00 = int4((voxelMap.read(uint2(int2(c00.x, c00.y + yOffset)), 0) * 255.0) + float4(0.5));
-    int4 r10 = int4((voxelMap.read(uint2(int2(c10.x, c10.y + yOffset)), 0) * 255.0) + float4(0.5));
-    int4 r01 = int4((voxelMap.read(uint2(int2(c01.x, c01.y + yOffset)), 0) * 255.0) + float4(0.5));
-    int4 r11 = int4((voxelMap.read(uint2(int2(c11.x, c11.y + yOffset)), 0) * 255.0) + float4(0.5));
-    int f00 = (r00.x * 256) + r00.y;
-    int f10 = (r10.x * 256) + r10.y;
-    int f01 = (r01.x * 256) + r01.y;
-    int f11 = (r11.x * 256) + r11.y;
-    if ((((f00 | f10) | f01) | f11) == 0)
-    {
-        return 0.0;
-    }
-    float _601;
-    if (f00 == 0)
-    {
-        _601 = 0.0;
-    }
-    else
-    {
-        _601 = smoothstep(-pad, kTop, ((float(f00) / 256.0) - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - ((float((r00.z * 256) + r00.w) / 256.0) - 16.0));
-    }
-    float v00 = _601;
-    float _635;
-    if (f10 == 0)
-    {
-        _635 = 0.0;
-    }
-    else
-    {
-        _635 = smoothstep(-pad, kTop, ((float(f10) / 256.0) - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - ((float((r10.z * 256) + r10.w) / 256.0) - 16.0));
-    }
-    float v10 = _635;
-    float _669;
-    if (f01 == 0)
-    {
-        _669 = 0.0;
-    }
-    else
-    {
-        _669 = smoothstep(-pad, kTop, ((float(f01) / 256.0) - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - ((float((r01.z * 256) + r01.w) / 256.0) - 16.0));
-    }
-    float v01 = _669;
-    float _703;
-    if (f11 == 0)
-    {
-        _703 = 0.0;
-    }
-    else
-    {
-        _703 = smoothstep(-pad, kTop, ((float(f11) / 256.0) - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - ((float((r11.z * 256) + r11.w) / 256.0) - 16.0));
-    }
-    float v11 = _703;
-    return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
+    float4 bCode = (floor(gB + float4(0.5)) * 256.0) + floor(gA + float4(0.5));
+    float4 fk = (fCode * 0.00390625) - float4(16.0);
+    float4 bk = (bCode * 0.00390625) - float4(16.0);
+    float4 nz = step(float4(0.5), fCode);
+    float4 vv = (nz * smoothstep(float4(-pad), float4(kTop), fk - float4(kMin))) * smoothstep(float4(-pad), float4(kTop), float4(kMax) - bk);
+    return mix(mix(vv.w, vv.z, f.x), mix(vv.x, vv.y, f.x), f.y);
 }
 
 static inline __attribute__((always_inline))
 float evalHullInterval3D(thread const float3& qSub, thread const float3& halfStepQ, thread const float& pad, thread const float& kTop, thread const int2& oSize, thread const int& halfH, thread const float& topMarginHalf, thread const int2& sliceMax, thread const float2& lotSz, thread const float2& invVSize, texture2d<float> voxelMap, sampler voxelMapSmplr)
 {
     float2 op0 = float2(((qSub.x - qSub.y) + lotSz.x) * 16.0, (((qSub.x + qSub.y) * 8.0) - (qSub.z * 20.0)) + topMarginHalf);
-    bool _777 = any(op0 < float2(0.0));
-    bool _787;
-    if (!_777)
+    bool _526 = any(op0 < float2(0.0));
+    bool _536;
+    if (!_526)
     {
-        _787 = op0.x >= float(oSize.x);
+        _536 = op0.x >= float(oSize.x);
     }
     else
     {
-        _787 = _777;
+        _536 = _526;
     }
-    bool _796;
-    if (!_787)
+    bool _545;
+    if (!_536)
     {
-        _796 = op0.y >= float(halfH);
+        _545 = op0.y >= float(halfH);
     }
     else
     {
-        _796 = _787;
+        _545 = _536;
     }
-    if (_796)
+    if (_545)
     {
         return 0.0;
     }
@@ -464,26 +364,26 @@ float evalHullInterval3D(thread const float3& qSub, thread const float3& halfSte
     }
     float3 qB = float3(lotSz.y - qSub.y, qSub.x, qSub.z);
     float2 op1 = float2(((qB.x - qB.y) + lotSz.x) * 16.0, (((qB.x + qB.y) * 8.0) - (qB.z * 20.0)) + topMarginHalf);
-    bool _884 = any(op1 < float2(0.0));
-    bool _894;
-    if (!_884)
+    bool _633 = any(op1 < float2(0.0));
+    bool _643;
+    if (!_633)
     {
-        _894 = op1.x >= float(oSize.x);
+        _643 = op1.x >= float(oSize.x);
     }
     else
     {
-        _894 = _884;
+        _643 = _633;
     }
-    bool _903;
-    if (!_894)
+    bool _652;
+    if (!_643)
     {
-        _903 = op1.y >= float(halfH);
+        _652 = op1.y >= float(halfH);
     }
     else
     {
-        _903 = _894;
+        _652 = _643;
     }
-    if (_903)
+    if (_652)
     {
         return 0.0;
     }
@@ -514,44 +414,44 @@ float visibility(thread const float3& lamp, thread const float3& point, thread c
     int top = 64 + (256 * voxelAoRows(param));
     int halfHeight = ((voxels.x / 2) + 64) + top;
     float3 ray = (lamp - point) / float3(distanceAhead);
-    float _1167 = ground ? 0.039999999105930328369140625 : 0.0625;
-    float halfStep = (0.5 * _1167) * abs((ray.x + ray.y) + (0.816496551036834716796875 * ray.z));
+    float _916 = ground ? 0.039999999105930328369140625 : 0.0625;
+    float halfStep = (0.5 * _916) * abs((ray.x + ray.y) + (0.816496551036834716796875 * ray.z));
     float start = ground ? 0.02500000037252902984619140625 : 0.14000000059604644775390625;
     float light = 1.0;
-    for (float stride = _1167, d = start; d < (distanceAhead - 0.3499999940395355224609375); d += stride)
+    for (float stride = _916, d = start; d < (distanceAhead - 0.3499999940395355224609375); d += stride)
     {
         float3 q = point + (ray * d);
         float3 param_1 = q;
         float param_2 = halfStep;
         float blocked = dynamicBlocker(param_1, param_2, car, dynamicFront, dynamicFrontSmplr, dynamicBack, dynamicBackSmplr);
         float2 pixel = (q.xy + float2(car.frame.w)) * car.frame.z;
-        bool _1224 = all(pixel >= float2(0.5));
-        bool _1233;
-        if (_1224)
+        bool _973 = all(pixel >= float2(0.5));
+        bool _982;
+        if (_973)
         {
-            _1233 = all(pixel < (size - float2(0.5)));
+            _982 = all(pixel < (size - float2(0.5)));
         }
         else
         {
-            _1233 = _1224;
+            _982 = _973;
         }
-        if (_1233)
+        if (_982)
         {
             float4 tops = (float4(0.5) - heightMap.gather(heightMapSmplr, (pixel / size), int2(0), component::x)) * 128.0;
             float4 param_3 = smoothstep(float4(0.039999999105930328369140625), float4(0.180000007152557373046875), tops - float4(q.z));
             float2 param_4 = pixel;
             float obstacle = coverage(param_3, param_4);
-            bool _1262 = obstacle > blocked;
-            bool _1268;
-            if (_1262)
+            bool _1011 = obstacle > blocked;
+            bool _1017;
+            if (_1011)
             {
-                _1268 = voxels.x > 1;
+                _1017 = voxels.x > 1;
             }
             else
             {
-                _1268 = _1262;
+                _1017 = _1011;
             }
-            if (_1268)
+            if (_1017)
             {
                 float3 param_5 = q;
                 float3 param_6 = ray * (0.5 * stride);
@@ -612,16 +512,16 @@ float beam(thread float3& point, thread const float2& side, thread const float& 
     float param_2 = ahead;
     bool param_3 = ground;
     float lit = visibility(param, param_1, param_2, param_3, voxelMap, voxelMapSmplr, car, dynamicFront, dynamicFrontSmplr, dynamicBack, dynamicBackSmplr, heightMap, heightMapSmplr);
-    bool _1473;
+    bool _1222;
     if (ground)
     {
-        _1473 = car.body.w > 0.5;
+        _1222 = car.body.w > 0.5;
     }
     else
     {
-        _1473 = ground;
+        _1222 = ground;
     }
-    if (_1473)
+    if (_1222)
     {
         float3 rim = float3(side * (car.body.y * 0.01600000075995922088623046875), 0.0);
         float3 param_4 = lamp - rim;
@@ -651,7 +551,7 @@ float headlights(thread const float3& point, thread const float2& side, thread c
     float param_5 = falloff;
     bool param_6 = ground;
     float3 param_7 = normal;
-    float _1560 = beam(param, param_1, param_2, param_3, param_4, param_5, param_6, param_7, voxelMap, voxelMapSmplr, car, dynamicFront, dynamicFrontSmplr, dynamicBack, dynamicBackSmplr, heightMap, heightMapSmplr);
+    float _1309 = beam(param, param_1, param_2, param_3, param_4, param_5, param_6, param_7, voxelMap, voxelMapSmplr, car, dynamicFront, dynamicFrontSmplr, dynamicBack, dynamicBackSmplr, heightMap, heightMapSmplr);
     float3 param_8 = point;
     float2 param_9 = side;
     float param_10 = across;
@@ -660,8 +560,8 @@ float headlights(thread const float3& point, thread const float2& side, thread c
     float param_13 = falloff;
     bool param_14 = ground;
     float3 param_15 = normal;
-    float _1579 = beam(param_8, param_9, param_10, param_11, param_12, param_13, param_14, param_15, voxelMap, voxelMapSmplr, car, dynamicFront, dynamicFrontSmplr, dynamicBack, dynamicBackSmplr, heightMap, heightMapSmplr);
-    return _1560 + _1579;
+    float _1328 = beam(param_8, param_9, param_10, param_11, param_12, param_13, param_14, param_15, voxelMap, voxelMapSmplr, car, dynamicFront, dynamicFrontSmplr, dynamicBack, dynamicBackSmplr, heightMap, heightMapSmplr);
+    return _1309 + _1328;
 }
 
 static inline __attribute__((always_inline))
@@ -671,19 +571,19 @@ float spriteEdgeLight(thread const int2& pixel, thread const float2& side, textu
     int reach = clamp(int(ceil(car.view.z * 0.75)), 1, 4);
     for (int i = 0; i < 4; i++)
     {
-        int2 at = clamp(pixel + (_1969[i] * int2(reach)), int2(0), limit);
+        int2 at = clamp(pixel + (_1719[i] * int2(reach)), int2(0), limit);
         float depth = depthMap.read(uint2(at), 0).x;
-        bool _1988 = depth >= 1.0;
-        bool _1999;
-        if (!_1988)
+        bool _1738 = depth >= 1.0;
+        bool _1749;
+        if (!_1738)
         {
-            _1999 = spriteMap.read(uint2(at), 0).w < 0.5;
+            _1749 = spriteMap.read(uint2(at), 0).w < 0.5;
         }
         else
         {
-            _1999 = _1988;
+            _1749 = _1738;
         }
-        if (_1999)
+        if (_1749)
         {
             continue;
         }
@@ -727,16 +627,16 @@ fragment main0_out main0(constant Vehicle& car [[buffer(0)]], texture2d<float> h
     {
         discard_fragment();
     }
-    float _2119;
+    float _1869;
     if (ground)
     {
-        _2119 = car.view.w;
+        _1869 = car.view.w;
     }
     else
     {
-        _2119 = 0.0;
+        _1869 = 0.0;
     }
-    float key = ((0.62000000476837158203125 - depth) / 0.0030000000260770320892333984375) + _2119;
+    float key = ((0.62000000476837158203125 - depth) / 0.0030000000260770320892333984375) + _1869;
     float2 param = scene;
     float param_1 = key;
     bool param_2 = ground;
@@ -744,16 +644,16 @@ fragment main0_out main0(constant Vehicle& car [[buffer(0)]], texture2d<float> h
     float3 point = lotPoint(param, param_1, param_2, param_3);
     bool front = car.direction.w > 0.0;
     float3 warm = float3(1.0, 0.819999992847442626953125, 0.5099999904632568359375);
-    float3 _2149;
+    float3 _1899;
     if (front)
     {
-        _2149 = warm;
+        _1899 = warm;
     }
     else
     {
-        _2149 = float3(1.0, 0.026000000536441802978515625, 0.0089999996125698089599609375) * (0.2800000011920928955078125 + (0.589999973773956298828125 * ((-car.direction.w) - 1.0)));
+        _1899 = float3(1.0, 0.026000000536441802978515625, 0.0089999996125698089599609375) * (0.2800000011920928955078125 + (0.589999973773956298828125 * ((-car.direction.w) - 1.0)));
     }
-    float3 tint = _2149;
+    float3 tint = _1899;
     float3 surface = albedoMap.read(uint2(pixel), 0).xyz;
     float2 param_4 = scene;
     float2 param_5 = car.lenses.xy;
@@ -775,62 +675,62 @@ fragment main0_out main0(constant Vehicle& car [[buffer(0)]], texture2d<float> h
     float2 side = float2(-car.direction.y, car.direction.x);
     float across = dot(delta.xy, side);
     float shade = 0.0;
-    bool _2241;
+    bool _1991;
     if (ground)
     {
-        _2241 = car.body.w > 0.5;
+        _1991 = car.body.w > 0.5;
     }
     else
     {
-        _2241 = ground;
+        _1991 = ground;
     }
-    bool _2251;
-    if (_2241)
+    bool _2001;
+    if (_1991)
     {
-        _2251 = abs(point.z - car.body.z) < 0.4000000059604644775390625;
+        _2001 = abs(point.z - car.body.z) < 0.4000000059604644775390625;
     }
     else
     {
-        _2251 = _2241;
+        _2001 = _1991;
     }
-    if (_2251)
+    if (_2001)
     {
         float2 edge = float2(fast::max(ahead, (-ahead) - car.footprint.x), abs(across) - car.footprint.y);
         float distanceToBody = length(fast::max(edge + float2(0.3499999940395355224609375), float2(0.0))) - 0.3499999940395355224609375;
         shade = 0.7200000286102294921875 * (1.0 - smoothstep(-0.319999992847442626953125, 0.4799999892711639404296875, distanceToBody));
     }
     float energy = 0.0;
-    bool _2289 = (ahead > 0.0) && (ahead < 7.0);
-    bool _2295;
-    if (_2289)
+    bool _2039 = (ahead > 0.0) && (ahead < 7.0);
+    bool _2045;
+    if (_2039)
     {
-        _2295 = delta.z < 0.64999997615814208984375;
+        _2045 = delta.z < 0.64999997615814208984375;
     }
     else
     {
-        _2295 = _2289;
+        _2045 = _2039;
     }
-    bool _2301;
-    if (_2295)
+    bool _2051;
+    if (_2045)
     {
-        _2301 = delta.z > (-1.60000002384185791015625);
+        _2051 = delta.z > (-1.60000002384185791015625);
     }
     else
     {
-        _2301 = _2295;
+        _2051 = _2045;
     }
-    if (_2301)
+    if (_2051)
     {
-        bool _2314;
+        bool _2064;
         if (ground)
         {
-            _2314 = abs(point.z - car.body.z) < 0.039999999105930328369140625;
+            _2064 = abs(point.z - car.body.z) < 0.039999999105930328369140625;
         }
         else
         {
-            _2314 = ground;
+            _2064 = ground;
         }
-        if (_2314)
+        if (_2064)
         {
             float2 uv = float2(0.5 + (across / 8.0), ahead / 7.0);
             if (abs(across) < 4.0)
@@ -840,18 +740,18 @@ fragment main0_out main0(constant Vehicle& car [[buffer(0)]], texture2d<float> h
         }
         else
         {
-            float3 _2338;
+            float3 _2088;
             if (ground)
             {
-                _2338 = float3(0.0);
+                _2088 = float3(0.0);
             }
             else
             {
                 int2 param_14 = pixel;
                 float param_15 = depth;
-                _2338 = surfaceNormal(param_14, param_15, car, depthMap, depthMapSmplr, simMaskMap, simMaskMapSmplr);
+                _2088 = surfaceNormal(param_14, param_15, car, depthMap, depthMapSmplr, simMaskMap, simMaskMapSmplr);
             }
-            float3 normal = _2338;
+            float3 normal = _2088;
             float3 param_16 = point;
             float2 param_17 = side;
             float param_18 = across;
@@ -875,17 +775,17 @@ fragment main0_out main0(constant Vehicle& car [[buffer(0)]], texture2d<float> h
         }
         light += ((warm * reflected) * energy);
     }
-    bool _2413 = shade == 0.0;
-    bool _2420;
-    if (_2413)
+    bool _2163 = shade == 0.0;
+    bool _2170;
+    if (_2163)
     {
-        _2420 = all(light == float3(0.0));
+        _2170 = all(light == float3(0.0));
     }
     else
     {
-        _2420 = _2413;
+        _2170 = _2163;
     }
-    if (_2420)
+    if (_2170)
     {
         discard_fragment();
     }
@@ -893,11 +793,11 @@ fragment main0_out main0(constant Vehicle& car [[buffer(0)]], texture2d<float> h
     out.grassLight = lightMap.read(uint2(pixel), 0);
     if (ground)
     {
-        float4 _2452 = out.grassLight;
-        float3 _2454 = _2452.xyz + (warm * ((0.5299999713897705078125 * energy) * car.direction.z));
-        out.grassLight.x = _2454.x;
-        out.grassLight.y = _2454.y;
-        out.grassLight.z = _2454.z;
+        float4 _2202 = out.grassLight;
+        float3 _2204 = _2202.xyz + (warm * ((0.5299999713897705078125 * energy) * car.direction.z));
+        out.grassLight.x = _2204.x;
+        out.grassLight.y = _2204.y;
+        out.grassLight.z = _2204.z;
     }
     return out;
 }

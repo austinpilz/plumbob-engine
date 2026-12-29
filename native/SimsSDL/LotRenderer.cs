@@ -210,7 +210,7 @@ public sealed partial class LotRenderer : IDisposable
     private int _lastPlantCount;
     private long RenderedSpriteSequence => _worldShadowSpriteSeq + _foliageSequence;
     private LotZoom _lastPluginAssetZoom;
-    private byte[]? _lastPluginVoxelPixels;
+    private GPUTexture? _lastPluginVoxelMap;
     private List<RenderedDynMesh> _lastPluginDynMeshes = [];
     private List<RenderedDynMesh> _currPluginDynMeshes = [];
     private List<RenderedDynSprite> _lastPluginDynSprites = [];
@@ -498,18 +498,18 @@ public sealed partial class LotRenderer : IDisposable
     private GPUTexture? _worldShadowBackDepth;
     private GPUTexture? _worldShadowStaticDepth;
     private GPUTexture? _worldShadowStaticBackDepth;
-    private string _worldShadowStaticKey = string.Empty;
-    private string _worldShadowKey = string.Empty;
+    private readonly record struct WorldShadowKey(int House, long Revision, int? Orientation, int ViewLevel,
+        bool Roofs, long SpriteSeq, int Width, int Height, float Margin, bool DynamicOnly, bool AntiAliased);
+    private WorldShadowKey? _worldShadowStaticKey;
+    private long _worldShadowKeyAnimSeq;
     private long _worldShadowSpriteSeq;
     private long _worldStaticShadowSpriteSeq;
     private ulong _lastDynamicSpriteHash;
     private ulong _lastStaticShadowSpriteHash;
     private long _worldShadowAnimSeq;
-    private Vector4? _worldHeightFrame;
-    private Vector4? _worldFootFrame;
-    private SimsSDL.Core.SceneViewport? _worldShadowViewport;
     private GPUTexture? _sceneryShadowColor;
     private GPUTexture? _sceneryShadowDepth;
+    private GPUTexture? _sceneryShadowCoverage;
     private GPUTexture? _emptySceneryDepth;
     private bool _emptySceneryDepthCleared;
     private IReadOnlyList<LotScene.Sprite>? _sceneryProjDecorations;
@@ -519,23 +519,15 @@ public sealed partial class LotRenderer : IDisposable
     private string _sceneryShadowKey = string.Empty;
     private (int House, long Generation, int? Orientation, int Margin, int Decorations, Vector2 Origin, float Scale, int Width, int Height) _sceneryShadowKeyInputs;
     private string? _sceneryShadowKeyText;
-    private (int House, long Revision, int? Orientation, int ViewLevel, bool Roofs, long SpriteSeq, int Width, int Height) _worldShadowStaticKeyInputs;
-    private string? _worldShadowStaticKeyText;
-    private long _worldShadowKeyAnimSeq;
-    private string? _worldShadowKeyText;
     private enum ShadowItemFilter { All, StaticOnly, DynamicOnly }
     private GPUTexture? _overheadMap;
-    private int _uploadedOverheadWidth;
-    private int _uploadedOverheadHeight;
-    private ulong _uploadedOverheadHash;
+    private LotScene.OverheadMapData? _uploadedOverhead;
     private GPUTexture? _emptyOverhead;
     private GPUTexture? _voxelMap;
-    private byte[]? _uploadedVoxelPixels;
-    private int _uploadedVoxelWidth;
-    private int _uploadedVoxelHeight;
-    private ulong _uploadedVoxelHash;
+    private LotScene.OverheadMapData? _uploadedVoxels;
     private bool _hasDynamicShadowSprites;
     private GPUTexture? _indoorMask;
+    private GPUTexture? _indoorCells;
     private int _uploadedIndoorWidth;
     private int _uploadedIndoorHeight;
     private ulong _uploadedIndoorHash;
@@ -762,11 +754,14 @@ public sealed partial class LotRenderer : IDisposable
         Collect(all, _worldShadowStaticBackDepth);
         Collect(all, _sceneryShadowColor);
         Collect(all, _sceneryShadowDepth);
+        Collect(all, _sceneryShadowCoverage);
         Collect(all, _emptySceneryDepth);
         Collect(all, _overheadMap);
         Collect(all, _emptyOverhead);
         Collect(all, _voxelMap);
+        Collect(all, _voxelShadowColumns);
         Collect(all, _indoorMask);
+        Collect(all, _indoorCells);
         Collect(all, _emptyMask);
         Collect(all, _groundDepthTexture);
         Collect(all, _emptyLiftTexture);
@@ -832,13 +827,9 @@ public sealed partial class LotRenderer : IDisposable
         _wallPaintByWall.Clear();
         _cachedObjectHit = null;
         _cachedWallHit = null;
-        _uploadedVoxelPixels = null;
-        _uploadedVoxelWidth = 0;
-        _uploadedVoxelHeight = 0;
-        _uploadedVoxelHash = 0;
-        _uploadedOverheadWidth = 0;
-        _uploadedOverheadHeight = 0;
-        _uploadedOverheadHash = 0;
+        _uploadedVoxels = null;
+        _uploadedOverhead = null;
+        _voxelBoundsSource = null;
         _uploadedIndoorWidth = 0;
         _uploadedIndoorHeight = 0;
         _uploadedIndoorHash = 0;
@@ -865,7 +856,7 @@ public sealed partial class LotRenderer : IDisposable
         _dynamicMeshHashes.Clear();
         _dynamicMeshHashesScratch.Clear();
         _lastPluginSceneRevision = -1;
-        _lastPluginVoxelPixels = null;
+        _lastPluginVoxelMap = null;
         _lastPluginDynMeshes.Clear();
         _lastPluginDynSprites.Clear();
         _lastPlantCount = 0;
@@ -1969,7 +1960,6 @@ public sealed partial class LotRenderer : IDisposable
         BaseTextureCount = resolved.Count;
         _textureIndexByFile = fileMap;
         UpdateSceneEnvironmentMaps(loaded.Scene);
-        _uploadedVoxelPixels = loaded.Scene.VoxelMap?.Pixels;
         List<int> staticDynShadowIndices = [];
         List<int> allInitialDynShadowIndices = [];
         int staticCheckIdx = 0;
@@ -2660,13 +2650,7 @@ public sealed partial class LotRenderer : IDisposable
         (_drawItems, _drawItemsScratch) = (_drawItemsScratch, _drawItems);
         SplitBuriedItems(updated);
 
-        if (!ReferenceEquals(updated.VoxelMap?.Pixels, _uploadedVoxelPixels))
-        {
-            Retire(_voxelMap);
-            _voxelMap = MakeVoxelMap(updated);
-            _uploadedVoxelPixels = updated.VoxelMap?.Pixels;
-        }
-
+        UpdateEnvironmentTexture(updated.VoxelMap, ref _uploadedVoxels, ref _voxelMap);
         _hasDynamicShadowSprites = _dynamicShadowSpriteIndices.Count > 0;
         Scene = updated;
         ReleaseSupersededVertices(frame);

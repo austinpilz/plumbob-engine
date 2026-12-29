@@ -119,6 +119,96 @@ public sealed partial class GenerationsE2ETests
             Rest(35);
             switch (kind)
             {
+                case "bedvisit":
+                {
+                    var couple = new PregnancyHome(home.Server);
+                    couple.Order(onBed: true);
+                    home.Until(() => couple.Mother.AnimationPlayback?.Clip.Name.StartsWith("a2o-bed-getin") == true);
+                    bool Done() => couple.Mother.BedVisit == null && couple.Father.BedVisit == null;
+                    film.Roll(couple.Mother, Done, 1, 95, every, couple.Father);
+                    Assert.True(Done(), request);
+                    break;
+                }
+                case "belly":
+                {
+                    XPerson Partner(int gender) => home.World.WalkOrder.OfType<XPerson>().First(p => p[PersonData.FamilyNumber] > 0 &&
+                        p[PersonData.Gender] == gender && p[PersonData.PersonAge] >= 18);
+                    var actor = Partner(0);
+                    var mother = Partner(1);
+                    if (parts.Contains("wide")) WearFullerDress(home.World, mother);
+                    var normal = what == "normal";
+                    var stage = parts.Contains("late") ? 3 : 2;
+                    var entry = "belly-" + what + (what == "rub" && stage == 3 ? "-late" : "");
+                    if (!normal)
+                    {
+                        var host = Host(home.Server);
+                        var state = host.Save();
+                        state["local.generations"].NeighborhoodValues!["people.0"] +=
+                            $"{mother.TypeRecord!.Key:x8}|27|0|00000000|00000000|f-|Bella|0|0|0|0|{actor.TypeRecord!.Key:x8},1,{(stage - 1) * 1500},480,{stage}\n";
+                        host.Restore(state);
+                        Rest(1);
+                        Assert.Equal(stage, mother.MaternityStage);
+                    }
+                    home.Server.HandleJson("selectSim", new { objectID = actor.Id });
+                    var response = normal
+                        ? home.Server.HandleJson("interact", new { objectID = mother.Id, interaction = 65, param0 = 0 })
+                        : home.Server.HandleJson("interact", new { objectID = mother.Id, plugin = "local.generations", entry });
+                    Assert.True(response.GetProperty("ok").GetBoolean(), response.ToString());
+                    var played = false;
+                    bool Done()
+                    {
+                        played |= actor.AnimationPlayback?.Clip.Name == "a2a-hugger-tent" + (normal ? "" : "+" + entry);
+                        return played && actor.CurrentActionRecord?.Owner == null && mother.CurrentActionRecord?.Owner == null;
+                    }
+                    film.Roll(actor, Done, 1, 24, every, mother);
+                    Assert.True(Done(), request);
+                    break;
+                }
+                case "maternitywalk":
+                {
+                    var mother = home.World.WalkOrder.OfType<XPerson>().First(p => p[PersonData.FamilyNumber] > 0 &&
+                        p[PersonData.Gender] == 1 && p[PersonData.PersonAge] >= 18);
+                    var stairs = parts.FirstOrDefault(part => part is "spiral" or "sweeping") ?? "straight";
+                    var landing = StairLanding(home.Server, mother, stairs);
+                    if (stairs != "straight") Rest(2.5f);
+                    var origin = mother.Position;
+                    mother.MaternityStage = what switch { "late" => 3, "early" => 2, _ => 1 };
+                    mother[ObjectData.WalkStyle] = 0;
+                    home.Server.HandleJson("selectSim", new { objectID = mother.Id });
+                    void Go(ObjectPosition goal, bool capture)
+                    {
+                        var (x, y, level) = goal;
+                        var here = home.Server.HandleJson("groundMenu", new { x, y, level }).GetProperty("result").EnumerateArray().First();
+                        home.Server.HandleJson("groundInteract", new { x, y, level, interaction = here.GetProperty("interaction").GetInt32(), param0 = here.GetProperty("param0").GetInt32() });
+                        home.Until(() => mother.NativeRoute != null);
+                        bool Arrived() => mother.NativeRoute == null && mother.Position == goal;
+                        if (capture) film.Roll(mother, Arrived, 1.1f, 32, every);
+                        else home.Until(Arrived);
+                        Assert.True(Arrived());
+                    }
+                    if (parts.Contains("down"))
+                    {
+                        Go(landing, false);
+                        Rest(2);
+                        Go(origin, true);
+                    }
+                    else if (parts.Contains("up")) Go(landing, true);
+                    else Go(new(25 * 16 + 8, 36 * 16 + 8, 1), true);
+                    break;
+                }
+                case "pregnancy":
+                {
+                    var mother = home.World.WalkOrder.OfType<XPerson>().First(p => p[PersonData.FamilyNumber] > 0 &&
+                        p[PersonData.Gender] == 1 && p[PersonData.PersonAge] >= 18);
+                    if (parts.Contains("wide")) WearFullerDress(home.World, mother);
+                    var catalog = AvatarAnimations.GetCatalog(home.Game, home.World.ObjectRegistry!);
+                    var clip = catalog["a2o-standing-loop+pregnancy-" + what];
+                    mother.MaternityStage = what switch { "kicking" => 2, "labor" => 3, _ => 1 };
+                    home.Until(() => mother.MaternityAction != null || MaternityAction.Begin(home.World, mother, clip, what, what == "labor"));
+                    if (what is "showing" or "kicking") mother.MaternityStage++;
+                    film.Roll(mother, () => mother.MaternityAction == null, 1, 15, every);
+                    break;
+                }
                 case "clip":
                 {
                     var catalog = AvatarAnimations.GetCatalog(home.Game, home.World.ObjectRegistry!);

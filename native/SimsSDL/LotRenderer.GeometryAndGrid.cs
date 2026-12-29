@@ -434,15 +434,7 @@ public sealed partial class LotRenderer
             if (coverage > _heightMargin)
             {
                 _heightMargin = coverage;
-                GPU.BatchingUploads(command, () =>
-                {
-                    Retire(_indoorMask);
-                    _indoorMask = MakeIndoorMask(scene);
-                    Retire(_overheadMap);
-                    _overheadMap = MakeOverheadMap(scene);
-                    Retire(_voxelMap);
-                    _voxelMap = MakeVoxelMap(scene);
-                });
+                GPU.BatchingUploads(command, () => UpdateIndoorMask(scene));
             }
         }
 

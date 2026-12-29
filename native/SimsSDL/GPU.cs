@@ -1542,13 +1542,12 @@ public sealed class GPUContext : IDisposable
         return new GPUTexture(texture, width, height, format, _owner, numLevels: clampedLevels, sampleCount: sampleCount);
     }
 
-    public GPUTexture UploadDataTexture(int width, int height, ReadOnlySpan<byte> pixels, uint format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM)
+    public GPUTexture UploadDataTexture(int width, int height, byte[] pixels, uint format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM)
     {
         GPUTexture texture = MakeTexture(width, height, format, SDL_GPU_TEXTUREUSAGE_SAMPLER);
         try
         {
-            byte[] copyBytes = pixels.ToArray();
-            ReadOnlyMemory<byte>[] chunks = [copyBytes];
+            ReadOnlyMemory<byte>[] chunks = [pixels];
             Upload(chunks, (copy, transfer, offsets) =>
             {
                 var source = new SDL_GPUTextureTransferInfo

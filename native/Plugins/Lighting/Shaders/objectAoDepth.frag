@@ -16,8 +16,8 @@ float min3Tap(ivec2 fullPx, ivec2 axis, int s1, int s2, int s3, ivec2 limitPx) {
 
 float closePinholesDepth(ivec2 fullPx, float rawDepth, float scale, ivec2 limitPx) {
     int s1 = max(1, int(round(scale * 0.45)));
-    int s2 = max(s1 + 1, int(round(scale * 0.85)));
-    int s3 = max(s2 + 1, int(round(scale * 1.25)));
+    int s2 = max(s1, int(round(scale * 0.85)));
+    int s3 = max(s2, int(round(scale * 1.25)));
     float dL = min3Tap(fullPx, ivec2(-1,  0), s1, s2, s3, limitPx);
     float dR = min3Tap(fullPx, ivec2( 1,  0), s1, s2, s3, limitPx);
     float dU = min3Tap(fullPx, ivec2( 0, -1), s1, s2, s3, limitPx);
@@ -50,7 +50,7 @@ float closePinholesDepth(ivec2 fullPx, float rawDepth, float scale, ivec2 limitP
 
 float closeWidePinholesDepth(ivec2 fullPx, float rawDepth, float scale, ivec2 limitPx) {
     int s1 = max(1, int(round(scale * 0.55)));
-    int s2 = max(s1 + 1, int(round(scale * 1.15)));
+    int s2 = max(s1, int(round(scale * 1.15)));
     float dL = min(
         texelFetch(depthMap, clamp(fullPx - ivec2(s1, 0), ivec2(0), limitPx), 0).r,
         texelFetch(depthMap, clamp(fullPx - ivec2(s2, 0), ivec2(0), limitPx), 0).r);

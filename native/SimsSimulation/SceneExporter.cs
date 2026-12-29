@@ -278,7 +278,7 @@ internal static partial class SceneExporter
     internal sealed record WallJunction(int X, int Y, int Level, int Flags, int Frame, bool Down,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Roofed = false);
     internal sealed record WaterSurface(int Adjacency, ushort Sprite, ushort[] Corners);
-    internal sealed record FloorSurface(int X, int Y, ushort Pattern, int Half, int Level = 1, WaterSurface? Water = null, bool PoolDeck = false);
+    internal sealed record FloorSurface(int X, int Y, ushort Pattern, int Half, int Level = 1, WaterSurface? Water = null);
     internal readonly record struct IndoorGround(
         [property: JsonPropertyName("x")] int X,
         [property: JsonPropertyName("y")] int Y,
@@ -311,7 +311,7 @@ internal static partial class SceneExporter
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] byte GrassHalf = 0);
     internal sealed record WallStyleArt(IffFile? File, ushort SpriteBase, ushort BaseStyle,
         ObjectEntry? DiagonalPortal = null, bool Reverse = false, PanelLayout Layout = default,
-        (int Start, int End) DoorGap = default, bool MirrorMask = false, int Sill = 0)
+        (int Start, int End) DoorGap = default, bool MirrorMask = false, int Sill = 0, bool FloorEdge = false)
     {
         public static WallStyleArt Base(ushort style) => new(null, 0, style);
     }

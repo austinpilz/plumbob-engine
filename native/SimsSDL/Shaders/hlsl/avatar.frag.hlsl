@@ -89,10 +89,6 @@ void frag_main()
     float ndotl_1 = 0.5f + (0.5f * dot(n, keyDir));
     float hemi_1 = 0.5f + (0.5f * n.y);
     float light = (0.540000021457672119140625f + (0.37999999523162841796875f * ndotl_1)) + (0.07999999821186065673828125f * hemi_1);
-    if (inTextureOnly < (-0.5f))
-    {
-        light = lerp(light, 1.0f, 0.5f);
-    }
     color = float4(((sampled.xyz * light) * inTint.xyz) * inTint.w, sampled.w * inTint.w);
 }
 

@@ -276,20 +276,18 @@ internal static class AvatarContainer
 
     internal static IEnumerable<PackAvatarResource> ReadInstalled(byte[] data, string path)
     {
-        if (!path.EndsWith(".cmx", StringComparison.Ordinal))
-            return Read(data, path, "base", allowDuplicates: true);
-
         if (data.Length > MaxContainerBytes)
             throw new ContentError($"Avatar container exceeds size limit in {path}");
 
+        var binary = path.EndsWith(".bcf", StringComparison.Ordinal);
         CharacterData character;
         try
         {
-            character = CharacterData.ReadText(data, path);
+            character = binary ? CharacterData.ReadBinary(data, path) : CharacterData.ReadText(data, path);
         }
         catch (ResourceFormatException error)
         {
-            AppLog.Warn($"Skipping unreadable installed CMX: {error.Message}");
+            AppLog.Warn($"Skipping unreadable installed {(binary ? "BCF" : "CMX")}: {error.Message}");
             return [];
         }
 

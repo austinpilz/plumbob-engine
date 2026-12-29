@@ -305,6 +305,7 @@ public static class CreateObjectInstancePrimitive
             frame.Parameters[0] = me.Temporaries[0];
         }
 
+        world.AssignProductArt(me, tableStackObject, created);
         frame.StackObject = created.StackObjectKey;
         return PrimitiveResult.True;
     }

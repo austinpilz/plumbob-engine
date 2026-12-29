@@ -1,32 +1,36 @@
-// Seasons weather policy over generic physical architecture. Include after
-// lot.glsl, ambientUniforms.glsl and the overheadMap sampler declaration.
-// The data is supplied independently of visible roof/upper-floor geometry.
-float architecturalExposure(vec3 point) {
+struct SurfaceExposure {
+    float sky;
+    float terrain;
+};
+
+SurfaceExposure exposureAt(vec3 point) {
     vec2 size = ambient.drift.zw;
     int orientation = int(ambient.clouds.z + 0.5);
     vec2 source = orientation == 1 ? vec2(point.y, size.y - point.x)
                 : orientation == 2 ? size - point.xy
                 : orientation == 3 ? vec2(size.x - point.y, point.x) : point.xy;
-    if (any(lessThan(source, vec2(0))) || any(greaterThanEqual(source, size))) return 1.0;
+    if (any(lessThan(source, vec2(0))) || any(greaterThanEqual(source, size))) return SurfaceExposure(1.0, point.z);
     ivec2 mapSize = textureSize(overheadMap, 0);
     bool hasBand1 = mapSize.y >= mapSize.x * 2 && mapSize.x > 1;
     ivec2 baseSize = hasBand1 ? ivec2(mapSize.x, mapSize.x) : mapSize;
     vec2 texelsPerTile = vec2(baseSize) / max(size, vec2(1.0));
     ivec2 at = ivec2(floor(source * texelsPerTile));
-    if (any(greaterThanEqual(at, baseSize))) return 1.0;
+    if (any(greaterThanEqual(at, baseSize))) return SurfaceExposure(1.0, point.z);
     ivec4 data = ivec4(texelFetch(overheadMap, at, 0) * 255.0 + 0.5);
-    if (data.a == 0) return 1.0;
+    if (data.a == 0) return SurfaceExposure(1.0, point.z);
     float base = float(data.g * 256 + data.b - 32768) / 256.0;
     int story = int(floor((point.z - base + 0.1) / STORY_HEIGHT));
-    if (story < 0) return 1.0;
-    if (hasBand1) {
-        if (story > 15) return 1.0;
-        ivec4 b1 = ivec4(texelFetch(overheadMap, ivec2(at.x, at.y + baseSize.y), 0) * 255.0 + 0.5);
-        int covered16 = b1.r | (b1.g << 8);
-        return (covered16 & (1 << story)) != 0 ? 0.0 : 1.0;
+    if (story < 0 || story > (hasBand1 ? 15 : 4)) return SurfaceExposure(1.0, base);
+    int covered = data.r;
+    if (story > 4) {
+        ivec4 upper = ivec4(texelFetch(overheadMap, ivec2(at.x, at.y + baseSize.y), 0) * 255.0 + 0.5);
+        covered = upper.r | (upper.g << 8);
     }
-    if (story > 4) return 1.0;
-    return (data.r & (1 << story)) != 0 ? 0.0 : 1.0;
+    return SurfaceExposure((covered & (1 << story)) != 0 ? 0.0 : 1.0, base);
+}
+
+float architecturalExposure(vec3 point) {
+    return exposureAt(point).sky;
 }
 
 float terrainBaseAt(vec2 point, float fallback) {

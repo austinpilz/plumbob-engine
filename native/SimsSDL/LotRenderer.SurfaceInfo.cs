@@ -127,7 +127,8 @@ public sealed partial class LotRenderer
             && !IsZoomInterpolating;
         nint artSampler = settledIntegerUi ? GPU.PixelSampler : GPU.Sampler;
         nint spriteSampler = AntiAliasedSprites ? GPU.Sampler : artSampler;
-        nint colorSpriteSampler = AntiAliasedSprites && artTexelScale < 0.99f ? GPU.AnisoSampler : spriteSampler;
+        bool mipBatch = AntiAliasedSprites && artTexelScale < 0.99f;
+        nint colorSpriteSampler = mipBatch ? GPU.AnisoSampler : spriteSampler;
         float coreAlphaCutoff = scale < 0.14f ? 0.45f : 0.985f;
         float coreModeFlag = SpriteCoreModeFlag;
         nint spritePipeline = GPU.Pipeline(GPUContext.Program.SurfaceInfoSprite, GPUContext.DepthMode.Mesh);
@@ -183,11 +184,15 @@ public sealed partial class LotRenderer
                 bindings[0] = new SDL_GPUTextureSamplerBinding { texture = t0, sampler = colorSpriteSampler };
                 bindings[1] = new SDL_GPUTextureSamplerBinding { texture = t1, sampler = GPU.PixelSampler };
                 SDL_BindGPUFragmentSamplers(pass, 0, bindings, 2);
-                var quad = new Quad(screenRect, canvas, sprite.Flip)
+                // SurfaceInfoSprite uses the opacity slot to select the same pixel transform as the color pass.
+                bool useScreenRect = mipBatch || _spriteAtlasSlots.ContainsKey((_sceneTextures[texture], _sceneTextures[dt]));
+                var quad = new Quad(screenRect, canvas, sprite.Flip, useScreenRect ? 1f : 0f)
                 {
                     DepthInterval = new Vector4(sprite.DepthNear ?? 0f, sprite.DepthFar ?? 0f, coreAlphaCutoff, coreModeFlag),
                     Tint = tint,
                 };
+                if (useScreenRect)
+                    quad.UvRect = new Vector4(screenRect.X, screenRect.Y, (sprite.Flip ? -1f : 1f) / screenRect.Z, 1f / screenRect.W);
                 SDL_PushGPUVertexUniformData(command, 0, (nint)(&quad), (uint)sizeof(Quad));
                 SDL_DrawGPUPrimitives(pass, 6, 1, 0, 0);
                 if ((material.DiagonalOpening || material.WallSection) && scale >= 0.14f)

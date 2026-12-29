@@ -2456,6 +2456,204 @@ flows = {
         shot {shots}/plugin-panel-2-panel.png
         quit
     """,
+    "generations-try-baby": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        cheat autonomy 0
+        control Select Bella
+        cancelactions
+        control Select Mortimer
+        cancelactions
+        key 1
+        wait 65
+        zoom near
+        centresim 1
+        wait 10
+        clicksim 1
+        waitfor menu 300
+        wait 18
+        shot {shots}/generations-try-baby-1-menu.png
+        choose Try for Baby
+        key 3
+        centerground 22 21
+        waitfor anim bed-getin 1400
+        actions
+        shot {shots}/generations-try-baby-2-bed.png
+        waitfor anim makelove-start 700
+        key 1
+        wait 42
+        shot {shots}/generations-try-baby-3-together.png
+        waitfor anim makelove-loop 600
+        wait 42
+        shot {shots}/generations-try-baby-4-covers.png
+        waitfor anim bed-getout 1800
+        wait 34
+        shot {shots}/generations-try-baby-5-outcome.png
+        key 3
+        waitfor idle 1500
+        actions
+        shot {shots}/generations-try-baby-6-after.png
+        quit
+    """,
+    "generations-expecting": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        cheat autonomy 0
+        control Select Bella
+        cancelactions
+        control Select Mortimer
+        cancelactions
+        key 1
+        wait 65
+        cheat set_hour 11 0
+        key ]
+        waitfor camera 1 800
+        waitfor scene 800
+        zoom closer
+        centresim 1
+        wait 24
+        clicksim 1
+        waitfor menu 300
+        wait 20
+        shot {shots}/generations-expecting-1-menu.png
+        choose Talk to Belly
+        waitfor anim belly-talk 1200
+        actions
+        wait 181
+        shot {shots}/generations-expecting-2-hello.png
+        waitfor idle 1200
+        wait 70
+        clicksim 1
+        waitfor menu 300
+        choose Rub Belly
+        waitfor anim belly-rub 1200
+        actions
+        wait 206
+        shot {shots}/generations-expecting-3-rub.png
+        waitfor idle 1200
+        wait 56
+        actions
+        shot {shots}/generations-expecting-4-after.png
+        quit
+    """,
+    "generations-pregnancy": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        cheat autonomy 0
+        control Select Bella
+        cancelactions
+        key 1
+        zoom near
+        waitfor idle 600
+        centresim 1
+        cheat set_hour 9 0
+        wait 120
+        shot {shots}/generations-pregnancy-1-before.png
+        cheat set_hour 16 0
+        waitfor anim pregnancy-nausea 600
+        wait 230
+        shot {shots}/generations-pregnancy-2-sick.png
+        waitfor idle 600
+        cheat set_hour 0 0
+        wait 120
+        cheat set_hour 17 0
+        waitfor anim pregnancy-showing 600
+        wait 230
+        shot {shots}/generations-pregnancy-3-showing.png
+        waitfor idle 900
+        cheat set_hour 0 0
+        wait 120
+        cheat set_hour 14 0
+        wait 120
+        cheat set_hour 0 0
+        wait 120
+        cheat set_hour 12 0
+        waitfor anim pregnancy-kicking 600
+        wait 280
+        shot {shots}/generations-pregnancy-4-kick.png
+        wait 240
+        hover age-indicator
+        wait 55
+        shot {shots}/generations-pregnancy-5-expecting.png
+        move 600 300
+        waitfor idle 600
+        key pageup
+        key end
+        wait 25
+        centerground 23 24
+        wait 15
+        clickground 23 24
+        waitfor menu 300
+        choose Go Here
+        waitfor anim stair-climb 1800
+        key pagedown
+        wait 22
+        centerground 24 24
+        wait 163
+        shot {shots}/generations-pregnancy-5a-climb.png
+        key pageup
+        waitfor walked 23.5 24.5 1200
+        waitfor idle 600
+        key pagedown
+        wait 25
+        centerground 27 25
+        wait 15
+        clickground 27 25
+        waitfor menu 300
+        choose Go Here
+        key pageup
+        wait 20
+        centerground 23 24
+        waitfor anim stair-descend 1800
+        wait 155
+        shot {shots}/generations-pregnancy-5b-descend.png
+        key pagedown
+        waitfor walked 27.5 25.5 1200
+        waitfor idle 600
+        centerground 25 36
+        wait 15
+        clickground 25 36
+        waitfor menu 300
+        choose Go Here
+        centresim 1
+        waitfor anim walk 1200
+        wait 500
+        centresim 1
+        wait 8
+        shot {shots}/generations-pregnancy-5c-walk.png
+        waitfor walked 25.5 36.5 1800
+        waitfor idle 600
+        centerground 25 36
+        wait 12
+        shot {shots}/generations-pregnancy-5d-arrive.png
+        cheat set_hour 0 0
+        wait 120
+        cheat set_hour 15 0
+        wait 120
+        cheat set_hour 7 0
+        wait 120
+        autodismiss-until Please name
+        cheat set_hour 17 0
+        waitfor anim pregnancy-labor 600
+        wait 184
+        shot {shots}/generations-pregnancy-6-labor.png
+        waitfor dialog 1500
+        wait 24
+        shot {shots}/generations-pregnancy-7-name.png
+        type Lee
+        key enter
+        waitfor nodialog 300
+        autodismiss
+        wait 66
+        centerground 25 36
+        hover age-indicator
+        wait 55
+        shot {shots}/generations-pregnancy-8-cradle.png
+        quit
+    """,
     "generations-age": """
         autodismiss
         waitfor lot
@@ -7209,7 +7407,7 @@ def run(name, work):
             return "Lighting trust timed out after 30s"
         if trust.returncode != 0:
             return f"Lighting trust failed: {trust.stderr[-400:]}"
-    if name == "shadow-stability":
+    if name in ("shadow-stability", "generations-pregnancy", "generations-expecting"):
         boot = work / "boot.script"
         boot.write_text("autodismiss\nwaitfor neighborhood\nquit\n")
         seeded = run_app([str(app), "--neighborhood", "1", "--no-audio", *arguments,
@@ -7220,9 +7418,17 @@ def run(name, work):
             return f"profile seed failed: {seeded.stderr[-400:]}"
         plugin_state = data / "runtime/profiles/player/UserData/PluginState"
         plugin_state.mkdir(parents=True, exist_ok=True)
-        (plugin_state / "local.seasons.json").write_text(
-            json.dumps({"packVersion": "1.15.0", "stateVersion": 2, "values": {"day": "15", "seed": "42"}})
-        )
+        if name in ("generations-pregnancy", "generations-expecting"):
+            manifest = json.loads((packs / "generations/pack.json").read_text())
+            progress = "0,480,1" if name == "generations-pregnancy" else "3000,480,3"
+            (plugin_state / "local.generations.json").write_text(json.dumps({
+                "packVersion": manifest["version"], "stateVersion": manifest["plugin"]["stateVersion"],
+                "values": {"people": "1", "people.0": f"c0c6298e|27|0|00000000|00000000|f-|Bella|0|0|0|0|c07f6184,1,{progress}\n"}
+            }))
+        else:
+            (plugin_state / "local.seasons.json").write_text(
+                json.dumps({"packVersion": "1.15.0", "stateVersion": 2, "values": {"day": "15", "seed": "42"}})
+            )
     if name in ("import-family", "pets", "select-family-credits"):
         # User profiles are seeded from the base installation on first launch before imported families can
         # be placed.
@@ -7317,7 +7523,7 @@ quit
         start += ["--width", "1280", "--height", "958"]
     if name in ("ui-small","ui-large"):
         start += ["--width","1280","--height","958","--scale", "1.65" if name == "ui-small" else "3.1"]
-    check_audio = name in ("create-family", "studio-music", "lot-ambience")
+    check_audio = name in ("generations-pregnancy", "generations-try-baby", "generations-expecting", "create-family", "studio-music", "lot-ambience")
     flow_env = env | {"SDL_AUDIO_DRIVER": "dummy"} if check_audio else env
     if name == "create-family":
         flow_env["SIMS_LOG_AUDIO"] = "1"

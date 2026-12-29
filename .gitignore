@@ -42,6 +42,7 @@ __pycache__/
 !/packs/cc-browser/
 !/packs/smart-free-will/
 !/packs/generations/
+!/packs/family-recipes/
 /ChunkStore/
 /.agents/
 /.claude/

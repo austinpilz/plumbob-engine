@@ -151,7 +151,9 @@ public sealed record PersonMotiveDecayTuning(
     public void Apply(XPerson person, int gameHour, float rate = 1f)
     {
         ArgumentNullException.ThrowIfNull(person);
-        Apply(person.Motives, person.SavedPersonValues7CC, person.PersonData, gameHour, rate, person.Youth == YouthStage.Toddler ? ToddlerAppetite : 1f);
+        var appetite = person.Youth == YouthStage.Toddler ? ToddlerAppetite :
+            person.MaternityStage switch { 1 => 1.15f, 2 => 1.35f, 3 => 1.5f, _ => 1f };
+        Apply(person.Motives, person.SavedPersonValues7CC, person.PersonData, gameHour, rate, appetite);
     }
 
     public void Apply(float[] motives, float[] savedValues7CC, short[] personData, int gameHour, float rate = 1f, float appetite = 1f)

@@ -282,6 +282,8 @@ public static class Pose
                 var sampledTranslation = motion.Integers[2] >= 0
                     ? Lerp(Translation(curves, motion, motionFirst, animation.Name), Translation(curves, motion, motionSecond, animation.Name), motionWeight)
                     : current.Translation;
+                if (additive && motion.Integers[2] >= 0)
+                    sampledTranslation += current.Translation;
                 var translation = motion.Integers[2] >= 0
                     ? (!canBlend || practiceWeight >= 1f
                         ? sampledTranslation

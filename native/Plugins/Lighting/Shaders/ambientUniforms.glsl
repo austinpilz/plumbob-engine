@@ -1,4 +1,5 @@
 const int MAX_LAMPS = 64;
+const ivec2 CASTER_GRID = ivec2(128, 64);
 
 layout(std140, set = 3, binding = 0) uniform Ambient {
     vec4 view;
@@ -13,7 +14,11 @@ layout(std140, set = 3, binding = 0) uniform Ambient {
     vec4 drift;
     vec4 weather;
     vec4 tone;
+#ifdef SUN_SHADOW_PASS
+    uvec4 casterRows[CASTER_GRID.y];
+#else
     vec4 lamps[MAX_LAMPS];
+#endif
     vec4 skyExtra;
     vec4 shadowView;
     vec4 dynShadowBounds;
@@ -22,7 +27,24 @@ layout(std140, set = 3, binding = 0) uniform Ambient {
     vec4 casterZBounds;
     vec4 sceneryShadowView;
     vec4 previousView;
+#ifdef SUN_SHADOW_PASS
+    uvec4 rayRows[CASTER_GRID.y];
+#elif defined(AMBIENT_PASS)
+    uvec4 casterRows[CASTER_GRID.y];
+    uvec4 lampAxes[32];
+#endif
 } ambient;
+
+#if defined(SUN_SHADOW_PASS) || defined(AMBIENT_PASS)
+ivec2 casterCell(vec2 pixel, vec2 size) {
+    return clamp(ivec2(pixel * (vec2(CASTER_GRID) / size)), ivec2(0), CASTER_GRID - 1);
+}
+
+bool coversCaster(vec2 pixel, vec2 size) {
+    ivec2 cell = casterCell(pixel, size);
+    return (ambient.casterRows[cell.y][cell.x >> 5] & (1u << (cell.x & 31))) != 0u;
+}
+#endif
 
 const vec3 LAMP_COLOR = vec3(1.0, 0.82, 0.58);
 const vec3 FIRE_COLOR = vec3(1.0, 0.34, 0.05);
@@ -34,12 +56,6 @@ vec2 termShift(float s) { return mod(floor(ambient.view.xy + 0.5), s); }
 vec2 termPixel(vec2 texel, float s) { return s * texel + termShift(s); }
 
 vec2 sceneOf(vec3 q) { return vec2(32.0 * (q.x - q.y), 16.0 * (q.x + q.y) - 40.0 * q.z) + ambient.frame.xy; }
-
-bool onActiveLot(vec2 point) {
-    int orient = int(ambient.clouds.z + 0.5);
-    vec2 size = max((orient & 1) == 0 ? ambient.drift.zw : ambient.drift.wz, vec2(1.0));
-    return all(greaterThanEqual(point, vec2(0.25))) && all(lessThanEqual(point, size - 0.25));
-}
 
 float hash12(vec2 q) {
     vec3 r = fract(vec3(q.xyx) * 0.1031);

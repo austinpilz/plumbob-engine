@@ -125,6 +125,11 @@ def require_bundled_packs(packs_dir: Path, require_direct3d: bool = False, requi
     require_file(generations_dir / "pack.json", "bundled generations pack.json")
     require_file(generations_dir / "plugin" / "LocalGenerations.dll", "bundled generations plugin dll")
 
+    recipes = packs_dir / "family-recipes"
+    require_file(recipes / "pack.json", "bundled Family Recipes manifest")
+    require_file(recipes / "plugin" / "SundaySupper.dll", "bundled Family Recipes plugin")
+    if json.loads((recipes / "pack.json").read_text())["defaultEnabled"] is not True:
+        raise SystemExit("Family Recipes must be enabled by default")
     check_sealed_resources(packs_dir)
 
     smart_fw_dir = packs_dir / "smart-free-will"
@@ -150,7 +155,7 @@ def check_plugin_api_version(api_dll: Path) -> None:
         )
 
 
-def own_generations_hashes(bundle: Path) -> dict[Path, str]:
+def own_pack_hashes(bundle: Path) -> dict[Path, str]:
     own: dict[Path, str] = {}
     for manifest in bundle.rglob("Packs/generations/plugin/resources.json"):
         files = manifest.parent.parent / "files"
@@ -163,6 +168,21 @@ def own_generations_hashes(bundle: Path) -> dict[Path, str]:
             digest = hashes.get(item.relative_to(files).as_posix().lower())
             if digest is not None:
                 own[item] = digest
+    for manifest in bundle.rglob("Packs/family-recipes/plugin/resources.json"):
+        files = manifest.parent.parent / "files"
+        hashes = json.loads(manifest.read_text(encoding="utf-8"))
+        kitchen = files / "Downloads" / "local.supper"
+        baked = {"chocolate", "shortcake", "tart", "turkey"}
+        stove = {"chili", "crepes", "lobster", "pancakes", "pasta", "risotto", "salmon"}
+        for dish in baked | stove:
+            art = kitchen / f"supper-{dish}.iff"
+            if art.read_bytes()[64:68] != b"PVAR":
+                raise SystemExit(f"Missing Family Recipes object header: {art}")
+            tracks = [kitchen / f"{dish}-prep.cfp"]
+            if dish in stove:
+                tracks.append(kitchen / f"{dish}-cook.cfp")
+            for item in [art, *tracks]:
+                own[item] = hashes[item.relative_to(files).as_posix().lower()]
     return own
 
 
@@ -171,12 +191,12 @@ def check_common(bundle: Path, game_dirs: list[Path]) -> None:
         raise SystemExit(f"Release bundle directory not found: {bundle}")
 
     game_hashes = collect_game_hashes(game_dirs)
-    generations_files = own_generations_hashes(bundle)
+    authored_files = own_pack_hashes(bundle)
     for item in bundle.rglob("*"):
         if not item.is_file():
             continue
         name = item.name
-        if item.suffix.lower() in GAME_ASSET_EXTENSIONS and generations_files.get(item) != sha256_file(item):
+        if item.suffix.lower() in GAME_ASSET_EXTENSIONS and authored_files.get(item) != sha256_file(item):
             raise SystemExit(f"Original game asset extension leaked into bundle: {item}")
         if item.suffix.lower() in FORBIDDEN_BUNDLE_EXTENSIONS:
             raise SystemExit(f"Forbidden debug/log artifact leaked into bundle: {item}")

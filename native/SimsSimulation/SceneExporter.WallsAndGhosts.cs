@@ -75,6 +75,26 @@ internal static partial class SceneExporter
     }
 
     private const int DiagonalRimLift = 16;
+    // Clear one quantized wall depth and the blended fringe at the join.
+    private const float CutawayRimBias = 1.5f / 254f;
+
+    internal static void ExtendWallUnderRim(Span<byte> wall, ReadOnlySpan<byte> rim, int width)
+    {
+        ReadOnlySpan<int> neighbors = [width, -1, 1, -width];
+        int count = wall.Length / 4;
+        for (int i = 0; i < count; i++)
+        {
+            if (wall[i * 4 + 3] != 0 || rim[i * 4 + 3] < 128) continue;
+            foreach (int step in neighbors)
+            {
+                int j = i + step;
+                if ((uint)j >= (uint)count || wall[j * 4 + 3] == 0 || rim[j * 4 + 3] >= 128) continue;
+                if (Math.Abs(step) == 1 && i / width != j / width) continue;
+                wall.Slice(j * 4, 4).CopyTo(wall.Slice(i * 4, 4));
+                break;
+            }
+        }
+    }
 
     private static void DrawCutawayRim(IffFile walls, ushort style, int zoom, int frame, int width, int height, Span<byte> rgba)
     {
@@ -113,7 +133,19 @@ internal static partial class SceneExporter
             rgba[i * 4 + 3] = 255;
         }
         if (layers is null || last < first) return;
-        if (!junction) (first, last) = (0, width - 1);
+        if (junction)
+        {
+            // Only the lower edge meets a separately filtered wall face.
+            for (int x = first; x <= last; x++)
+            {
+                int i = (height - 1) * width + x;
+                while (i >= 0 && layers[i] != 2) i -= width;
+                if (i < 0 || i + width >= layers.Length || layers[i + width] != 0) continue;
+                layers[i + width] = 2;
+                rgba.Slice(i * 4, 4).CopyTo(rgba.Slice((i + width) * 4, 4));
+            }
+        }
+        else (first, last) = (0, width - 1);
         ReadOnlySpan<int> weights = zoom switch
         {
             2 => [20, 17, 12, 7, 3, 1],
@@ -165,6 +197,10 @@ internal static partial class SceneExporter
             rgba[offset + 3] = (byte)MathF.Round(255 * Coverage(wallWeight + rimWeight));
         }
     }
+
+    private static bool WallAbove(LotArray? walls, int x, int y, int side) =>
+        walls is not null && (uint)x < (uint)walls.Rows && (uint)y < (uint)walls.Width &&
+        (walls.Element(x, y)[0] & (1 << side)) != 0;
 
     private static int ResolveWallTexture(
         IffFile? wallArtwork,
@@ -309,16 +345,17 @@ internal static partial class SceneExporter
         var sill = !down && frame < 2 ? styleArt.Sill : 0;
         TrimCacheIfNeeded(wallRgbaBytesCache, 2048);
         separateRim &= down && styleArt.File is null && styleArt.BaseStyle is 7 or 8;
-        var rendered = wallRgbaBytesCache.GetOrAdd((patternFile, patternChunk.Id, maskFile, maskChunk.Id, frame, zoom, effectiveSealTop,
+        var topPad = !effectiveSealTop ? 0 : styleArt.FloorEdge
+            ? zoom switch { 0 => 2, 2 => 6, _ => 4 }
+            : zoom switch { 0 => 1, 2 => frame == 3 ? 4 : NearWallTopPad, _ => 2 };
+        var rendered = wallRgbaBytesCache.GetOrAdd((patternFile, patternChunk.Id, maskFile, maskChunk.Id, frame, zoom, topPad,
             styleArt.DiagonalPortal?.Guid, styleArt.Reverse, styleArt.Layout, styleArt.DoorGap, styleArt.MirrorMask && !down, sill, separateRim), k =>
         {
             var mask = maskSprite.Frames[k.Mirror && k.Frame < 2 ? 1 - k.Frame : k.Frame];
             var solidWall = k.Sill > 0 && wallArtwork.Find(ResourceType.Spr1, WallMaskId(1, false, k.Zoom)) is { } solid
                 ? CachedSprite(wallArtwork, solid).Frames[k.Frame] : null;
-            var topPad = k.SealTop ? (k.Zoom switch { 0 => 1, 2 => 4, _ => 2 }) : 0;
             var rimLift = down && k.Frame == 3 && styleArt.BaseStyle == 7 ? DiagonalRimLift << k.Zoom >> 1 : 0;
-            var extraTop = k.SealTop && k.Frame == 3 ? topPad : rimLift;
-            if (k.SealTop && k.Frame != 3 && k.Zoom == 2) topPad++;
+            var extraTop = k.TopPad > 0 && k.Frame == 3 ? k.TopPad : rimLift;
             var outHeight = art.Height + extraTop;
             var buffer = new byte[art.Width * outHeight * 4];
             for (var py = 0; py < art.Height; py++)
@@ -348,6 +385,7 @@ internal static partial class SceneExporter
                 int offset = rimLift * art.Width * 4;
                 var section = rim ?? buffer;
                 DrawCutawayRim(wallArtwork, styleArt.BaseStyle, zoom, frame, art.Width, art.Height, section.AsSpan(offset));
+                if (rim is not null) ExtendWallUnderRim(buffer.AsSpan(offset), rim.AsSpan(offset), art.Width);
                 if (offset > 0)
                 {
                     section.AsSpan(offset, offset).CopyTo(section);
@@ -359,25 +397,24 @@ internal static partial class SceneExporter
             {
                 SoftenBakedRim(buffer, art.Width, outHeight);
             }
-            if (topPad > 0)
+            if (k.TopPad > 0)
             {
                 var maxCeilingPy = extraTop + (k.Zoom switch { 0 => 11, 2 => 42, _ => 21 });
+                var top = new int[art.Width];
+                for (var px = 0; px < art.Width; px++)
+                    while (top[px] < outHeight && buffer[(top[px] * art.Width + px) * 4 + 3] == 0) top[px]++;
+                var repeat = k.Frame < 2 && k.Zoom == 2 && top.Max() <= maxCeilingPy ? MatchWallBand(buffer, top) : -1;
                 for (var px = 0; px < art.Width; px++)
                 {
-                    var topPy = -1;
-                    for (var py = 0; py < outHeight; py++)
-                    {
-                        if (buffer[(py * art.Width + px) * 4 + 3] != 0)
-                        {
-                            topPy = py;
-                            break;
-                        }
-                    }
-                    if (topPy <= 0 || topPy > maxCeilingPy) continue;
-                    var fillStart = Math.Max(0, topPy - topPad);
+                    var topPy = top[px];
+                    if (topPy <= 0 || topPy >= outHeight || topPy > maxCeilingPy) continue;
+                    var step = styleArt.FloorEdge && k.Zoom == 2 && k.Frame == 1 ? px & 1 : 0;
+                    var fillStart = Math.Max(0, topPy - k.TopPad - step);
                     for (var py = fillStart; py < topPy; py++)
                     {
-                        var srcAt = (Math.Min(2 * topPy - 1 - py, outHeight - 1) * art.Width + px) * 4;
+                        var sourceY = repeat > 0 ? py + repeat : Math.Min(2 * topPy - 1 - py, outHeight - 1);
+                        if (sourceY < topPy) sourceY += repeat;
+                        var srcAt = (sourceY * art.Width + px) * 4;
                         var dstAt = (py * art.Width + px) * 4;
                         buffer[dstAt] = buffer[srcAt];
                         buffer[dstAt + 1] = buffer[srcAt + 1];
@@ -410,7 +447,7 @@ internal static partial class SceneExporter
                 textures.Add(new Texture(rimName, rendered.Width, rendered.Height, "rgba") { WallSection = true });
             }
         }
-        var sealSuffix = effectiveSealTop ? "-s" : separateRim ? "-face" : "";
+        var sealSuffix = styleArt.FloorEdge ? "-floor-s" : effectiveSealTop ? "-s" : separateRim ? "-face" : "";
         var name = $"wall-{pattern}-{styleName}-{frame}-{(down ? "down" : "up")}-{zoom}{sealSuffix}.rgba";
         files[name] = rendered.Bytes;
         var result = textures.Count;
@@ -838,8 +875,10 @@ internal static partial class SceneExporter
                     subtileRoom, textures, files, spriteTextures, sprites);
                 continue;
             }
+            var graphic = entity[ObjectData.Graphic];
+            ResolveProductArt(world, registry, entity, ref entry, ref guid, ref graphic, ref origin);
             AppendDgrpGhostSprites(
-                entry, guid, entity.Id, entity[ObjectData.Graphic], origin, entity[ObjectData.Direction],
+                entry, guid, entity.Id, graphic, origin, entity[ObjectData.Direction],
                 entityLevel, camera, house, subtileRoom, IsHierarchyContained(entity),
                 entity[ObjectData.LightingContribution0100] != 0, entity.DynamicSpriteFlags, entity.Recolour,
                 textures, files, spriteTextures, spriteDepthTextures, sprites);
@@ -903,6 +942,7 @@ internal static partial class SceneExporter
         var spriteTextures = new Dictionary<SpriteTextureKey, int>();
         var spriteDepthTextures = new Dictionary<(uint Guid, int SpriteId, int Frame), int>();
         var sprites = new List<SceneSprite>();
+        ResolveProductArt(world, registry, source, ref entry, ref guid, ref graphic, ref origin);
         if (!AppendDgrpGhostSprites(
                 entry, guid, objectId, graphic, origin, direction, position.Height, camera, house,
                 subtileRoom, contained: false, litLightSource: false, dynamicSpriteFlags, source?.Recolour ?? 0,
@@ -1509,11 +1549,15 @@ internal static partial class SceneExporter
                         : ResolveWallStyle(style, objectStyle);
                 if (levelCutaway && faceDown)
                     wallStyle = CutawayStyle(wallStyle, camera, upJunctions, u, v, face);
+                if (sealTop && !WallAbove(upperWalls, ownerX, ownerY, side) &&
+                    UpperFloorTouchesSide(neighbourX, neighbourY, sourceDirection ^ 2) &&
+                    !UpperFloorTouchesSide(sourceX, sourceY, sourceDirection))
+                    wallStyle = wallStyle with { FloorEdge = true };
                 var texture = WallTexture(pattern, wallStyle, face, faceDown, 1, sealTop);
                 if (texture < 0) return;
                 var altitude = (Elevation(sourceX, sourceY) + (kept.StoryFoundation(wallLevel)?.EdgeLift(sourceX, sourceY, neighbourX, neighbourY) ?? 0f)) / 40f +
                     EntityTransform.StoryBase(wallLevel);
-                var interval = camera.SpriteDepthCamera(u, v, altitude);
+                var interval = SceneDepth.Wall(u, v, altitude, faceDown);
                 var point = camera.ProjectCamera(u, v, altitude * 40);
                 var rectangle = WallRectangles[face];
                 var (faceSubX, faceSubY) = sourceDirection switch
@@ -1801,7 +1845,7 @@ internal static partial class SceneExporter
         return grass;
     }
 
-    private static ushort[] ReadFloors(IffFile lot, int level, HashSet<(int, int)>? deck = null)
+    private static ushort[] ReadFloors(IffFile lot, int level)
     {
         var floors = new ushort[Size * Size];
         var advanced = ReadArray(lot, LotFloors.AdvancedChunkId(level));
@@ -1829,10 +1873,7 @@ internal static partial class SceneExporter
                 if (pool is not null && pool.Element(x, y)[0] < 0x10)
                     floors[x * Size + y] = 65535;
                 else if (pool is not null && pool.Element(x, y)[0] == 0x10 && floors[x * Size + y] == 0)
-                {
                     floors[x * Size + y] = 12;
-                    deck?.Add((x, y));
-                }
                 else if (water is not null && water.Element(x, y)[0] != waterSentinel && floors[x * Size + y] == 0)
                     floors[x * Size + y] = 65534;
             }

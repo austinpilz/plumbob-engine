@@ -295,6 +295,32 @@ public sealed class GroupConversation
         world.AnimationSound?.Invoke(sim.Id, new(0, "", "sound", voice, false, false));
     }
 
+    public static bool DinnerTopic(SimulationWorld world, XPerson speaker, XPerson listener, int round)
+    {
+        if (speaker == listener || round < 0 || speaker[PersonData.Sitting] == 0 || listener[PersonData.Sitting] == 0 ||
+            speaker.CurrentActionRecord?.Owner is not { ProductArt: > 0 } || listener.CurrentActionRecord?.Owner is not { ProductArt: > 0 } ||
+            speaker.Position.Height != listener.Position.Height || speaker[ObjectData.Room] != listener[ObjectData.Room] ||
+            Math.Abs(speaker.Position.X - listener.Position.X) > 64 || Math.Abs(speaker.Position.Y - listener.Position.Y) > 64)
+            return false;
+        foreach (var person in new[] { speaker, listener })
+        {
+            if (person.RuntimeSlots.Count == 0 || person.AnimationPlayback?.Clip.Name.Contains("-sit-scoot-") != true) return false;
+            var slot = person.RuntimeSlots[0];
+            if (slot.ReadWord(0x10) != 0 && (slot.ReadWord(0x2c) == 102 || slot.ReadWord(0x34) >= 2)) return false;
+        }
+        var topic = Enumerable.Range(0, 8).OrderByDescending(i => speaker[PersonData.ITravelToys + (short)i] +
+            listener[PersonData.ITravelToys + (short)i]).ElementAt(round / 2 % 8);
+        var icon = (byte)(topic * 3 + (PersonAgeCategory.IsChild(speaker) && topic < 4 ? 24 : 0) + round % 3);
+        SetBalloonHeadlinePrimitive.Execute(new(world, speaker, new StackFrame(speaker.Id, [], [])), [0, 0, icon, 2, 106, 0, 2, 1]);
+        LookTowardsPrimitive.Execute(new(world, speaker, new StackFrame(listener.StackObjectKey, [], [])), [0, 0]);
+        LookTowardsPrimitive.Execute(new(world, listener, new StackFrame(speaker.StackObjectKey, [], [])), [0, 0]);
+        var voice = speaker[PersonData.OutgoingFriendlyPersonality] < 400 ? "vox_converse_low" : "vox_converse_med";
+        world.AnimationSound?.Invoke(speaker.Id, new(0, "", "sound", voice, false, false));
+        ToddlerCarry.Add(speaker, Motive.Social, 2);
+        ToddlerCarry.Add(listener, Motive.Social, 2);
+        return true;
+    }
+
     private void Listen(SimulationWorld world, Member m, Member talking)
     {
         ReadOnlySpan<int> preferences = m.Sim[interest] switch

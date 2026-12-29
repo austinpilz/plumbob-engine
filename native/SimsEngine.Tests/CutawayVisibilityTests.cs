@@ -155,6 +155,60 @@ public class CutawayVisibilityTests
     }
 
     [Fact]
+    public void SeparateCutawayRimBacksOnlyOneTexelOfTheSharedEdge()
+    {
+        const int width = 8;
+        var face = new byte[width * 6 * 4];
+        var rim = new byte[face.Length];
+        int At(int x, int y) => (y * width + x) * 4;
+        byte[] brick = [126, 82, 74, 255];
+        brick.CopyTo(face, At(3, 3));
+        brick.CopyTo(face, At(7, 4));
+        for (int y = 1; y <= 3; y++)
+        for (int x = 1; x <= 5; x++)
+            rim[At(x, y) + 3] = 255;
+        rim[At(3, 3) + 3] = 0;
+        rim[At(3, 4) + 3] = 127;
+        rim[At(0, 5) + 3] = 255;
+        var expected = face.ToArray();
+        brick.CopyTo(expected, At(3, 2));
+        brick.CopyTo(expected, At(2, 3));
+        brick.CopyTo(expected, At(4, 3));
+
+        SceneExporter.ExtendWallUnderRim(face, rim, width);
+
+        Assert.Equal(expected, face);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void CutawayJunctionOverlapsTheWallWithoutExpandingItsUpperOrSideEdges(int zoom)
+    {
+        const int width = 16, height = 20;
+        var cap = new IndexedFrame
+        {
+            BoundsLeft = 0, BoundsTop = 0, Width = width, Height = height,
+            Indices = new byte[width * height], Opaque = new bool[width * height]
+        };
+        for (int y = 5; y < 13; y++)
+        for (int x = 3; x < 13; x++)
+            cap.Opaque[y * width + x] = true;
+        var pixels = new byte[width * height * 4];
+
+        SceneExporter.CompositeCutawayRim(cap, [new PaletteColor(128, 96, 64)], zoom, pixels, junction: true);
+
+        int Alpha(int x, int y) => pixels[(y * width + x) * 4 + 3];
+        Assert.Equal(0, Alpha(2, 9));
+        Assert.Equal(0, Alpha(13, 9));
+        Assert.InRange(Alpha(8, 4), 1, 127);
+        Assert.InRange(Alpha(8, 13), 128, 255);
+        Assert.InRange(Alpha(8, 14), 1, 127);
+        Assert.Equal(0, Alpha(8, 15));
+    }
+
+    [Fact]
     public void EdgeOnDiagonalStaysUpBetweenTwoStandingWalls()
     {
         const int size = SceneExporter.Size;

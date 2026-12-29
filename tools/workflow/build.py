@@ -15,7 +15,7 @@ SIGNED = APP / "Contents/MacOS/SimsSDL"
 SHADERS = NATIVE / "SimsSDL/Shaders"
 TOOLS = ROOT / "tools"
 PACKS = {
-    "cc-browser": "CcBrowser", "smart-free-will": "SmartFreeWill", "generations": "Generations",
+    "cc-browser": "CcBrowser", "smart-free-will": "SmartFreeWill", "generations": "Generations", "family-recipes": "SundaySupper",
     "lighting": "Lighting", "seasons": "Seasons",
 }
 
@@ -119,5 +119,5 @@ def build(run, signed=False):
     for name in PACKS:
         verify_pack(name)
     cache.write_text(json.dumps(shader_state(), indent=2))
-    print("Verified five plugin assemblies and resource manifests.", flush=True)
+    print("Verified six plugin assemblies and resource manifests.", flush=True)
     return SIGNED if signed else CLIENT

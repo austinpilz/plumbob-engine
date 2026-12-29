@@ -101,6 +101,7 @@ public static class SetToNextPrimitive
 
         for (var position = start; position < world.WalkOrder.Count; position++)
             if (world.WalkOrder[position] is XPerson person && CanEnumeratePerson(owner, person) &&
+                !(person.MaternityLeave && owner.TypeRecord?.Key == YouthInteractions.CarPortal && treeId is 4100 or 4125) &&
                 (!school || !PersonAgeCategory.IsPet(person)))
             {
                 target.Short = person.StackObjectKey;

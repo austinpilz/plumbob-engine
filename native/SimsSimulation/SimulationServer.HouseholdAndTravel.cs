@@ -952,7 +952,7 @@ internal sealed partial class SimulationServer
                 person.AnimatorRootDirection, person.AnimatorDisplacementX, person.AnimatorDisplacementY,
                 person.AnimatorDisplacementDirection, person.AnimatorRouteTransitionState,
                 person.AnimatorStateTailField198, person.AnimatorCurrentSkill,
-                person.AnimatorPracticeScaleEnabled, person.Conversation?.Capture(person));
+                person.AnimatorPracticeScaleEnabled, person.Conversation?.Capture(person), currentWorld.CapturePregnancy(person));
         }).ToArray();
         var savedDialogs = currentWorld.DialogRecords.Select(record => new SavedDialogSnapshot(
             record.Token, record.Owner.Id, record.Icon?.Id, record.Kind, record.Title, record.Message,
@@ -1844,6 +1844,7 @@ internal sealed partial class SimulationServer
                 state.AnimatorDisplacementDirection ?? 0f);
             person.InteractionAttachments.Clear();
             person.InteractionAttachments.UnionWith(state.InteractionAttachments ?? []);
+            if (state.Pregnancy is { } saved) world.SavedPregnancyPlayback[person.Id] = saved;
             RoutePersistence.Restore(person, world.SavedExecutionStacks.GetValueOrDefault(person.Id), state.Route);
         }
         foreach (var state in states)

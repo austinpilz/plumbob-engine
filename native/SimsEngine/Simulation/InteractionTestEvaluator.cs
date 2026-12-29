@@ -36,7 +36,8 @@ public static class InteractionTestEvaluator
         person[ObjectData.HideInteraction] = 0;
         var eligible = (target[ObjectData.Flags] & 0x200) == 0 && (!autonomy || target[ObjectData.LockoutCount] < 1);
         var personStateClass = world.StateClass(world.EffectiveStateValue(person));
-        if (eligible && (interaction.Flags & 1) == 0 && person.SelectionWord5CC != 0 &&
+        var bedVisit = !autonomy && person.BedVisit?.Owns(person, action) == true;
+        if (eligible && !bedVisit && (interaction.Flags & 1) == 0 && person.SelectionWord5CC != 0 &&
             (personStateClass == 1 || (interaction.Flags & 0x20) == 0))
         {
             eligible = false;
@@ -84,7 +85,9 @@ public static class InteractionTestEvaluator
                 checkTreeAds[index * 3 + 1] = motive.Minimum;
                 checkTreeAds[index * 3 + 2] = motive.Delta;
             }
-            if (interaction.GuardTree == 0) passed = true;
+            if (bedVisit) passed = target[ObjectData.UseCount] == 0 && target[ObjectData.RepairState] == 0 &&
+                person[Motive.SleepState] >= 0 && !PersonAgeCategory.IsChild(person) && !PersonAgeCategory.IsPet(person);
+            else if (interaction.GuardTree == 0) passed = true;
             else
             {
                 short[] parameters = [autonomy ? (short)1 : (short)0, action.RecordKind == 1 ? (short)1 : (short)0,

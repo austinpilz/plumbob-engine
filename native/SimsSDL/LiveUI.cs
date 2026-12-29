@@ -59,6 +59,13 @@ public sealed class LiveUI
     private (OriginalTravelLoadScreen Screen, bool HighRes, UITexture Texture)? _cachedTravelLoadTexture;
 
     private bool _loading;
+    internal bool ReturningToNeighborhood { get; private set; }
+
+    internal void BeginNeighborhoodReturn()
+    {
+        Loading = true;
+        ReturningToNeighborhood = true;
+    }
 
     public bool Loading
     {
@@ -68,6 +75,7 @@ public sealed class LiveUI
             _loading = value;
             if (!value)
             {
+                ReturningToNeighborhood = false;
                 TravelLoadScreen = null;
                 LoadingText = null;
                 _loadingLine = null;
@@ -604,6 +612,7 @@ public sealed class LiveUI
     public UIDevice Device { get; }
 
     public bool ShowsLot => !Loading && Neighborhood is null && HouseholdCreation is null;
+    internal bool DrawsLot => ShowsLot || ReturningToNeighborhood;
 
     public static float AutomaticUIScale(int width, int height, float pixelDensity) =>
         OriginalUIScalingLayout.AutomaticUIScale(width, height, pixelDensity);
@@ -1330,6 +1339,13 @@ public sealed class LiveUI
             ResetPausedBannerState();
             float screenScale = (float)FullscreenOverlayScale(size, scale);
             var screenLogical = new CGSize(canvas.X / screenScale, canvas.Y / screenScale);
+
+            if (ReturningToNeighborhood)
+            {
+                if (GameDialog is not null)
+                    DrawDialog(GameDialog, canvas, screenScale, draws);
+                return draws;
+            }
 
             if (Loading)
             {

@@ -617,15 +617,23 @@ public sealed class ClientPluginSdkTests
 
         public PluginRenderStage Stage => stage;
         public PluginLotRenderState Scene => scene;
+        public Vector4[] CasterBounds { get; init; } = [];
+        public ReadOnlySpan<Vector4> WorldShadowCasterBounds => CasterBounds;
+        public bool HasVoxels { get; init; } = true;
+        public HashSet<SceneBufferKind> RequestedBuffers { get; } = [];
         public List<(string Shader, Vector4[] Uniforms)> Passes { get; } = [];
         public PluginTextureHandle AppliedSunMap { get; private set; }
         public List<(string Shader, PluginPixelRect[] Scissors, bool LoadTarget)> PassScissors { get; } = [];
         public List<PluginPixelRect[]> DepthSpriteColorScissors { get; } = [];
 
-        public PluginTextureHandle AcquireSceneBuffer(SceneBufferKind kind) =>
-            kind is SceneBufferKind.EmptyTransparent or SceneBufferKind.EmptyFloat16 or SceneBufferKind.EmptyIndoorMask
+        public PluginTextureHandle AcquireSceneBuffer(SceneBufferKind kind)
+        {
+            RequestedBuffers.Add(kind);
+            return kind is SceneBufferKind.EmptyTransparent or SceneBufferKind.EmptyFloat16 or SceneBufferKind.EmptyIndoorMask
+                || (kind == SceneBufferKind.VoxelMap && !HasVoxels)
                 ? new(nextId.Next(), 1, 1)
                 : new(nextId.Next(), _bufW, _bufH);
+        }
 
         public PluginTextureHandle AcquireDepthSpriteColor(ReadOnlySpan<PluginPixelRect> scissors = default)
         {
@@ -772,6 +780,8 @@ public sealed class ClientPluginSdkTests
 
             var nightCtx = new RecordingPluginRenderContext(PluginRenderStage.PreLighting, MakeScene(false, nightTint, 101UL), persistentTargets, ids);
             host.RenderStage(PluginRenderStage.PreLighting, _ => nightCtx);
+            Assert.Contains(SceneBufferKind.IndoorArchitectureCells, nightCtx.RequestedBuffers);
+            Assert.DoesNotContain(SceneBufferKind.IndoorArchitectureMask, nightCtx.RequestedBuffers);
             var winterPass = Assert.Single(nightCtx.Passes, p => p.Shader.EndsWith("seasonWinter.frag", StringComparison.Ordinal));
             Assert.True(nightCtx.TryGetSharedTexture("surface.highlightColor", out var surfaceColor));
             Assert.True(nightCtx.TryGetSharedTexture("surface.highlightMask", out var surfaceMask));
@@ -794,6 +804,12 @@ public sealed class ClientPluginSdkTests
             Assert.True(cachedNightCtx.TryGetSharedTexture("surface.highlightMask", out var cachedMask));
             Assert.Equal(surfaceColor, cachedColor);
             Assert.Equal(surfaceMask, cachedMask);
+
+            var weather = new RecordingPluginRenderContext(PluginRenderStage.Atmosphere, MakeScene(false, nightTint, 101UL), persistentTargets, ids);
+            host.RenderStage(PluginRenderStage.Atmosphere, _ => weather);
+            Assert.Contains(weather.Passes, p => p.Shader.EndsWith("atmosphere.frag", StringComparison.Ordinal));
+            Assert.Contains(SceneBufferKind.IndoorArchitectureCells, weather.RequestedBuffers);
+            Assert.DoesNotContain(SceneBufferKind.IndoorArchitectureMask, weather.RequestedBuffers);
 
             var dayCtx = new RecordingPluginRenderContext(PluginRenderStage.PreLighting, MakeScene(false, Vector3.One, 102UL), persistentTargets, ids);
             host.RenderStage(PluginRenderStage.PreLighting, _ => dayCtx);
@@ -937,7 +953,7 @@ public sealed class ClientPluginSdkTests
                 var context = new RecordingPluginRenderContext(PluginRenderStage.Lighting, view, targets, ids);
                 host.RenderStage(PluginRenderStage.Lighting, _ => context);
                 var pass = Assert.Single(context.Passes, p => p.Shader.EndsWith("/ambientBlur.frag", StringComparison.Ordinal));
-                var expectedSize = interpolating ? (1152, 644) : (1728, 965);
+                var expectedSize = interpolating && scale >= 3f ? (1152, 644) : (1728, 965);
                 foreach (string key in new[] { "term0", "sunRaw0", "objAoRaw0" })
                     Assert.Equal(expectedSize, (targets[key].Width, targets[key].Height));
                 Assert.Contains(context.Passes, p => p.Shader.EndsWith("/objectAo.frag", StringComparison.Ordinal));
@@ -946,9 +962,12 @@ public sealed class ClientPluginSdkTests
                 return pass.Uniforms[^1];
             }
 
-            Assert.Equal(Vector4.Zero, ZoomHistory(2.4f, true, 2));
+            Assert.Equal(Vector4.Zero, ZoomHistory(3.2f, true, 2));
+            Assert.Equal(new Vector4(-5.25f, 4.5f, 3.2f, 0), ZoomHistory(3f, true, 2));
+            Assert.Equal(new Vector4(-5.25f, 4.5f, 3f, 0), ZoomHistory(2.4f, true, 2));
             Assert.Equal(new Vector4(-5.25f, 4.5f, 2.4f, 0), ZoomHistory(2.1f, true, 2));
             Assert.Equal(Vector4.Zero, ZoomHistory(1.9f, true, 3));
+            Assert.Equal(new Vector4(-5.25f, 4.5f, 1.9f, 0), ZoomHistory(0.825f, true, 3));
             Assert.Equal(Vector4.Zero, ZoomHistory(1.25f, false, 3));
 
             foreach (var (size, debug) in new[] { (new Vector2(1280, 900), 0), (scene.CanvasSize, 1) })

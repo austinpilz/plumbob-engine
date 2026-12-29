@@ -66,11 +66,11 @@ struct SpriteMipBatch
     MipSprite_1 sprites[4];
 };
 
-constant spvUnsafeArray<float2, 6> _137 = spvUnsafeArray<float2, 6>({ float2(0.0), float2(1.0, 0.0), float2(0.0, 1.0), float2(0.0, 1.0), float2(1.0, 0.0), float2(1.0) });
+constant spvUnsafeArray<float2, 6> _156 = spvUnsafeArray<float2, 6>({ float2(0.0), float2(1.0, 0.0), float2(0.0, 1.0), float2(0.0, 1.0), float2(1.0, 0.0), float2(1.0) });
 
 struct main0_out
 {
-    float2 outUV [[user(locn0)]];
+    float4 outRect [[user(locn0)]];
     float4 outTint [[user(locn1)]];
     float4 outDepthInterval [[user(locn2)]];
     uint outSlot [[user(locn3)]];
@@ -79,40 +79,56 @@ struct main0_out
 };
 
 static inline __attribute__((always_inline))
-float2 spritePosition(thread const float4& rect, thread const float& alpha, thread const float4& depthInterval, thread float2& uv)
+float2 spriteRowOrigin(thread float4& rect, thread const float& alpha, thread const float& row)
 {
-    float2 pixel = rect.xy + (uv * rect.zw);
     if (alpha < 0.0)
     {
-        pixel.x += (((1.0 + alpha) * rect.w) * (1.0 - uv.y));
+        rect.x += (((1.0 + alpha) * rect.w) * (1.0 - row));
+    }
+    return rect.xy;
+}
+
+static inline __attribute__((always_inline))
+float2 spritePosition(thread const float4& rect, thread const float& alpha, thread const float4& depthInterval, thread float2& uv)
+{
+    float4 param = rect;
+    float param_1 = alpha;
+    float param_2 = uv.y;
+    float2 _60 = spriteRowOrigin(param, param_1, param_2);
+    float2 pixel = _60 + (uv * rect.zw);
+    bool _67 = alpha >= 0.0;
+    bool _75;
+    if (_67)
+    {
+        _75 = depthInterval.x < depthInterval.y;
     }
     else
     {
-        bool _56 = depthInterval.x < depthInterval.y;
-        bool _63;
-        if (_56)
-        {
-            _63 = depthInterval.z != 0.0;
-        }
-        else
-        {
-            _63 = _56;
-        }
-        bool _69;
-        if (_63)
-        {
-            _69 = rect.z > 0.0;
-        }
-        else
-        {
-            _69 = _63;
-        }
-        if (_69)
-        {
-            float edge = ceil(pixel.x - 0.5);
-            uv.x += ((edge - pixel.x) / rect.z);
-            pixel.x = edge;
-        }
+        _75 = _67;
+    }
+    bool _82;
+    if (_75)
+    {
+        _82 = depthInterval.z != 0.0;
+    }
+    else
+    {
+        _82 = _75;
+    }
+    bool _88;
+    if (_82)
+    {
+        _88 = rect.z > 0.0;
+    }
+    else
+    {
+        _88 = _82;
+    }
+    if (_88)
+    {
+        float edge = ceil(pixel.x - 0.5);
+        uv.x += ((edge - pixel.x) / rect.z);
+        pixel.x = edge;
     }
     return pixel;
 }
@@ -127,36 +143,31 @@ vertex main0_out main0(constant SpriteMipBatch& batch [[buffer(0)]], uint gl_Ver
     sprite.dimensions = batch.sprites[out.outSlot].dimensions;
     sprite.depthInterval = batch.sprites[out.outSlot].depthInterval;
     sprite.tint = batch.sprites[out.outSlot].tint;
-    float2 uv = _137[index % 6u];
+    float2 uv = _156[index % 6u];
     float4 param = sprite.rect;
     float param_1 = sprite.tint.w;
     float4 param_2 = sprite.depthInterval;
     float2 param_3 = uv;
-    float2 _156 = spritePosition(param, param_1, param_2, param_3);
+    float2 _175 = spritePosition(param, param_1, param_2, param_3);
     uv = param_3;
-    float2 pixel = _156;
+    float2 pixel = _175;
     out.gl_Position = float4(((pixel.x / batch.canvas.x) * 2.0) - 1.0, 1.0 - ((pixel.y / batch.canvas.y) * 2.0), 0.0, 1.0);
-    float _186;
-    if (sprite.dimensions.x < 0.0)
-    {
-        _186 = 1.0 - uv.x;
-    }
-    else
-    {
-        _186 = uv.x;
-    }
-    out.outUV = float2(_186, uv.y);
-    float4 _203;
+    float4 param_4 = sprite.rect;
+    float param_5 = sprite.tint.w;
+    float param_6 = uv.y;
+    float2 _210 = spriteRowOrigin(param_4, param_5, param_6);
+    out.outRect = float4(_210, float2(1.0) / sprite.rect.zw);
+    float4 _225;
     if (sprite.tint.w < 0.0)
     {
-        _203 = float4(sprite.tint.xyz, 1.0);
+        _225 = float4(sprite.tint.xyz, 1.0);
     }
     else
     {
-        _203 = sprite.tint;
+        _225 = sprite.tint;
     }
-    out.outTint = _203;
+    out.outTint = _225;
     out.outDepthInterval = sprite.depthInterval;
-    out.outDimensions = abs(sprite.dimensions);
+    out.outDimensions = sprite.dimensions;
     return out;
 }
