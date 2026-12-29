@@ -193,7 +193,7 @@ float lampWarmth(vec3 light) {
 }
 
 vec4 rainLight(vec3 light, float flash) {
-    float warm = lampWarmth(light);
+    float warm = lampWarmth(light) * smoothstep(0.01, 0.13, light.r - light.b);
     float energy = clamp(dot(light, LUMA) + 0.28 * warm + flash, 0.0, 1.0);
     vec3 cool = mix(vec3(0.77, 0.87, 0.96), vec3(0.43, 0.58, 0.82), ambient.weather.w);
     vec3 tint = mix(cool, vec3(1.0, 0.66, 0.31), warm);
@@ -390,11 +390,11 @@ vec4 fallingRain(vec2 pixel, float scale, float time, float rain, vec4 surfPos, 
                                : (scene.y + 40.0 * ambient.contact.w) / 16.0;
     }
     float groundZ = (16.0 * groundD - scene.y) / 40.0;
-    float wind = clamp(0.16 + ambient.tone.y, -0.42, 0.42);
+    float wind = clamp(ambient.tone.y * (3.4 + 3.2 * rain), -0.38, 0.38);
     const int layers = 5;
     const float maxHeight = 2.6 * STORY_HEIGHT;
     const float spacing = maxHeight * 40.0 / (16.0 * float(layers));
-    const float laneWidth = 13.33;
+    const float laneWidth = 8.6;
     float first = floor(groundD / spacing) + 1.0;
     float coverage = 0.0;
     float strongest = 0.0;
@@ -405,24 +405,25 @@ vec4 fallingRain(vec2 pixel, float scale, float time, float rain, vec4 surfPos, 
         float height = (16.0 * depth - scene.y) / 40.0;
         if (!terrain && depth + 0.8 * height <= surfPos.z) continue;
         float layer = hash12(vec2(plane, 3.4));
-        float slope = wind * (0.78 + 0.44 * layer);
+        float slope = wind * (0.72 + 0.52 * layer) + 0.035 * (layer - 0.5);
         float lane = (scene.x + slope * height * 40.0) / laneWidth + layer * 9.7;
         vec2 column = vec2(floor(lane), plane);
-        float rate = 6.6 + 3.4 * hash12(column + 7.3);
-        float cycle = (height + time * rate) * 0.25 + hash12(column + 32.7);
-        float trail = fract(cycle) * 4.0;
-        if (trail > 0.98) continue;
+        float rate = 5.2 + 3.9 * hash12(column + 7.3);
+        float cycle = (height + time * rate) / 2.85 + hash12(column + 32.7);
+        float trail = fract(cycle) * 2.85;
+        if (trail > 0.76) continue;
         vec2 event = column + vec2(floor(cycle), -floor(cycle) * 0.73);
-        trail -= 0.52 * hash12(event + 1.3);
+        trail -= 0.38 * hash12(event + 1.3);
         float size = hash12(event + 19.7);
-        float span = 0.20 + 0.25 * size;
+        float span = (0.10 + 0.17 * size * size) * (0.70 + 0.055 * rate);
         if (trail < 0.0 || trail >= span) continue;
-        float density = smoothstep(0.0, 0.14, 0.15 + 0.88 * rain - hash12(event + 34.8));
+        float density = smoothstep(0.0, 0.17, 0.20 + 0.92 * rain - hash12(event + 34.8));
         if (density <= 0.0) continue;
         float t = trail / span;
         float dx = (fract(lane) - 0.12 - 0.76 * hash12(event + 9.1)) * laneWidth;
-        float radius = (0.36 + 0.23 * size) * (1.0 - 0.56 * t) * sqrt(scale);
-        float line = 1.0 - smoothstep(max(0.0, radius - 0.60), radius + 0.60, abs(dx) * scale);
+        float radius = (0.24 + 0.18 * size) * (1.0 - 0.28 * t) * sqrt(scale);
+        float line = (1.0 - smoothstep(max(0.0, radius - 0.72), radius + 0.72, abs(dx) * scale))
+                   * min(1.0, radius * 2.1);
         if (line <= 0.005) continue;
         float u = (scene.x - dx + slope * trail * 40.0) / 32.0;
         vec3 drop = vec3(0.5 * (depth + u), 0.5 * (depth - u), height - trail);
@@ -435,11 +436,11 @@ vec4 fallingRain(vec2 pixel, float scale, float time, float rain, vec4 surfPos, 
             vec2 upstream = drop.xy - vec2(1.0, -1.0) * (slope * (40.0 / 64.0) * (eave - drop.z));
             if (rainSurface(upstream, groundZ, false) >= eave - 0.06) clearance = 0.0;
         }
-        float visibility = smoothstep(0.0, 0.10, clearance)
+        float visibility = smoothstep(0.0, 0.32, clearance)
                          * (1.0 - smoothstep(STORY_HEIGHT, maxHeight, height - groundZ));
-        float taper = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.08, 1.0, t));
-        float glint = 1.0 - smoothstep(0.0, 0.19, abs(t - 0.19));
-        float weight = line * (taper + 0.34 * glint) * visibility * density * (0.50 + 0.50 * size);
+        float taper = smoothstep(0.0, 0.11, t) * (1.0 - smoothstep(0.24, 1.0, t));
+        float glint = 1.0 - smoothstep(0.0, 0.13, abs(t - 0.14));
+        float weight = line * (taper + 0.14 * glint) * visibility * density * (0.40 + 0.42 * size);
         if (weight > strongest) {
             head = drop;
             strongest = weight;
@@ -473,8 +474,22 @@ bool pavedGround(vec2 camera, vec2 lot) {
         bool waterOrSidewalk = (bits & (0x20 | 0x80)) != 0;
         return paved && !waterOrSidewalk;
     }
-    ivec2 tile = ivec2(floor(camera + ambient.frame.w));
-    return (maskCatAt(tile, 2, 0) & 0xB0) == 0x10;
+    vec2 at = camera + ambient.frame.w;
+    int bits = maskCatAt(ivec2(floor(at)), 2, 0);
+    if ((bits & 0xB0) != 0x10) return false;
+    int part = bits & 7;
+    if (part == 0) return true;
+    vec2 toward = part == 1 ? vec2(1.0, -1.0) : part == 2 ? vec2(-1.0, 1.0) : part == 3 ? vec2(-1.0) : vec2(1.0);
+    return dot(fract(at) - 0.5, toward) >= 0.0;
+}
+
+float sprayBead(vec2 point, vec2 velocity, float age, float width) {
+    float flight = min(age * 1.5, 1.0);
+    vec2 d = point - velocity * vec2(flight, flight * (1.0 - flight));
+    float settle = smoothstep(0.52, 0.78, age);
+    d *= mix(vec2(1.0, 0.86), vec2(0.65, 1.22), settle);
+    float fade = smoothstep(0.0, 0.10, age) * (1.0 - smoothstep(0.24, 1.0, age));
+    return (1.0 - smoothstep(0.0, width, length(d))) * fade;
 }
 
 vec4 rainImpacts(vec2 pixel, float scale, float time, float rain, float water, vec4 surfPos, vec3 localLight, float flash) {
@@ -491,45 +506,55 @@ vec4 rainImpacts(vec2 pixel, float scale, float time, float rain, float water, v
     float ripple = 0.0;
     float trough = 0.0;
     for (int layer = 0; layer < 2; layer++) {
-        float frequency = layer == 0 ? 1.32 : 2.15;
-        vec2 g = lot * frequency + float(layer) * vec2(17.3, 9.1);
+        float frequency = layer == 0 ? 1.28 : 2.19;
+        mat2 basis = layer == 0 ? mat2(0.8, 0.6, -0.6, 0.8) : mat2(0.96, -0.28, 0.28, 0.96);
+        vec2 g = basis * lot * frequency + float(layer) * vec2(17.3, 9.1);
         vec2 cell = floor(g);
         float seed = hash12(cell + 37.5 * float(layer));
-        float phase = time * (1.12 + 0.67 * seed) + seed * 23.7;
-        vec2 event = cell + vec2(floor(phase), 41.9 * float(layer));
-        if (hash12(event + 3.1) > rain * (0.28 + 0.34 * pool)) continue;
+        float rate = (layer == 0 ? 1.04 : 1.46) + 0.45 * seed;
+        float phase = time * rate + seed * 23.7;
+        vec2 event = cell + floor(phase) * vec2(1.37, -2.91);
+        if (hash12(event + 3.1) > rain * (0.32 + 0.24 * pool)) continue;
         float t = fract(phase);
-        if (t > 0.26 && pool < 0.08) continue;
-        vec2 d = fract(g) - 0.33 - 0.34 * vec2(hash12(event + 7.9), hash12(event + 31.4));
+        float age = t / rate;
+        if (age > 0.32 && pool < 0.08) continue;
+        vec2 jitter = vec2(hash12(event + 7.9), hash12(event + 31.4));
+        vec2 d = (fract(g) - 0.31 - 0.38 * jitter) * basis;
         float r = length(d);
-        if (r > 0.33) continue;
+        if (r > 0.31) continue;
         vec2 view = cameraFromLot(d) - cameraFromLot(vec2(0.0));
         vec2 iso = vec2(view.x - view.y, view.x + view.y) * 0.707107;
-        float aa = frequency / (32.0 * scale);
+        float px = frequency / (45.255 * scale);
         float lean = 2.0 * hash12(event + 56.4) - 1.0;
-        if (t < 0.26) {
-            float hop = t / 0.26;
-            float lift = (0.25 + 0.15 * seed) * hop * (1.0 - hop);
-            vec2 spray = vec2(iso.x - lean * 0.11 * hop, 0.5 * iso.y + lift);
-            spray.x += lean * spray.y * 0.5;
-            spray.y *= 0.56 + 0.44 * hop;
-            float width = 0.012 * frequency + 0.46 * aa;
-            splash += (1.0 - smoothstep(0.0, width, length(spray))) * (1.0 - hop);
+        float mass = hash12(event + 11.6);
+        float lifetime = 0.23 + 0.09 * mass;
+        if (age < lifetime) {
+            vec2 point = vec2(iso.x, 0.5 * iso.y);
+            float width = frequency * (0.0045 + 0.0025 * mass) + 0.68 * px;
+            float lift = 0.085 + 0.12 * mass;
+            float side = 0.075 * lean + 0.18 * ambient.tone.y;
+            float spray = sprayBead(point, vec2(side, -lift), age / lifetime, width);
+            if (pool > 0.08 && mass > 0.48)
+                spray = max(spray, 0.64 * sprayBead(point, vec2(-side * 0.83, -lift * 0.62), age / (0.78 * lifetime), width * 0.88));
+            splash += spray * (0.42 + 0.33 * mass + 0.15 * pool);
         }
         if (pool < 0.08) continue;
-        float radius = (0.22 + 0.08 * seed) * (1.0 - (1.0 - t) * (1.0 - t));
+
+        float radius = (0.14 + 0.085 * mass) * t * (1.72 - 0.72 * t);
         vec2 dir = iso / max(r, 0.001);
-        float width = max(0.014 * frequency, aa * (0.76 + 0.64 * abs(dir.y)));
-        float rim = 1.0 - smoothstep(0.0, width, abs(r - radius));
-        float facing = dot(dir, normalize(vec2(lean * 0.95, 1.0)));
-        float arc = smoothstep(0.39, 0.97, abs(facing));
-        float fade = smoothstep(0.02, 0.18, t) * (1.0 - smoothstep(0.18, 0.92, t));
-        float glint = arc * fade * mix(0.27, 1.0, smoothstep(-0.2, 0.2, facing));
-        ripple += rim * glint;
-        trough += (1.0 - smoothstep(0.0, width, abs(r - radius + width))) * glint;
+        float width = 0.0065 * frequency + px * (0.65 + 0.58 * abs(dir.y));
+        float offset = (r - radius) / width;
+        float crest = 1.0 - smoothstep(0.0, 1.0, abs(offset));
+        float shadow = 1.0 - smoothstep(0.0, 1.2, abs(offset + 1.05));
+        float facing = dot(dir, normalize(vec2(lean * 0.76, 1.0)));
+        float glint = 0.08 + 0.92 * facing * facing * (0.72 + 0.28 * facing);
+        float fade = smoothstep(0.02, 0.16, t) * (1.0 - smoothstep(0.18, 0.90, t));
+        float energy = fade * (0.62 + 0.38 * mass);
+        ripple += energy * glint * crest;
+        trough += energy * (1.08 - 0.54 * glint) * shadow;
     }
-    float strength = (0.25 * splash + 0.30 * ripple * pool) * zoomFade;
-    float shade = 0.12 * trough * pool * zoomFade;
+    float strength = (0.13 * splash + 0.070 * ripple * pool) * zoomFade;
+    float shade = 0.078 * trough * pool * zoomFade;
     if (strength + shade < 0.002) return vec4(0.0);
     if (!ground) {
         float roofKey;

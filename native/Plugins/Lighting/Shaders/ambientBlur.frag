@@ -9,6 +9,7 @@ layout(set = 2, binding = 2) uniform sampler2D groundMap;
 layout(set = 2, binding = 3) uniform sampler2D liftMap;
 layout(set = 2, binding = 4) uniform sampler2D simMaskMap;
 layout(set = 2, binding = 5) uniform sampler2D previousLightMap;
+layout(set = 2, binding = 6) uniform sampler2D builtSurfaceMap;
 #include "ambientUniforms.glsl"
 layout(location = 0) out vec4 color;
 
@@ -16,6 +17,7 @@ const float DEPTH_UNIT = 27.712813;
 
 struct SurfaceSample {
     vec3 lot;
+    vec2 wallNormal;
     float z;
     float soft;
     int cls;
@@ -24,6 +26,7 @@ struct SurfaceSample {
 SurfaceSample surfaceSampleAt(ivec2 pixel, bool hasLift, bool hasSimMask) {
     SurfaceSample s;
     s.lot = vec3(0.0);
+    s.wallNormal = vec2(0.0);
     s.z = -1.0e5;
     s.soft = 0.0;
     s.cls = -1;
@@ -75,8 +78,10 @@ SurfaceSample surfaceSampleAt(ivec2 pixel, bool hasLift, bool hasSimMask) {
         key = surface.x + surface.y + 0.8 * surface.z;
     }
 
-    if (cls == 0 && hasSimMask) {
-        s.soft = max(s.soft, texelFetch(simMaskMap, pixel, 0).r * 0.65);
+    if (cls == 0) {
+        vec4 built = texelFetch(builtSurfaceMap, pixel, 0);
+        if (int(built.a * 4.0 + 0.5) == 2) s.wallNormal = built.xy * 2.0 - 1.0;
+        if (hasSimMask) s.soft = max(s.soft, texelFetch(simMaskMap, pixel, 0).r * 0.65);
     }
 
     s.lot = surface;
@@ -106,6 +111,8 @@ bool reconstructPlane(SurfaceSample c, SurfaceSample l, SurfaceSample r, Surface
 }
 
 float effectiveDepthDelta(SurfaceSample here, SurfaceSample tap, bool isPlanar, vec3 nLot, vec2 deltaPx, float scale, float localTol) {
+    vec2 turn = here.wallNormal - tap.wallNormal;
+    if (dot(turn, turn) > 1.5) return 1.0e5;
     float rawDz = abs(tap.z - here.z);
     float minSoft = min(here.soft, tap.soft);
     if (isPlanar && tap.cls == here.cls) {

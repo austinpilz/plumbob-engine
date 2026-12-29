@@ -566,15 +566,10 @@ public sealed class ObjectRegistry
             else unreadable.Add((file.Source, "Missing or incompatible object template"));
         }
         IffFile? uiText = null;
-        foreach (var folder in new[] { Resolve(game, "GameData"), game })
+        foreach (var uiTextPath in CoreGameFiles.UiTextFiles(game))
         {
-            if (folder is null || !Directory.Exists(folder)) continue;
-            var uiTextPath = Directory.EnumerateFiles(folder)
-                .FirstOrDefault(path => string.Equals(Path.GetFileName(path), "UIText.iff", StringComparison.OrdinalIgnoreCase));
-            if (uiTextPath is null) continue;
-            try { uiText = new IffFile(File.ReadAllBytes(uiTextPath), uiTextPath); }
+            try { uiText = IffFile.Open(uiTextPath); break; }
             catch (ResourceFormatException error) { unreadable.Add((uiTextPath, error.Message)); }
-            break;
         }
         var registry = new ObjectRegistry(entries, byGuid, folders, archives, unreadable, gameEditionMask, uiText, game,
             pins.Count > 0 ? pins.ToArray() : null);

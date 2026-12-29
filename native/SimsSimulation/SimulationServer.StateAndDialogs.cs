@@ -287,31 +287,23 @@ internal sealed partial class SimulationServer
             floorSoundCodes = [];
             try
             {
-                var gameData = Path.Combine(game, "GameData");
-                if (!Directory.Exists(gameData)) gameData = game;
-                if (Directory.Exists(gameData))
+                if (FloorCatalog.TryOpenCoreIff(game, "floors.iff") is { } globals)
                 {
-                    var floorPath = Directory.EnumerateFiles(gameData).FirstOrDefault(path =>
-                        Path.GetFileName(path).Equals("floors.iff", StringComparison.OrdinalIgnoreCase));
-                    if (floorPath is not null)
+                    for (ushort id = 1; id <= 29; id++)
                     {
-                        var globals = IffFile.Open(floorPath);
-                        for (ushort id = 1; id <= 29; id++)
-                        {
-                            if (ReadNonEmptyFloorSoundCode(globals, id, (ushort)(id + 256)) is { } code)
-                                floorSoundCodes[id] = code;
-                        }
+                        if (ReadNonEmptyFloorSoundCode(globals, id, (ushort)(id + 256)) is { } code)
+                            floorSoundCodes[id] = code;
                     }
-                    foreach (var entry in FloorCatalog.DynamicEntries(game))
+                }
+                foreach (var entry in FloorCatalog.DynamicEntries(game))
+                {
+                    try
                     {
-                        try
-                        {
-                            var iff = entry.Open();
-                            if (ReadNonEmptyFloorSoundCode(iff, 1, 257) is { } code)
-                                floorSoundCodes[(ushort)entry.PatternId] = code;
-                        }
-                        catch { }
+                        var iff = entry.Open();
+                        if (ReadNonEmptyFloorSoundCode(iff, 1, 257) is { } code)
+                            floorSoundCodes[(ushort)entry.PatternId] = code;
                     }
+                    catch { }
                 }
             }
             catch { }
@@ -1564,7 +1556,8 @@ internal sealed partial class SimulationServer
         if (CutawaySimTile() is not { } tile || world is null || !world.LotRoomMaps.TryGetValue(viewLevel, out var map) ||
             tile.X >= map.Width || tile.Y >= map.Height) return -1;
         var room = map.RoomAt(tile.X, tile.Y);
-        return map.IsOutside(room) ? ((long)tile.X << 40) | ((long)tile.Y << 20) | room : room;
+        return room == RoomMap.NoRoom || map.IsOutside(room)
+            ? ((long)tile.X << 40) | ((long)tile.Y << 20) | room : room;
     }
 
     private void InitializeViewLevelFromSelectedSim()
@@ -1599,23 +1592,17 @@ internal sealed partial class SimulationServer
             if (world is not null && world.LotRoomMaps.TryGetValue(viewLevel, out var roomMap) &&
                 cutawayX < roomMap.Width && cutawayY < roomMap.Height)
             {
-                var cutawayCamera = new LotCamera(cameraOrientation, LotWidth, LotHeight);
-                var hoveredRoom = roomMap.RoomAt(cutawayX, cutawayY);
-                if (hoveredRoom != RoomMap.NoRoom &&
-                    (!wallpaperBuildToolActive || !roomMap.IsOutside(hoveredRoom)) &&
-                    !cutawayRooms.Contains(hoveredRoom))
+                var room = roomMap.RoomAt(cutawayX, cutawayY);
+                if (!wallpaperBuildToolActive && (room == RoomMap.NoRoom || roomMap.IsOutside(room)))
                 {
-                    cutawayRooms.Add(hoveredRoom);
-                    if (cutawayRooms.Count > 3) cutawayRooms.RemoveAt(0);
+                    var camera = new LotCamera(cameraOrientation, LotWidth, LotHeight);
+                    room = SceneExporter.CutawayProbeRoom(roomMap, camera, LotWidth, cutawayX, cutawayY, cutawayZoom);
                 }
-                if (!wallpaperBuildToolActive)
+                if (room != RoomMap.NoRoom && !roomMap.IsOutside(room))
                 {
-                    var probeRoom = SceneExporter.CutawayProbeRoom(roomMap, cutawayCamera, LotWidth, cutawayX, cutawayY, cutawayZoom);
-                    if (probeRoom != RoomMap.NoRoom && !cutawayRooms.Contains(probeRoom))
-                    {
-                        cutawayRooms.Add(probeRoom);
-                        if (cutawayRooms.Count > 3) cutawayRooms.RemoveAt(0);
-                    }
+                    cutawayRooms.Remove(room);
+                    cutawayRooms.Add(room);
+                    if (cutawayRooms.Count > 3) cutawayRooms.RemoveAt(0);
                 }
             }
         }

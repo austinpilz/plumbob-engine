@@ -9,7 +9,7 @@ internal static class SceneLighting
     internal record RGB(byte R, byte G, byte B);
     internal readonly record struct Room(int Id, bool Outside, int Ambient, int Daylight, byte R, byte G, byte B);
     internal record State(RGB Outside, Room[] Rooms, RGB Backdrop, int Minutes, int Phase, Light[]? Lights = null,
-        Window[]? Windows = null);
+        Window[]? Windows = null, SimsNative.Plugins.PluginVehiclePose[]? Vehicles = null);
     internal record Light(float X, float Y, float Toward, int Strength, int Level, bool Fire = false);
     internal record Window(int X, int Y, int Level, int Side = -1);
 

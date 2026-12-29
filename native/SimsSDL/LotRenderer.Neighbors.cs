@@ -42,6 +42,8 @@ public sealed partial class LotRenderer
         ClearNeighborWindows();
         _neighborLotsOrientation = -1;
         _neighborLotsHouse = -1;
+        _widerSurroundings.Clear();
+        _pausedLot = default;
         _neighborLotsGeneration++;
     }
 

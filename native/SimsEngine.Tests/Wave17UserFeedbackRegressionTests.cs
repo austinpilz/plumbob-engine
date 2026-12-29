@@ -1521,6 +1521,115 @@ public sealed class Wave17UserFeedbackRegressionTests
         }
     }
 
+    [Fact]
+    public void NestedCoreFilesLoadFromObjectsAcrossSimulationAndClient()
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var data = Directory.CreateDirectory(Path.Combine(root, "gaMeData")).FullName;
+            var objects = Directory.CreateDirectory(Path.Combine(data, "oBjECts")).FullName;
+            var ui = Directory.CreateDirectory(Path.Combine(root, "UIGraphics")).FullName;
+            File.WriteAllBytes(Path.Combine(ui, "UIGraphics.far"), BuildFarArchive());
+            var strings = new ChunkBuilder().S16(-3).S16(1).U8(1).CString("42").CString("").ToArray();
+            var build = BuildSingleOrMultiChunkIff(
+                ("STR#", 0x81, strings), ("STR#", 0x82, strings), ("STR#", 0x83, strings));
+            var text = BuildSingleOrMultiChunkIff(("STR#", 0xa0, strings));
+            File.WriteAllBytes(Path.Combine(objects, "buILD.iff"), build);
+            File.WriteAllBytes(Path.Combine(objects, "UiTeXt.IFF"), text);
+            File.WriteAllBytes(Path.Combine(objects, "WALLS.iff"), BuildSingleOrMultiChunkIff(("SPR#", 1793, [0])));
+            File.WriteAllBytes(Path.Combine(objects, "Floors.IFF"), BuildSingleOrMultiChunkIff(("SPR2", 257, [0])));
+            Assert.Null(BuildingDiagnostics.CheckInstallation(root));
+            Assert.Equal(42, WallCatalog.Open(root).Price(1));
+            Assert.Equal(Path.Combine(objects, "WALLS.iff"), FloorCatalog.TryOpenCoreIff(data, "walls.iff")!.Source);
+            Assert.Equal("42", ObjectRegistry.ScanPeopleOnly(root).UiTextString(0xa0, 0, 1));
+            Assert.Equal("42", ObjectCatalog.LoadCatalogRatingStrings(root, 1)!.Single());
+            var content = new GameContent(root);
+            Assert.Equal(text, content.Read("GameData/UIText.iff"));
+            Assert.Equal(build, content.Read("GameData/Build.iff"));
+
+            var incomplete = Directory.CreateDirectory(Path.Combine(root, "incomplete")).FullName;
+            Directory.CreateDirectory(Path.Combine(incomplete, "UIGraphics"));
+            File.WriteAllBytes(Path.Combine(incomplete, "UIGraphics", "UIGraphics.far"), BuildFarArchive());
+            var missingArt = LotThumbnailGenerator.ComputeAssetFingerprint(new GameContent(incomplete));
+            var installedArt = LotThumbnailGenerator.ComputeAssetFingerprint(content);
+            Assert.NotEqual(missingArt, installedArt);
+            Assert.Equal(installedArt, LotThumbnailGenerator.ComputeAssetFingerprint(content));
+        }
+        finally
+        {
+            DeleteTempTree(root);
+        }
+    }
+
+    [Fact]
+    public void NestedCoreFilesDoNotOverrideNormalFilesOrReadSetupBackups()
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var data = Directory.CreateDirectory(Path.Combine(root, "GameData")).FullName;
+            var objects = Directory.CreateDirectory(Path.Combine(data, "Objects")).FullName;
+            var backup = Directory.CreateDirectory(Path.Combine(root, "SeasonsSetup", "backup", "GameData")).FullName;
+            var bytes = BuildSingleOrMultiChunkIff(("STR#", 0x82, [0]));
+            File.WriteAllBytes(Path.Combine(backup, "UIText.iff"), bytes);
+            Assert.Empty(CoreGameFiles.UiTextFiles(root));
+            foreach (var name in new[] { "Build.iff", "UIText.iff", "walls.iff" })
+                File.WriteAllBytes(Path.Combine(objects, name), bytes);
+            File.WriteAllBytes(Path.Combine(data, "Build.iff"), bytes);
+            File.WriteAllBytes(Path.Combine(data, "UIText.iff"), bytes);
+            File.WriteAllBytes(Path.Combine(data, "art.far"), BuildFarArchive(("walls.iff", bytes)));
+            Assert.Equal(Path.Combine(data, "Build.iff"), FloorCatalog.TryOpenCoreIff(root, "Build.iff")!.Source);
+            Assert.Equal(Path.Combine(data, "UIText.iff"), CoreGameFiles.UiTextFiles(root).First());
+            Assert.Contains("art.far", FloorCatalog.TryOpenCoreIff(root, "walls.iff")!.Source);
+        }
+        finally
+        {
+            DeleteTempTree(root);
+        }
+    }
+
+    [Fact]
+    public void BuildingDiagnosticsDistinguishMissingDamagedAndArchivedFiles()
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var data = Directory.CreateDirectory(Path.Combine(root, "gAMeData")).FullName;
+            File.WriteAllBytes(Path.Combine(data, "WALLS.IFF"), [1, 2, 3]);
+            File.WriteAllBytes(Path.Combine(data, "Build.iff"), BuildSingleOrMultiChunkIff(
+                ("STR#", 0x82, [0]), ("STR#", 0x83, [0])));
+            var missing = FloorCatalog.InspectCoreIff(root, "floors.iff");
+            Assert.Null(missing.File);
+            Assert.Empty(missing.Errors);
+            var damaged = FloorCatalog.InspectCoreIff(root, "walls.iff");
+            Assert.Null(damaged.File);
+            Assert.Contains(damaged.Errors, error => error.Contains("WALLS.IFF"));
+            var warning = BuildingDiagnostics.CheckInstallation(root);
+            Assert.Contains("walls.iff", warning);
+            Assert.Contains("floors.iff", warning);
+            Assert.DoesNotContain("Build.iff", warning);
+
+            var packed = Directory.CreateDirectory(Path.Combine(root, "packed", "GameData")).FullName;
+            File.WriteAllBytes(Path.Combine(packed, "walls.iff"), [0]);
+            File.WriteAllBytes(Path.Combine(packed, "art.FAR"), BuildFarArchive(
+                (@"art\Walls.iff", BuildSingleOrMultiChunkIff(("SPR#", 1793, [0]))),
+                ("Floors.iff", BuildSingleOrMultiChunkIff(("SPR2", 257, [0]))),
+                ("BUILD.iff", BuildSingleOrMultiChunkIff(("STR#", 0x82, [0]), ("STR#", 0x83, [0])))));
+            Assert.Equal(3, FarArchive.ReadIndex(Path.Combine(packed, "art.FAR"), 1024).Count);
+            Assert.Throws<ResourceFormatException>(() => FarArchive.ReadIndex(Path.Combine(packed, "art.FAR"), 1));
+            Assert.Null(BuildingDiagnostics.CheckInstallation(packed));
+            var fallback = FloorCatalog.InspectCoreIff(packed, "walls.iff");
+            Assert.Single(fallback.Errors);
+            Assert.Contains("art.FAR", fallback.File!.Source);
+            Assert.Same(fallback.File, FloorCatalog.TryOpenCoreIff(packed, "WALLS.IFF"));
+        }
+        finally
+        {
+            DeleteTempTree(root);
+        }
+    }
+
     private static byte[] BuildFarArchive(params (string Name, byte[] Bytes)[] entries)
     {
         using var data = new MemoryStream();

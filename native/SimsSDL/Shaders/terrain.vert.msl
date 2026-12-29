@@ -69,15 +69,53 @@ vertex main0_out main0(constant Quad& quad [[buffer(0)]], const device Vertices&
     out.outCoordinate = vertex0.position;
     out.outLight = vertex0.color;
     out.outDark = vertex0.dark;
-    if (vertex0.color.w < 0.0)
+    if (vertex0.color.w > 1.0)
     {
-        float2 _126 = (-float2(vertex0.color.w, vertex0.dark.w)) - float2(1.0);
-        out.outColor.x = _126.x;
-        out.outColor.y = _126.y;
-        out.outDark.w = vertex0.grass.y;
+        out.outLight.w = 1.0;
+        out.outColor.w = quad.tint.w;
+        out.outDark.w = 1.0;
+    }
+    else
+    {
+        if (vertex0.color.w < 0.0)
+        {
+            float2 _139 = (-float2(vertex0.color.w, vertex0.dark.w)) - float2(1.0);
+            out.outColor.x = _139.x;
+            out.outColor.y = _139.y;
+            out.outDark.w = vertex0.grass.y;
+        }
     }
     out.outTint = quad.tint;
     out.outGrass = vertex0.grass.x;
-    out.outDetail = float4(quad.uvRect.xy, 0.999599993228912353515625, 0.99989998340606689453125);
+    bool _158 = quad.uvRect.z > 0.0;
+    bool _164;
+    if (_158)
+    {
+        _164 = vertex0.dark.w > 0.0;
+    }
+    else
+    {
+        _164 = _158;
+    }
+    bool _170;
+    if (_164)
+    {
+        _170 = vertex0.dark.w < 1.0;
+    }
+    else
+    {
+        _170 = _164;
+    }
+    bool lawn = _170;
+    float _173;
+    if (lawn)
+    {
+        _173 = -quad.uvRect.x;
+    }
+    else
+    {
+        _173 = quad.uvRect.x;
+    }
+    out.outDetail = float4(_173, quad.uvRect.y, 0.999599993228912353515625, 0.99989998340606689453125);
     return out;
 }

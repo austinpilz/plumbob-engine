@@ -1619,11 +1619,21 @@ public sealed class GraphicsUiE2ETests
             float elevation = projected.Y - scene.OriginY!.Value - corner.Y;
             Assert.Equal(camera.Depth(lawn % width, lawn / width, elevation / 40f), corner.GrassDepth, 6);
             Assert.Equal(corner.GrassDepth, jsonScene.TerrainVertices![lawn * 6].GrassDepth);
+            Assert.Contains(terrain, vertex => vertex.GrassHalf is >= 1 and <= 4);
             foreach (var mesh in scene.Meshes!)
             {
                 if (mesh.Floor is not { Level: 1 } floor) continue;
                 int start = (floor.Y * width + floor.X) * 6;
-                for (int i = 0; i < 6; i++) Assert.Equal(1f, terrain[start + i].GrassDepth);
+                for (int i = start; i < start + 6; i++)
+                {
+                    if (terrain[i].GrassHalf == 0) Assert.Equal(1f, terrain[i].GrassDepth);
+                    else
+                    {
+                        Assert.Contains((floor.Half, (int)terrain[i].GrassHalf), new[] { (1, 2), (2, 1), (3, 4), (4, 3) });
+                        Assert.Equal(terrain[i].GrassHalf, jsonScene.TerrainVertices![i].GrassHalf);
+                        Assert.InRange(terrain[i].GrassDepth, 0.001f, 0.999f);
+                    }
+                }
             }
 
             var firstAvatarMesh = scene.Meshes!.First(m => m.ObjectID > 0 && m.Floor is null && m.Roof is null);

@@ -721,10 +721,10 @@ internal sealed class StockFinishes
         Add(0, ["Ivory", "Deep grey", "Bright olive"], 0x2ecdb068);
 
         Add(0, ["Ivory", "Sky", "Rich rose"], 0xd7404661);
-        Add(0, ["Deep brick", "Rich cocoa", "Deep stone"], 0x5e9e42fc);
+        Add(0, ["Rich brick", "Chestnut", "Deep denim"], 0x5e9e42fc);
         Add(0, ["Rich walnut", "Soft honey", "Deep brick"], 0x112039a0);
 
-        Add(2, ["Deep grey", "Deep cocoa", "Deep rose"], 0x3dcc1abe);
+        Add(2, ["Deep grey", "Rich jade", "Deep berry"], 0x3dcc1abe);
         Register(new(
             (0, ["Light honey", "Bright olive", "Sky"]),
             (8, ["Bright plum", "Soft orchid", "Soft orchid"])), 0xe43a2411);

@@ -111,7 +111,9 @@ Press `Ctrl+Shift+C` and type `help` for the full list.
 
 ### Enhanced Graphics
 
-Open **Options → Graphics → Enhanced Graphics** and turn on **Enhanced Lighting** first. That unlocks **Dynamic Shadows**, **Ambient Occlusion** and the **Day / Night Cycle**. All four start off, for the classic look. Your choices are saved with the neighborhood.
+Open **Options → Graphics → Enhanced Graphics** to adjust **Enhanced Lighting**, **Dynamic Shadows**, **Ambient Occlusion**, **Day / Night Cycle** and **3D Grass**. Enhanced Lighting starts on. At night, vehicle headlights light the street and cast shadows when Dynamic Shadows is on.
+
+**3D Grass** shows individual blades in Live Mode at every zoom level. Set **Terrain Detail** to **Medium** or **High** to see it.
 
 ### Needs decay
 

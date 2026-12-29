@@ -1,0 +1,162 @@
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+#pragma clang diagnostic ignored "-Wmissing-braces"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+template<typename T, size_t Num>
+struct spvUnsafeArray
+{
+    T elements[Num ? Num : 1];
+
+    thread T& operator [] (size_t pos) thread
+    {
+        return elements[pos];
+    }
+    constexpr const thread T& operator [] (size_t pos) const thread
+    {
+        return elements[pos];
+    }
+
+    device T& operator [] (size_t pos) device
+    {
+        return elements[pos];
+    }
+    constexpr const device T& operator [] (size_t pos) const device
+    {
+        return elements[pos];
+    }
+
+    constexpr const constant T& operator [] (size_t pos) const constant
+    {
+        return elements[pos];
+    }
+
+    threadgroup T& operator [] (size_t pos) threadgroup
+    {
+        return elements[pos];
+    }
+    constexpr const threadgroup T& operator [] (size_t pos) const threadgroup
+    {
+        return elements[pos];
+    }
+};
+
+struct MipSprite
+{
+    float4 rect;
+    float4 dimensions;
+    float4 depthInterval;
+    float4 tint;
+};
+
+struct MipSprite_1
+{
+    float4 rect;
+    float4 dimensions;
+    float4 depthInterval;
+    float4 tint;
+};
+
+struct SpriteMipBatch
+{
+    float4 canvas;
+    MipSprite_1 sprites[4];
+};
+
+constant spvUnsafeArray<float2, 6> _137 = spvUnsafeArray<float2, 6>({ float2(0.0), float2(1.0, 0.0), float2(0.0, 1.0), float2(0.0, 1.0), float2(1.0, 0.0), float2(1.0) });
+
+struct main0_out
+{
+    float2 outUV [[user(locn0)]];
+    float4 outTint [[user(locn1)]];
+    float4 outDepthInterval [[user(locn2)]];
+    uint outSlot [[user(locn3)]];
+    float4 outDimensions [[user(locn4)]];
+    float4 gl_Position [[position]];
+};
+
+static inline __attribute__((always_inline))
+float2 spritePosition(thread const float4& rect, thread const float& alpha, thread const float4& depthInterval, thread float2& uv)
+{
+    float2 pixel = rect.xy + (uv * rect.zw);
+    if (alpha < 0.0)
+    {
+        pixel.x += (((1.0 + alpha) * rect.w) * (1.0 - uv.y));
+    }
+    else
+    {
+        bool _56 = depthInterval.x < depthInterval.y;
+        bool _63;
+        if (_56)
+        {
+            _63 = depthInterval.z != 0.0;
+        }
+        else
+        {
+            _63 = _56;
+        }
+        bool _69;
+        if (_63)
+        {
+            _69 = rect.z > 0.0;
+        }
+        else
+        {
+            _69 = _63;
+        }
+        if (_69)
+        {
+            float edge = ceil(pixel.x - 0.5);
+            uv.x += ((edge - pixel.x) / rect.z);
+            pixel.x = edge;
+        }
+    }
+    return pixel;
+}
+
+vertex main0_out main0(constant SpriteMipBatch& batch [[buffer(0)]], uint gl_VertexIndex [[vertex_id]])
+{
+    main0_out out = {};
+    uint index = uint(int(gl_VertexIndex));
+    out.outSlot = index / 6u;
+    MipSprite sprite;
+    sprite.rect = batch.sprites[out.outSlot].rect;
+    sprite.dimensions = batch.sprites[out.outSlot].dimensions;
+    sprite.depthInterval = batch.sprites[out.outSlot].depthInterval;
+    sprite.tint = batch.sprites[out.outSlot].tint;
+    float2 uv = _137[index % 6u];
+    float4 param = sprite.rect;
+    float param_1 = sprite.tint.w;
+    float4 param_2 = sprite.depthInterval;
+    float2 param_3 = uv;
+    float2 _156 = spritePosition(param, param_1, param_2, param_3);
+    uv = param_3;
+    float2 pixel = _156;
+    out.gl_Position = float4(((pixel.x / batch.canvas.x) * 2.0) - 1.0, 1.0 - ((pixel.y / batch.canvas.y) * 2.0), 0.0, 1.0);
+    float _186;
+    if (sprite.dimensions.x < 0.0)
+    {
+        _186 = 1.0 - uv.x;
+    }
+    else
+    {
+        _186 = uv.x;
+    }
+    out.outUV = float2(_186, uv.y);
+    float4 _203;
+    if (sprite.tint.w < 0.0)
+    {
+        _203 = float4(sprite.tint.xyz, 1.0);
+    }
+    else
+    {
+        _203 = sprite.tint;
+    }
+    out.outTint = _203;
+    out.outDepthInterval = sprite.depthInterval;
+    out.outDimensions = abs(sprite.dimensions);
+    return out;
+}

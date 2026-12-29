@@ -1,0 +1,548 @@
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Lawn
+{
+    float4 rect;
+    float4 canvas;
+    float4 wind;
+    float4 sun;
+    float4 tint;
+    float4 season;
+    float4 phase;
+    float4 outerGrid;
+    uint4 patches[128];
+};
+
+struct TerrainVertex
+{
+    float2 position;
+    float2 grass;
+    float4 color;
+    float4 dark;
+};
+
+struct TerrainVertex_1
+{
+    float2 position;
+    float2 grass;
+    float4 color;
+    float4 dark;
+};
+
+struct Vertices
+{
+    TerrainVertex_1 vertices[1];
+};
+
+struct main0_out
+{
+    float4 outColor [[user(locn0)]];
+    float4 outProfile [[user(locn1)]];
+    float2 outRoot [[user(locn2)]];
+    float4 gl_Position [[position]];
+};
+
+static inline __attribute__((always_inline))
+uint hash(thread const int2& point, thread const uint& salt)
+{
+    uint value = ((uint(point.x) * 2376512323u) ^ (uint(point.y) * 3625334849u)) ^ (salt * 3407524639u);
+    value ^= (value >> uint(16));
+    value *= 2146121005u;
+    value ^= (value >> uint(15));
+    value *= 2221713035u;
+    return value ^ (value >> uint(16));
+}
+
+static inline __attribute__((always_inline))
+int2 diamond(thread const uint& index, thread const int& size, constant Lawn& lawn)
+{
+    uint total = uint(size * size);
+    bool front = index >= (total / 2u);
+    uint _107;
+    if (front)
+    {
+        _107 = (total - 1u) - index;
+    }
+    else
+    {
+        _107 = index;
+    }
+    int n = int(_107);
+    int y = int(sqrt(float(n) * 0.5));
+    int x = (n - ((2 * y) * (y + 1))) - 1;
+    float2 right = lawn.canvas.zw;
+    int2 cell = int2(x, y);
+    if ((right.x * right.y) > 0.0)
+    {
+        int2 _165;
+        if (x < (-1))
+        {
+            _165 = int2((2 * y) - size, (((size / 2) + x) + y) + 1);
+        }
+        else
+        {
+            _165 = int2(((2 * y) + 1) - size, ((size / 2) + x) - y);
+        }
+        cell = _165;
+    }
+    int2 _199;
+    if (front != (right.y > 0.0))
+    {
+        _199 = int2(-1, size - 1) - cell;
+    }
+    else
+    {
+        _199 = cell;
+    }
+    return _199;
+}
+
+static inline __attribute__((always_inline))
+float rand01(thread const int2& point, thread const uint& salt)
+{
+    int2 param = point;
+    uint param_1 = salt;
+    return float(hash(param, param_1) & 16777215u) * 5.9604644775390625e-08;
+}
+
+static inline __attribute__((always_inline))
+float2 grassWind(thread const float2& p, constant Lawn& lawn)
+{
+    if (lawn.wind.w == 0.0)
+    {
+        return float2(0.0);
+    }
+    float2 forward = lawn.wind.xy;
+    float2 across = float2(-forward.y, forward.x);
+    float2 field = float2(dot(p, forward), dot(p, across));
+    float clock = lawn.wind.z / 3600.0;
+    float travel = (field.x * 0.125) - lawn.phase.x;
+    float curl = sin((field.y * 0.7799999713897705078125) - lawn.phase.y);
+    float swell = sin(((field.x * 0.3300000131130218505859375) + (field.y * 0.4900000095367431640625)) - lawn.phase.z);
+    float phase = (travel + (0.085000000894069671630859375 * curl)) + (0.070000000298023223876953125 * swell);
+    float d = fract(phase + 0.64999997615814208984375) - 0.64999997615814208984375;
+    float crest = smoothstep(-0.36000001430511474609375, 0.0, d) * (1.0 - smoothstep(0.0, 0.180000007152557373046875, d));
+    float rebound = 1.0 - smoothstep(0.0, 0.14000000059604644775390625, abs(d + 0.37999999523162841796875));
+    float ripple = sin((6.283185482025146484375 * ((4.0 * phase) + (113.0 * clock))) + (field.y * 1.7000000476837158203125));
+    float pressure = (crest * (0.87999999523162841796875 + (0.180000007152557373046875 * swell))) - (0.119999997317790985107421875 * rebound);
+    float sway = lawn.wind.w * ((0.0900000035762786865234375 + pressure) + (0.039999999105930328369140625 * ripple));
+    float turn = lawn.phase.w + (0.23000000417232513427734375 * curl);
+    float2 wind = (forward + (across * turn)) * sway;
+    float2 right = lawn.canvas.zw;
+    return float2(dot(wind, right), dot(wind, float2(-right.y, right.x)));
+}
+
+static inline __attribute__((always_inline))
+float3 toLinear(thread const float3& c)
+{
+    return mix(c / float3(12.9200000762939453125), powr((c + float3(0.054999999701976776123046875)) / float3(1.05499994754791259765625), float3(2.400000095367431640625)), step(float3(0.040449999272823333740234375), c));
+}
+
+vertex main0_out main0(constant Lawn& lawn [[buffer(0)]], const device Vertices& _700 [[buffer(1)]], uint gl_InstanceIndex [[instance_id]], uint gl_VertexIndex [[vertex_id]])
+{
+    main0_out out = {};
+    uint tile = lawn.patches[int(gl_InstanceIndex) >> 2][int(gl_InstanceIndex) & 3];
+    uint pitch = uint(lawn.outerGrid.x);
+    uint _423;
+    if (pitch > 0u)
+    {
+        _423 = tile;
+    }
+    else
+    {
+        _423 = (tile & 65535u) * 6u;
+    }
+    uint first = _423;
+    uint blade = uint(int(gl_VertexIndex)) / 3u;
+    uint corner = uint(int(gl_VertexIndex)) % 3u;
+    bool seasonal = lawn.tint.w > 0.0;
+    bool dense = lawn.sun.w > 1.5;
+    bool paired = seasonal && dense;
+    uint _459;
+    if (paired)
+    {
+        _459 = (blade & 1u) * 37u;
+    }
+    else
+    {
+        _459 = 0u;
+    }
+    uint salt = _459;
+    int size = int(lawn.season.z);
+    float cells = float(size * size);
+    int2 cell = int2(int((tile >> uint(16)) & 255u), int(tile >> uint(24)));
+    if (pitch > 0u)
+    {
+        cell = int2(int(tile % pitch), int(tile / pitch)) - int2(int(lawn.outerGrid.y));
+    }
+    uint _509;
+    if (paired)
+    {
+        _509 = blade >> uint(1);
+    }
+    else
+    {
+        _509 = blade;
+    }
+    uint index = _509;
+    float lod = lawn.rect.w;
+    float growthScale = 1.0;
+    if (lod > 0.0)
+    {
+        uint stride = uint(lawn.season.w);
+        index *= stride;
+        int2 param = cell;
+        uint param_1 = index >> uint(2);
+        uint pick = hash(param, param_1);
+        index |= (pick & (stride - 1u));
+        bool _548 = stride < 4u;
+        bool _557;
+        if (_548)
+        {
+            _557 = ((index ^ pick) & stride) != 0u;
+        }
+        else
+        {
+            _557 = _548;
+        }
+        if (_557)
+        {
+            growthScale = 1.0 - smoothstep(0.0, 0.800000011920928955078125, lod - float(stride - 1u));
+        }
+    }
+    uint param_2 = index;
+    int param_3 = size;
+    int2 rc = diamond(param_2, param_3, lawn);
+    int2 origin = int2(((cell.x - cell.y) * 32) + 34, ((cell.x + cell.y) * 16) + 158);
+    int2 pixel = rc + (origin * int2(size / 32));
+    int2 param_4 = pixel;
+    uint param_5 = 1u + salt;
+    float chance = rand01(param_4, param_5);
+    float maxCount = dense ? 1200.0 : 800.0;
+    float _615;
+    if (seasonal)
+    {
+        float _622;
+        if (paired)
+        {
+            _622 = (salt == 0u) ? 0.699999988079071044921875 : 0.300000011920928955078125;
+        }
+        else
+        {
+            _622 = 1.0;
+        }
+        _615 = (maxCount / 1024.0) * _622;
+    }
+    else
+    {
+        _615 = 1.0 - exp((-maxCount) / cells);
+    }
+    float limit = _615;
+    out.gl_Position = float4(0.0, 0.0, -1.0, 1.0);
+    out.outProfile = float4(0.0);
+    out.outColor = float4(0.0);
+    out.outRoot = float2(0.0);
+    if (chance >= limit)
+    {
+        return out;
+    }
+    int2 param_6 = pixel;
+    uint param_7 = 71u + salt;
+    int2 param_8 = pixel;
+    uint param_9 = 72u + salt;
+    float2 samplePoint = float2(rc) + float2(rand01(param_6, param_7), rand01(param_8, param_9));
+    float2 uv = (float2(samplePoint.y) + (float2(0.5, -0.5) * samplePoint.x)) / float2(float(size));
+    TerrainVertex a;
+    a.position = _700.vertices[first].position;
+    a.grass = _700.vertices[first].grass;
+    a.color = _700.vertices[first].color;
+    a.dark = _700.vertices[first].dark;
+    int halfTile = int(a.color.w) - 1;
+    bool _720 = halfTile == 1;
+    bool _728;
+    if (_720)
+    {
+        _728 = uv.x < uv.y;
+    }
+    else
+    {
+        _728 = _720;
+    }
+    bool _742;
+    if (!_728)
+    {
+        bool _733 = halfTile == 2;
+        bool _741;
+        if (_733)
+        {
+            _741 = uv.x >= uv.y;
+        }
+        else
+        {
+            _741 = _733;
+        }
+        _742 = _741;
+    }
+    else
+    {
+        _742 = _728;
+    }
+    bool _757;
+    if (!_742)
+    {
+        bool _747 = halfTile == 3;
+        bool _756;
+        if (_747)
+        {
+            _756 = (uv.x + uv.y) > 1.0;
+        }
+        else
+        {
+            _756 = _747;
+        }
+        _757 = _756;
+    }
+    else
+    {
+        _757 = _742;
+    }
+    bool _772;
+    if (!_757)
+    {
+        bool _762 = halfTile == 4;
+        bool _771;
+        if (_762)
+        {
+            _771 = (uv.x + uv.y) <= 1.0;
+        }
+        else
+        {
+            _771 = _762;
+        }
+        _772 = _771;
+    }
+    else
+    {
+        _772 = _757;
+    }
+    if (_772)
+    {
+        return out;
+    }
+    uint _783;
+    if (uv.x > uv.y)
+    {
+        _783 = 1u;
+    }
+    else
+    {
+        _783 = (pitch > 0u) ? pitch : 4u;
+    }
+    uint _792 = first + _783;
+    TerrainVertex b;
+    b.position = _700.vertices[_792].position;
+    b.grass = _700.vertices[_792].grass;
+    b.color = _700.vertices[_792].color;
+    b.dark = _700.vertices[_792].dark;
+    uint _807;
+    if (pitch > 0u)
+    {
+        _807 = pitch + 1u;
+    }
+    else
+    {
+        _807 = 2u;
+    }
+    uint _814 = first + _807;
+    TerrainVertex c;
+    c.position = _700.vertices[_814].position;
+    c.grass = _700.vertices[_814].grass;
+    c.color = _700.vertices[_814].color;
+    c.dark = _700.vertices[_814].dark;
+    float3 w = float3(1.0 - fast::max(uv.x, uv.y), abs(uv.x - uv.y), fast::min(uv.x, uv.y));
+    float wear = dot(float3(a.grass.x, b.grass.x, c.grass.x), w) * 255.0;
+    float _859;
+    if (seasonal)
+    {
+        _859 = wear;
+    }
+    else
+    {
+        _859 = floor(wear + 0.5);
+    }
+    float growth = fast::clamp((200.0 - _859) / 158.0, 0.0, 1.0);
+    float count = mix(dense ? 500.0 : 300.0, maxCount, growth);
+    float density = count / 1024.0;
+    float _885;
+    if (paired)
+    {
+        _885 = (density * 0.300000011920928955078125) * growth;
+    }
+    else
+    {
+        _885 = 0.0;
+    }
+    float second = _885;
+    float _896;
+    if (seasonal)
+    {
+        float _901;
+        if (salt == 0u)
+        {
+            _901 = density - second;
+        }
+        else
+        {
+            _901 = second;
+        }
+        _896 = _901;
+    }
+    else
+    {
+        _896 = 1.0 - exp((-floor(count)) / cells);
+    }
+    float threshold = _896;
+    if (chance >= threshold)
+    {
+        return out;
+    }
+    float2 root = ((a.position * w.x) + (b.position * w.y)) + (c.position * w.z);
+    float4 dark = ((a.dark * w.x) + (b.dark * w.y)) + (c.dark * w.z);
+    float3 light = ((a.color.xyz * w.x) + (b.color.xyz * w.y)) + (c.color.xyz * w.z);
+    float2 p = float2(cell) + uv;
+    float2 param_10 = p;
+    float2 bend = grassWind(param_10, lawn);
+    float wet = lawn.sun.z;
+    float t = (corner == 2u) ? 1.64999997615814208984375 : 0.0;
+    float lean;
+    float height;
+    float shade;
+    if (seasonal)
+    {
+        float green = (smoothstep(0.004999999888241291046142578125, 0.0320000015199184417724609375, light.y - light.x) * smoothstep(0.07999999821186065673828125, 0.180000007152557373046875, light.y - light.z)) * growth;
+        light = fast::clamp(mix(light, (light * float3(0.949999988079071044921875, 1.03999996185302734375, 0.959999978542327880859375)) + float3(0.0, 0.00999999977648258209228515625, 0.00200000009499490261077880859375), float3(0.60000002384185791015625 * green)), float3(0.0), float3(1.0));
+        float4 _1040 = dark;
+        float4 _1042 = dark;
+        float3 _1051 = mix(_1040.xyz, _1042.xyz * float3(0.930000007152557373046875, 1.0299999713897705078125, 0.959999978542327880859375), float3(0.60000002384185791015625 * green));
+        dark.x = _1051.x;
+        dark.y = _1051.y;
+        dark.z = _1051.z;
+        float flow = 0.12999999523162841796875 * sin((root.x * 0.085000000894069671630859375) + (0.75 * sin(root.y * 0.104999996721744537353515625)));
+        int2 param_11 = pixel;
+        uint param_12 = 5u + salt;
+        lean = ((rand01(param_11, param_12) - 0.5) * 0.36000001430511474609375) + flow;
+        int2 param_13 = pixel;
+        uint param_14 = 4u + salt;
+        height = mix(1.5, 2.0, rand01(param_13, param_14)) * mix(0.7200000286102294921875, 1.0, smoothstep(0.0, 0.449999988079071044921875, growth));
+        int2 param_15 = pixel;
+        uint param_16 = 6u + salt;
+        shade = (mix(0.0599999986588954925537109375, 0.430000007152557373046875, rand01(param_15, param_16)) + 0.14000000059604644775390625) - (0.2599999904632568359375 * t);
+    }
+    else
+    {
+        int2 param_17 = pixel;
+        uint param_18 = 2u;
+        uint random = hash(param_17, param_18);
+        float spread = float((random >> uint(8)) % 31u);
+        float _1134;
+        if ((random & 65536u) != 0u)
+        {
+            _1134 = -spread;
+        }
+        else
+        {
+            _1134 = spread;
+        }
+        float base = 30.0 + _1134;
+        shade = mix(fast::min(base + 12.0, 60.0), fast::max(base - 8.0, 0.0), t) / 128.0;
+        height = ((wear >= 200.0) ? 1.5 : 2.0) - (0.5 * float(random & 1u));
+        int2 param_19 = pixel;
+        uint param_20 = 5u;
+        lean = (rand01(param_19, param_20) - 0.5) * 0.36000001430511474609375;
+    }
+    int2 param_21 = pixel;
+    uint param_22 = 81u + salt;
+    uint shape = hash(param_21, param_22);
+    float lengthScale = float(shape & 255u) / 255.0;
+    bend *= (0.86000001430511474609375 + (0.23999999463558197021484375 * lengthScale));
+    float widthScale = 0.800000011920928955078125 + (0.4000000059604644775390625 * (float((shape >> uint(8)) & 255u) / 255.0));
+    widthScale *= (1.0 + (0.5 * lod));
+    float tuft = sin(dot(p, float2(6.69999980926513671875, -4.099999904632568359375)) + (1.60000002384185791015625 * sin(dot(p, float2(2.400000095367431640625, 8.30000019073486328125)))));
+    height *= (((1.2000000476837158203125 + (1.64999997615814208984375 * lengthScale)) + (0.319999992847442626953125 * tuft)) * growthScale);
+    height *= ((1.0 - (0.14000000059604644775390625 * wet)) * rsqrt(1.0 + dot(bend, bend)));
+    lean += ((0.1599999964237213134765625 * tuft) + (0.319999992847442626953125 * ((float(shape >> uint(24)) / 255.0) - 0.5)));
+    float offset = lean + (bend.x * height);
+    float rise = height * t;
+    float extent = (((seasonal ? 0.5299999713897705078125 : 0.660000026226043701171875) * widthScale) + (0.4000000059604644775390625 * abs(offset))) + (0.64999997615814208984375 / lawn.rect.z);
+    float _1283;
+    if (corner == 0u)
+    {
+        _1283 = -extent;
+    }
+    else
+    {
+        _1283 = (corner == 1u) ? extent : 0.0;
+    }
+    float side = _1283;
+    float2 screen = lawn.rect.xy + ((root + float2(side + (offset * t), ((bend.y * 0.5) - 1.0) * rise)) * lawn.rect.z);
+    float depth = (dark.w + 0.00018000000272877514362335205078125) - (rise * (6.1237245972733944654464721679688e-05 + ((bend.y * 0.0030000000260770320892333984375) / 32.0)));
+    out.gl_Position = float4((((screen / lawn.canvas.xy) * 2.0) - float2(1.0)) * float2(1.0, -1.0), depth, 1.0);
+    float _1351;
+    if (seasonal)
+    {
+        _1351 = lawn.rect.z;
+    }
+    else
+    {
+        _1351 = -lawn.rect.z;
+    }
+    out.outProfile = float4(side, t, offset, _1351);
+    out.outRoot = (lawn.rect.xy + ((root + float2(0.0, 0.3499999940395355224609375)) * lawn.rect.z)) / lawn.canvas.xy;
+    float tilt = smoothstep(0.004999999888241291046142578125, 0.17000000178813934326171875, dot(bend, bend));
+    shade -= ((tilt - 0.100000001490116119384765625) * (0.04500000178813934326171875 + (0.100000001490116119384765625 * t)));
+    shade += ((wet * 0.0350000001490116119384765625) - ((t * dot(bend, lawn.sun.xy)) * (0.07999999821186065673828125 + (0.039999999105930328369140625 * wet))));
+    float3 rgb = fast::clamp(mix(light, dark.xyz, float3(shade)), float3(0.0), float3(1.0));
+    if (!seasonal)
+    {
+        rgb = floor((rgb * 255.0) + float3(0.5)) / float3(255.0);
+    }
+    float3 param_23 = rgb;
+    float3 color = toLinear(param_23);
+    bool _1437 = lawn.season.x > 0.0;
+    bool _1444;
+    if (!_1437)
+    {
+        _1444 = lawn.season.y > 0.0;
+    }
+    else
+    {
+        _1444 = _1437;
+    }
+    if (_1444)
+    {
+        float lum = dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
+        float green_1 = smoothstep(0.0599999986588954925537109375, 0.2199999988079071044921875, (color.y - fast::max(color.x, color.z)) / fast::max(color.y, 0.039999999105930328369140625));
+        float3 _1473;
+        if (lawn.season.x > 0.0)
+        {
+            float3 param_24 = float3(0.40799999237060546875, 0.23499999940395355224609375, 0.125);
+            float3 param_25 = float3(0.564999997615814208984375, 0.477999985218048095703125, 0.2199999988079071044921875);
+            _1473 = mix(toLinear(param_24), toLinear(param_25), float3(smoothstep(0.02500000037252902984619140625, 0.12999999523162841796875, lum)));
+        }
+        else
+        {
+            float3 param_26 = float3(0.3400000035762786865234375, 0.449999988079071044921875, 0.180000007152557373046875);
+            _1473 = toLinear(param_26);
+        }
+        float3 hue = _1473;
+        float amount = fast::min(0.7799999713897705078125, (0.7200000286102294921875 * lawn.season.x) + (0.180000007152557373046875 * lawn.season.y));
+        color = mix(color, hue * (lum / dot(hue, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), float3(green_1 * amount));
+    }
+    out.outColor = float4(color * lawn.tint.xyz, widthScale);
+    return out;
+}

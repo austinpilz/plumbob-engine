@@ -578,11 +578,19 @@ internal sealed partial class LiveController
         }
     }
 
+    private ushort BuildModifiers()
+    {
+        ushort mods = SDL_GetModState();
+        if (ScriptShiftModifier) mods |= SDL_KMOD_SHIFT;
+        if (ScriptDeleteModifier) mods |= SDL_KMOD_CTRL;
+        return mods;
+    }
+
     private void UpdateBuildCursor(CGPoint point)
     {
         TerrainBrushMode? terrain = Ui.Build.TerrainMode;
-        ushort mods = SDL_GetModState();
-        bool deleting = (mods & (SDL_KMOD_ALT | SDL_KMOD_CTRL)) != 0 || ScriptDeleteModifier;
+        ushort mods = BuildModifiers();
+        bool deleting = (mods & (SDL_KMOD_ALT | SDL_KMOD_CTRL)) != 0;
         if (BuildToolsReady
             && !OverPanelControls(point)
             && terrain is null
@@ -591,7 +599,7 @@ internal sealed partial class LiveController
         {
             (LotScene.WallSide? wall, (int X, int Y, int Side)? slab) = WallpaperTargetAt(point);
             SimsSDL.Core.GroundTile? hitTile = FloorHit(point)?.Tile;
-            bool fill = (mods & SDL_KMOD_SHIFT) != 0 || ScriptShiftModifier;
+            bool fill = (mods & SDL_KMOD_SHIFT) != 0;
             Renderer.UpdateFoundationSideBrush(slab, deleting, fill, Ui.Build.SelectedItem?.Preview?.File);
             Renderer.BuildCursorTip = Simd(point);
             int tileX;
@@ -1139,10 +1147,10 @@ internal sealed partial class LiveController
             return _wallBrush;
         }
 
-        ushort modifiers = SDL_GetModState();
+        ushort modifiers = BuildModifiers();
         var mode = new WallStrokeMode(
             Rectangle: (modifiers & SDL_KMOD_SHIFT) != 0,
-            Deleting: (modifiers & SDL_KMOD_CTRL) != 0 || (modifiers & SDL_KMOD_ALT) != 0);
+            Deleting: (modifiers & (SDL_KMOD_CTRL | SDL_KMOD_ALT)) != 0);
         if (mode != stroke.Mode)
         {
             if (WallBrushSelection.Create(
@@ -1924,6 +1932,21 @@ internal sealed partial class LiveController
     public void PrepareFrame()
     {
         ProcessFileDrops();
+        RecordGameContext();
+        if ((_buildingWarning is not null || AppLog.Diagnostics?.HasNotice == true) && _hasCompletedInitialLoad && !IsBusyCursor
+            && (Ui.Neighborhood is not null || Ui.ShowsLot && Renderer.Scene is not null)
+            && Ui.GameDialog is null && Ui.FamilyPicker is null && Ui.HouseholdCreation is null
+            && Ui.ModsOverlay is null && Ui.SavesOverlay is null && Ui.Credits is null && !Ui.HelpVisible
+            && _activeNeighborhoodDialog is null && FamilyPlacement is null)
+        {
+            if (_buildingWarning is { } warning)
+            {
+                _buildingWarning = null;
+                PresentSupportNotice("Building Files Unavailable", warning);
+            }
+            else if (AppLog.Diagnostics is { } diagnostics && diagnostics.TryNotice(out var notice))
+                PresentSupportNotice(notice.Title, notice.Text);
+        }
         Ui.StoryCount = Renderer.StoryCount;
         bool wasStoryAnimating = Ui.StoryStackIsAnimating;
         Ui.AdvanceStoryStackAnimation();
@@ -1951,15 +1974,7 @@ internal sealed partial class LiveController
         }
         else if (Ui.BuildMode)
         {
-            ushort mods = SDL_GetModState();
-            if (ScriptShiftModifier)
-            {
-                mods |= SDL_KMOD_SHIFT;
-            }
-            if (ScriptDeleteModifier)
-            {
-                mods |= SDL_KMOD_CTRL;
-            }
+            ushort mods = BuildModifiers();
             if (mods != _lastBuildModifiers)
             {
                 _lastBuildModifiers = mods;

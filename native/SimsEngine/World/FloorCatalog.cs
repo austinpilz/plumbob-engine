@@ -121,12 +121,17 @@ public sealed class FloorCatalog
         return full;
     }
 
-    private static readonly ConcurrentDictionary<(string Root, string FileName), IffFile?> CoreIffCache = new();
+    public sealed record CoreIffLookup(IffFile? File, IReadOnlyList<string> Searched, IReadOnlyList<string> Errors);
 
-    public static IffFile? TryOpenCoreIff(string gameOrGameData, string fileName)
+    private static readonly ConcurrentDictionary<(string Root, string FileName), CoreIffLookup> CoreIffCache = new();
+
+    public static IffFile? TryOpenCoreIff(string gameOrGameData, string fileName) =>
+        InspectCoreIff(gameOrGameData, fileName).File;
+
+    public static CoreIffLookup InspectCoreIff(string gameOrGameData, string fileName)
     {
         if (string.IsNullOrWhiteSpace(gameOrGameData) || string.IsNullOrWhiteSpace(fileName))
-            return null;
+            return new(null, [], []);
         var gameRoot = NormalizeGameRoot(gameOrGameData);
         var rootKey = OperatingSystem.IsWindows() ? gameRoot.ToLowerInvariant() : gameRoot;
         var fileKey = fileName.Trim().ToLowerInvariant();
@@ -137,46 +142,78 @@ public sealed class FloorCatalog
         return CoreIffCache.GetOrAdd((rootKey, fileKey), opened);
     }
 
-    private static IffFile? OpenCoreIffUncached(string gameOrGameData, string gameRoot, string fileName)
+    private static CoreIffLookup OpenCoreIffUncached(string gameOrGameData, string gameRoot, string fileName)
     {
-        foreach (var folder in new[] { ObjectRegistry.Resolve(gameRoot, "GameData"), gameRoot, gameOrGameData })
+        var searched = new List<string>();
+        var errors = new List<string>();
+        string? Folder(string path)
         {
-            if (folder is null || !Directory.Exists(folder)) continue;
-            var loose = Directory.EnumerateFiles(folder).FirstOrDefault(file =>
-                string.Equals(Path.GetFileName(file), fileName, StringComparison.OrdinalIgnoreCase));
-            if (loose is not null)
+            try { return ObjectRegistry.Resolve(gameRoot, path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                try { return IffFile.Open(loose); }
-                catch { }
+                errors.Add($"{path}: {ex.Message}");
+                return null;
             }
         }
 
-        var topEnum = new EnumerationOptions { IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive };
-        foreach (var dir in new[]
+        string[] Files(string folder, string pattern)
         {
-            ObjectRegistry.Resolve(gameRoot, "GameData"),
-            ObjectRegistry.Resolve(gameRoot, @"GameData\Global"),
-            ObjectRegistry.Resolve(gameRoot, @"GameData\Textures"),
-            gameRoot,
-        })
+            try
+            {
+                return Directory.GetFiles(folder, pattern, new EnumerationOptions
+                {
+                    IgnoreInaccessible = false, MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = 0
+                });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                errors.Add($"{folder}: {ex.Message}");
+                return [];
+            }
+        }
+
+        var gameData = Folder("GameData");
+        IffFile? LooseFile(string? folder)
+        {
+            if (folder is null || !Directory.Exists(folder)) return null;
+            searched.Add(folder);
+            foreach (var loose in Files(folder, "*"))
+            {
+                if (!string.Equals(Path.GetFileName(loose), fileName, StringComparison.OrdinalIgnoreCase)) continue;
+                try { return IffFile.Open(loose); }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    errors.Add($"{loose}: {ex.Message}");
+                }
+            }
+            return null;
+        }
+
+        foreach (var folder in new[] { gameData, gameRoot, gameOrGameData }.Distinct())
+            if (LooseFile(folder) is { } file) return new(file, searched, errors);
+
+        foreach (var dir in new[] { gameData, Folder(@"GameData\Global"), Folder(@"GameData\Textures"), gameRoot })
         {
             if (dir is null || !Directory.Exists(dir)) continue;
-            foreach (var farPath in Directory.EnumerateFiles(dir, "*.far", topEnum).OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+            foreach (var farPath in Files(dir, "*.far").Order(StringComparer.OrdinalIgnoreCase))
             {
+                searched.Add(farPath);
                 try
                 {
                     var archive = FarArchive.Open(farPath);
                     var hit = archive.Entries.FirstOrDefault(e =>
                         string.Equals(Path.GetFileName(e.Name.Replace('\\', '/')), fileName, StringComparison.OrdinalIgnoreCase));
                     if (hit is not null)
-                        return archive.ReadIff(hit);
+                        return new(archive.ReadIff(hit), searched, errors);
                 }
-                catch
+                catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
+                    errors.Add($"{farPath}: {ex.Message}");
                 }
             }
         }
-        return null;
+        var nested = CoreGameFiles.IsBuildingFile(fileName) ? LooseFile(Folder(@"GameData\Objects")) : null;
+        return new(nested, searched, errors);
     }
 
     internal static IReadOnlyList<DynamicMaterialEntry> BuildDynamicMaterialEntries(

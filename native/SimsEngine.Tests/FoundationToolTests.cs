@@ -9,22 +9,133 @@ namespace SimsEngine.Tests;
 [Collection("Neighborhoods")]
 public sealed class FoundationPorchTests
 {
+    private static System.Text.Json.JsonElement Command(ServerSession session, string op, object? args = null)
+    {
+        for (var i = 0; i < 16 && session.World!.HasVisibleBlockingDialog; i++)
+        {
+            var dialog = session.World.DialogRecords.First(d => d.Visible && d.Blocking && d.State < 2);
+            session.HandleJson("dialogResponse", new { token = dialog.Token, code = 0 });
+        }
+        var response = session.HandleJson(op, args);
+        Assert.True(response.GetProperty("ok").GetBoolean(), response.ToString());
+        return response.GetProperty("result");
+    }
+
+    [InstalledTheory]
+    [InlineData(0xd5ca5425u, 4)]
+    [InlineData(0x65274a4fu, 6)]
+    [InlineData(0xbb83a08au, 0)]
+    public void GardenPlantsShareTheGroundBelowAWindow(uint plant, int height)
+    {
+        using var profile = E2EHarness.CreateIsolatedProfile(E2EHarness.RequireGameDir(5), 5);
+        using var session = new ServerSession(profile, 5);
+        System.Text.Json.JsonElement Run(string op, object? args = null) => Command(session, op, args);
+
+        Run("mode", new { mode = "build" });
+        Run("view", new { editing = true });
+        session.World!.FamilyBudget!.AlterFamilyBudget(0, -50000);
+        Run("architecture", new { command = "WALL_RECT", x = 19, y = 33, x2 = 4, y2 = 4, level = 1, style = 1 });
+        if (height > 0)
+            Run("architecture", new { command = "FOUNDATION_HOUSE", x = 21, y = 35, x2 = 0, y2 = 0, level = 1, height, pattern = 21 });
+        var window = new { guid = 0x2256ba70u, x = 21 * 16 + 8, y = 37 * 16 + 8, direction = 16, level = 1 };
+        var garden = window with { guid = plant, direction = 1 };
+        Run("buyObject", window);
+        Assert.True(Run("previewObject", garden).GetProperty("valid").GetBoolean());
+        Run("buyObject", garden);
+        Assert.False(Run("previewObject", garden).GetProperty("valid").GetBoolean());
+        Assert.False(Run("previewObject", window).GetProperty("valid").GetBoolean());
+        Run("save", new { slot = "garden", lot = true });
+        Run("load", new { slot = "garden" });
+        var objects = session.World!.ObjectsAtTile(21, 37, 1).ToArray();
+        Assert.Contains(objects, o => o.TypeRecord?.Key == unchecked((int)plant));
+        Assert.Contains(objects, o => (o[ObjectData.FlagField2] & 0x4000) != 0);
+    }
+
+    [InstalledFact]
+    public void DiagonalFoundationLeavesGrassOnTheOutsideHalfBesideTheFlowers()
+    {
+        using var profile = E2EHarness.CreateIsolatedProfile(E2EHarness.RequireGameDir(5), 5);
+        InMemorySessionAssets.EnableRoot(profile.Session);
+        try
+        {
+            using var session = new ServerSession(profile, 5);
+            Command(session, "mode", new { mode = "build" });
+            Command(session, "view", new { editing = true });
+            session.World!.FamilyBudget!.AlterFamilyBudget(0, -50000);
+            Command(session, "architecture", new { command = "FOUNDATION_HOUSE", x = 25, y = 25, x2 = 0, y2 = 0, level = 1, height = 4, pattern = 21 });
+            var foundation = session.World.LotFoundation!;
+            var raised = foundation.RaisedHalf(26, 31);
+            Assert.InRange(raised, 1, 4);
+            Assert.True(InMemorySessionAssets.TryGetPayload<SceneExporter.ExportedLotScene>(session.LatestScenePath(), out var scene));
+            int start = (31 * scene!.LotSize + 26) * 6;
+            Assert.All(scene.Terrain[start..(start + 6)], vertex =>
+            {
+                Assert.InRange(vertex.GrassDepth, 0.001f, 0.999f);
+                Assert.InRange((int)vertex.GrassHalf, 1, 4);
+                Assert.Equal(0f, foundation.HalfLift(26, 31, vertex.GrassHalf));
+            });
+        }
+        finally
+        {
+            InMemorySessionAssets.DisableAndClearRoot(profile.Session);
+        }
+    }
+
+    [InstalledFact]
+    public void RaisedBedroomFloorStaysBehindTheWallAtThePorch()
+    {
+        using var profile = E2EHarness.CreateIsolatedProfile(E2EHarness.RequireGameDir(5), 5);
+        InMemorySessionAssets.EnableRoot(profile.Session);
+        try
+        {
+            using var session = new ServerSession(profile, 5);
+            Command(session, "mode", new { mode = "build" });
+            Command(session, "view", new { editing = true });
+            Command(session, "walls", new { mode = "down" });
+            session.World!.FamilyBudget!.AlterFamilyBudget(0, -50000);
+            Command(session, "architecture", new { command = "FOUNDATION_HOUSE", x = 25, y = 25, x2 = 0, y2 = 0, level = 1, height = 4, pattern = 21 });
+
+            var path = session.LatestScenePath();
+            Assert.True(InMemorySessionAssets.TryGetPayload<SceneExporter.ExportedLotScene>(path, out var scene));
+            var floor = Assert.Single(scene!.Meshes, m => m.Floor is { X: 25, Y: 21, Level: 1 });
+            var slab = Assert.Single(scene.Meshes, m => m.FoundationTop is [25, 21, 0]);
+            var wall = Assert.Single(scene.Sprites, s => s.Wall is { X: 26, Y: 21, Direction: 0, Level: 1 });
+            var map = scene.Textures[wall.Near!.DepthTexture!.Value];
+            var depths = InMemorySessionAssets.ReadAllBytes(Path.Combine(Path.GetDirectoryName(path)!, map.File));
+            var foot = depths[^map.Width];
+            var wallDepth = float.Lerp(wall.DepthNear!.Value, wall.DepthFar!.Value, foot / 254f);
+            var corner = floor.Vertices.MaxBy(v => v.Y);
+            Assert.Equal(wall.X, corner.X);
+            Assert.True(wallDepth < corner.Z);
+            Assert.True(corner.Z < slab.Vertices.MaxBy(v => v.Y).Z);
+
+            var side = Assert.Single(scene.Meshes, m => m.FoundationSide is [25, 20, 2]);
+            var fence = Assert.Single(scene.Sprites, s => s.ArchitectureDepth is { X: 26, Y: 20, Style: 13, Level: 1 });
+            var floorEdge = Assert.Single(scene.Meshes, m => m.Floor is { X: 25, Y: 20, Level: 1 }).Vertices.Max(v => v.X);
+            var wallEdge = Assert.Single(scene.Sprites, s => s.Wall is { X: 26, Y: 20, Direction: 0, Level: 1 });
+            Assert.Equal(floorEdge, wallEdge.X + wallEdge.Width);
+            Assert.Equal(floorEdge, side.Vertices.Max(v => v.X));
+            Assert.Equal(floorEdge, fence.X);
+            var junction = Assert.Single(scene.Sprites, s => s.Junction is { X: 26, Y: 20, Level: 1 });
+            Assert.Equal(floorEdge, junction.X + junction.Width);
+            Assert.True(scene.Textures[junction.Near!.Texture].WallSection);
+            var post = scene.Textures[fence.Near!.Texture];
+            var pixels = InMemorySessionAssets.ReadAllBytes(Path.Combine(Path.GetDirectoryName(path)!, post.File));
+            Assert.True(Enumerable.Range(0, post.Height).Count(y => pixels[y * post.Width * 4 + 3] != 0) > post.Height / 4);
+            Assert.DoesNotContain(scene.Sprites, s => s.ArchitectureDepth is { X: 26, Y: 20, Style: 1, Level: 1 } && s.X >= floorEdge);
+        }
+        finally
+        {
+            InMemorySessionAssets.DisableAndClearRoot(profile.Session);
+        }
+    }
+
     [InstalledFact]
     public void FrontDoorConnectsAMediumHouseToALowPorchAfterReload()
     {
         using var profile = E2EHarness.CreateIsolatedProfile(E2EHarness.RequireGameDir(5), 5);
         using var session = new ServerSession(profile, 5);
-        System.Text.Json.JsonElement Run(string op, object? args = null)
-        {
-            for (var i = 0; i < 16 && session.World!.HasVisibleBlockingDialog; i++)
-            {
-                var dialog = session.World.DialogRecords.First(d => d.Visible && d.Blocking && d.State < 2);
-                session.HandleJson("dialogResponse", new { token = dialog.Token, code = 0 });
-            }
-            var response = session.HandleJson(op, args);
-            Assert.True(response.GetProperty("ok").GetBoolean(), response.ToString());
-            return response.GetProperty("result");
-        }
+        System.Text.Json.JsonElement Run(string op, object? args = null) => Command(session, op, args);
 
         Run("mode", new { mode = "build" });
         Run("view", new { editing = true });
@@ -125,7 +236,7 @@ public sealed class FoundationToolTests
             pattern => pattern == 321 ? new SceneExporter.FoundationTop(3, 4, 5) : new SceneExporter.FoundationTop(1, null, null), (_, _) => new SceneExporter.FoundationSide(2, 3),
             (_, _) => RoomMap.NoRoom,
             (x, y) => LotFoundation.InHalf(half, x % 16 / 16f, y % 16 / 16f) ? 7 : 0,
-            (_, _) => true, (_, _, direction) => direction == -1, meshes, []);
+            (_, _) => true, (_, _, direction) => direction == -1 ? (ushort)1 : null, meshes, []);
 
         var slab = Assert.Single(meshes, mesh => mesh.FoundationTop != null);
         var treads = Assert.Single(meshes, mesh => mesh.Treads != null);
@@ -148,7 +259,7 @@ public sealed class FoundationToolTests
         SceneExporter.EmitFoundations(foundation, camera, 3, (_, _) => 0,
             _ => new SceneExporter.FoundationTop(1, null, null),
             (id, _) => new SceneExporter.FoundationSide(id == 321 ? 8 : 2, 2.6f),
-            (_, _) => 0, (_, _) => 0, (_, _) => true, (_, _, _) => false, meshes, []);
+            (_, _) => 0, (_, _) => 0, (_, _) => true, (_, _, _) => null, meshes, []);
         var paper = Assert.Single(meshes, mesh => mesh.Treads != null);
         Assert.Equal(8, paper.Texture);
         Assert.Null(paper.NearTexture);
@@ -484,7 +595,7 @@ public sealed class FoundationToolTests
         var meshes = new List<SceneExporter.Mesh>();
         SceneExporter.EmitFoundations(foundation, camera, 5, (_, _) => 0,
             _ => new SceneExporter.FoundationTop(1, null, null), (_, _) => new SceneExporter.FoundationSide(2, 3),
-            (_, _) => 0, (_, _) => 0, (_, _) => true, (_, _, _) => false, meshes, []);
+            (_, _) => 0, (_, _) => 0, (_, _) => true, (_, _, _) => null, meshes, []);
         var treads = Assert.Single(meshes, mesh => mesh.Treads is { X: 2, Y: 2 });
         Assert.Equal(count * 6, treads.Vertices.Length);
         for (var i = 0; i < count; i++)

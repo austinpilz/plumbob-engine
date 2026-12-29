@@ -287,6 +287,7 @@ internal static partial class SceneExporter
         public short CachedLightingHouse = -1;
         public long LastAnimatedUpdates = -1;
         public SceneSprite[]? CachedNonCarriedObjectSprites;
+        public SimsNative.Plugins.PluginVehiclePose[]? CachedStationaryVehicles;
         public SceneLighting.Light[]? CachedSubTickLights;
         public IffFile? FloorArtwork;
         public bool HasFloorArtwork;
@@ -316,8 +317,8 @@ internal static partial class SceneExporter
         public string? FanGroundKey;
         public string? StairwellKey;
         public Dictionary<(ushort Pattern, WallStyleArt Style, int Frame, bool Down, int Zoom, bool SealTop), int> WallTextures = [];
-        public Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim), int> WallJunctionTextures = [];
-        public Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim), int> WallJunctionDepthTextures = [];
+        public Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim, bool Cutaway), int> WallJunctionTextures = [];
+        public Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim, int Ramp), int> WallJunctionDepthTextures = [];
         public Dictionary<(int Configuration, int Width, int Height), int> WallDepthTextures = [];
         public Dictionary<(int Texture, int Width, bool Right), int> WallStripTextures = [];
         public Dictionary<(int Left, int Right), int> WallSplitTextures = [];
@@ -430,34 +431,19 @@ internal static partial class SceneExporter
         LotFoundation? foundation = null)
     {
         if (wallMode != "cutaway" || rooms is null) return null;
-        var selectedCutawayRooms = new HashSet<ushort>();
+        var selectedCutawayRooms = new HashSet<ushort>(cutawayRooms ?? []);
         var cutawayRectangleTiles = new HashSet<(int X, int Y)>();
-        var touchedRooms = new HashSet<ushort>(cutawayRooms ?? Array.Empty<ushort>());
-        if (cutawayTile is { } hovered && hovered.X >= 0 && hovered.Y >= 0 && hovered.X < rooms.Width && hovered.Y < rooms.Height &&
-            rooms.RoomAt(hovered.X, hovered.Y) is var hoveredRoom && hoveredRoom != RoomMap.NoRoom)
-            touchedRooms.Add(hoveredRoom);
-        var simOutside = false;
-        if (cutawaySim is { } sim && sim.X >= 0 && sim.Y >= 0 && sim.X < rooms.Width && sim.Y < rooms.Height &&
-            rooms.RoomAt(sim.X, sim.Y) is var simRoom && simRoom != RoomMap.NoRoom)
+        void Reveal((int X, int Y)? target, bool revealOutside)
         {
-            touchedRooms.Add(simRoom);
-            if (rooms.IsOutside(simRoom))
-            {
-                simOutside = true;
-                foreach (var tile in CutawayRectangle(camera, sim.X, sim.Y, lotSize)) cutawayRectangleTiles.Add(tile);
-            }
+            if (target is not { } tile || (uint)tile.X >= rooms.Width || (uint)tile.Y >= rooms.Height) return;
+            var room = rooms.RoomAt(tile.X, tile.Y);
+            if (room != RoomMap.NoRoom && !rooms.IsOutside(room))
+                selectedCutawayRooms.Add(room);
+            else if (revealOutside)
+                cutawayRectangleTiles.UnionWith(CutawayRectangle(camera, tile.X, tile.Y, lotSize));
         }
-        var anyOutside = simOutside;
-        foreach (var room in touchedRooms)
-        {
-            if (rooms.IsOutside(room)) anyOutside = true;
-            else selectedCutawayRooms.Add(room);
-        }
-        if (anyOutside && !raiseHoveredWalls && cutawayTile is { } cursor &&
-            cursor.X >= 0 && cursor.Y >= 0 && cursor.X < lotSize && cursor.Y < lotSize)
-        {
-            foreach (var tile in CutawayRectangle(camera, cursor.X, cursor.Y, lotSize)) cutawayRectangleTiles.Add(tile);
-        }
+        Reveal(cutawaySim, true);
+        Reveal(cutawayTile, !raiseHoveredWalls);
         var mask = CutawayMatrix(rooms, camera, lotSize, selectedCutawayRooms, cutawayRectangleTiles, cutawayZoom,
             (x, y) => ElevationAt(heights, baseHeight, x + 0.5f, y + 0.5f) + (foundation?.TileTopLift(x, y) ?? 0f));
         if (raiseHoveredWalls && cutawayTile is { } wt && viewLevelWalls is not null)
@@ -744,8 +730,8 @@ internal static partial class SceneExporter
         int cutawayZoom,
         bool raiseHoveredWalls,
         Dictionary<(ushort Pattern, WallStyleArt Style, int Frame, bool Down, int Zoom, bool SealTop), int> wallTextures,
-        Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim), int> wallJunctionTextures,
-        Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim), int> wallJunctionDepthTextures,
+        Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim, bool Cutaway), int> wallJunctionTextures,
+        Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim, int Ramp), int> wallJunctionDepthTextures,
         Dictionary<(int Configuration, int Width, int Height), int> wallDepthTextures,
         Dictionary<(int Texture, int Width, bool Right), int> wallStripTextures,
         Dictionary<(int Left, int Right), int> wallSplitTextures,
@@ -826,6 +812,7 @@ internal static partial class SceneExporter
         kept.WallSpriteCount = wallSprites.Length;
         kept.Exported = payload;
         kept.CachedNonCarriedObjectSprites = null;
+        kept.CachedStationaryVehicles = null;
         kept.LastAnimatedUpdates = -1;
         retain.Revision = revision;
         return path;

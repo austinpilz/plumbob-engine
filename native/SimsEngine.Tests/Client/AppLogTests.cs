@@ -13,6 +13,62 @@ public sealed class AppLogTests
     }
 
     [Fact]
+    public void SessionDiagnostics_BoundsActionsAndExcludesFreeText()
+    {
+        var diagnostics = new SessionDiagnostics();
+        diagnostics.RecordAction("openLot", null);
+        for (int i = 0; i < 16; i++)
+            diagnostics.RecordAction("moveObject", new Dictionary<string, object?> { ["object"] = i });
+        diagnostics.RecordAction("private-text", null);
+        var report = diagnostics.Describe();
+        Assert.DoesNotContain("private-text", report);
+        Assert.DoesNotContain("openLot", report);
+        Assert.Contains("moveObject object=0", report);
+        Assert.Contains("moveObject object=15", report);
+        diagnostics.RecordAction("dialogResponse", new Dictionary<string, object?>
+            { ["text"] = "private-text", ["family"] = "private-text", ["house"] = 3 });
+        Assert.Contains("dialogResponse house=3", diagnostics.Describe());
+        Assert.DoesNotContain("private-text", diagnostics.Describe());
+    }
+
+    [Fact]
+    public void SessionDiagnostics_CountsRepeatsAndPresentsEachNoticeOnce()
+    {
+        var diagnostics = new SessionDiagnostics();
+        int reports = 0;
+        for (int i = 0; i < 120; i++)
+        {
+            diagnostics.NotifyOnce("Sound", "Unavailable");
+            if (diagnostics.ShouldReport("audio", "same", out var count)) reports++;
+            Assert.Equal(i + 1, count);
+        }
+        Assert.Equal(3, reports);
+        Assert.Contains("audio=120", diagnostics.Describe());
+        Assert.True(diagnostics.ShouldReport("audio", "new cause", out int total));
+        Assert.Equal(121, total);
+        diagnostics.DeferNotice("Save", "Try again");
+        diagnostics.DeferNotice("Save", "Try again");
+        Assert.True(diagnostics.TryNotice(out var notice));
+        Assert.Equal("Sound", notice.Title);
+        diagnostics.NotifyOnce("Sound", "Unavailable");
+        Assert.True(diagnostics.TryNotice(out var delayed));
+        Assert.Equal("Save", delayed.Title);
+        Assert.False(diagnostics.HasNotice);
+        Assert.False(new SessionDiagnostics().HasNotice);
+    }
+
+    [Fact]
+    public void PlayerProblem_ReportsActionableReasonsWithoutRawPaths()
+    {
+        Assert.Contains("missing", SimsSimulation.PlayerProblem.Explain(new FileNotFoundException("secret")));
+        Assert.Contains("write", SimsSimulation.PlayerProblem.Explain(new UnauthorizedAccessException("secret")));
+        Assert.Contains("backups", SimsSimulation.PlayerProblem.Explain(new System.Text.Json.JsonException("secret")));
+        Assert.DoesNotContain("secret", SimsSimulation.PlayerProblem.Explain(new IOException("secret")));
+        Assert.Null(SimsSimulation.PlayerProblem.Explain(new Exception("secret")));
+        Assert.Equal("Try again.", SimsSimulation.PlayerProblem.Explain(new SimsSimulation.PlayerProblem("secret", "Try again.")));
+    }
+
+    [Fact]
     public void EmptyGpuSubmitErrorLogsFrameAndSkipsFailedDriverOnRestart()
     {
         var temp = Directory.CreateTempSubdirectory();
@@ -88,6 +144,7 @@ public sealed class AppLogTests
             string sessionContent = File.ReadAllText(sessionPath!);
             string latestContent = File.ReadAllText(latestPath!);
             Assert.Equal(sessionContent, latestContent);
+            Assert.Contains("Previous session log: plumbob-engine-20250105-000000-100.log", sessionContent);
             Assert.Contains("[INFO] Startup ok", sessionContent, StringComparison.Ordinal);
             Assert.Contains("[FATAL] Boom", sessionContent, StringComparison.Ordinal);
             Assert.Contains("at StackFrame1()", sessionContent, StringComparison.Ordinal);
@@ -153,6 +210,9 @@ public sealed class AppLogTests
                 AppLog.Initialize(temp, explicitLog, attachConsoleError: false);
                 AppLog.WriteStartupHeader(temp, temp, ["--no-audio"]);
                 AppLog.WriteGameDirectorySummary(fakeGame);
+                File.WriteAllBytes(Path.Combine(fakeGame, "GameData", "walls.iff"), [1, 2, 3]);
+                File.WriteAllBytes(Path.Combine(fakeGame, "ExpansionPack7", "Floors.iff"), [0]);
+                Assert.NotNull(BuildingDiagnostics.CheckInstallation(fakeGame));
                 AppLog.WriteShaderDirectorySummary(fakeShaders);
             }
             finally
@@ -162,6 +222,10 @@ public sealed class AppLogTests
 
             string logText = File.ReadAllText(explicitLog);
             Assert.Contains("=== Plumbob Engine Startup ===", logText, StringComparison.Ordinal);
+            Assert.Contains("Plumbob Engine version:", logText);
+            Assert.Contains("Building file walls.iff: could not load", logText);
+            Assert.Contains("Building file floors.iff: not found", logText);
+            Assert.Contains($"Building file candidate: {Path.Combine(fakeGame, "ExpansionPack7", "Floors.iff")}", logText);
             Assert.Contains("Sims.exe=present (1234 bytes)", logText, StringComparison.Ordinal);
             Assert.Contains("GameData, UIGraphics, ExpansionPack7", logText, StringComparison.Ordinal);
             Assert.Contains(".spv=2, .dxil=1, .dxbc=1, .msl=0", logText, StringComparison.Ordinal);
@@ -199,6 +263,8 @@ public sealed class AppLogTests
                 string afterModal = ReadSharedText(explicitLog);
                 Assert.DoesNotContain("STALL DETECTED", afterModal, StringComparison.Ordinal);
 
+                AppLog.Diagnostics!.UpdateView("mode=loading, neighborhood=7");
+                AppLog.Diagnostics.RecordAction("load", null);
                 AppLog.SetStage("Daemon: loading large neighborhood");
                 var deadline = System.Diagnostics.Stopwatch.StartNew();
                 while (deadline.Elapsed < TimeSpan.FromSeconds(3))
@@ -218,6 +284,9 @@ public sealed class AppLogTests
             }
 
             string logText = File.ReadAllText(explicitLog);
+            Assert.Contains("Stall context: mode=loading, neighborhood=7", logText);
+            Assert.Contains("Recent actions: load", logText);
+            Assert.Contains("Session ended:", logText);
             Assert.Contains("[STAGE] Daemon: loading large neighborhood", logText, StringComparison.Ordinal);
             Assert.Contains("[WATCHDOG] STALL DETECTED: stage 'Daemon: loading large neighborhood'", logText, StringComparison.Ordinal);
             Assert.Contains("[STAGE] Ready: Neighborhood N1 (mode 1)", logText, StringComparison.Ordinal);

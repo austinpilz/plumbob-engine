@@ -1,0 +1,63 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct main0_out
+{
+    float4 color [[color(0)]];
+};
+
+struct main0_in
+{
+    float4 inColor [[user(locn0)]];
+    float4 inProfile [[user(locn1)]];
+    float2 inRoot [[user(locn2), flat]];
+};
+
+fragment main0_out main0(main0_in in [[stage_in]], texture2d<float> lightMap [[texture(0)]], sampler lightMapSmplr [[sampler(0)]], float4 gl_FragCoord [[position]])
+{
+    main0_out out = {};
+    float t = in.inProfile.y;
+    if (t >= 1.0)
+    {
+        discard_fragment();
+    }
+    float x = abs(in.inProfile.x + ((in.inProfile.z * t) * (1.0 - t)));
+    float scale = abs(in.inProfile.w);
+    float aa = fast::max(0.4799999892711639404296875 / scale, 0.070000000298023223876953125);
+    float _54;
+    if (in.inProfile.w > 0.0)
+    {
+        _54 = mix(0.3400000035762786865234375, 0.100000001490116119384765625, t * t);
+    }
+    else
+    {
+        _54 = 0.25;
+    }
+    float width = _54;
+    width *= in.inColor.w;
+    float coverage = 1.0 - smoothstep(width - aa, width + aa, x);
+    if (coverage <= 0.004999999888241291046142578125)
+    {
+        discard_fragment();
+    }
+    float3 light = float3(1.0);
+    int2 size = int2(lightMap.get_width(), lightMap.get_height());
+    if (size.x > 1)
+    {
+        int2 root = clamp(int2(in.inRoot * float2(size)), int2(0), size - int2(1));
+        float4 sampleLight = lightMap.read(uint2(root), 0);
+        if (sampleLight.w != 1.0)
+        {
+            sampleLight = lightMap.read(uint2(int2(gl_FragCoord.xy)), 0);
+            if (sampleLight.w != 1.0)
+            {
+                discard_fragment();
+            }
+        }
+        light = sampleLight.xyz * 2.0;
+    }
+    out.color = float4(in.inColor.xyz * light, 1.0) * coverage;
+    return out;
+}

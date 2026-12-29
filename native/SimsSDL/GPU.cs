@@ -358,6 +358,8 @@ public sealed class GPUContext : IDisposable
         SpriteDepthAtlas,
         HighlightSprite,
         GrassDepthReset,
+        Grass,
+        SpriteMip,
     }
 
     public const uint ColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB;
@@ -807,10 +809,18 @@ public sealed class GPUContext : IDisposable
                 new ShaderSpec("avatar.vert", SDL_GPU_SHADERSTAGE_VERTEX),
                 new ShaderSpec("floorDepth.frag", SDL_GPU_SHADERSTAGE_FRAGMENT),
                 false, false, true),
+            Program.Grass => (
+                new ShaderSpec("grass.vert", SDL_GPU_SHADERSTAGE_VERTEX),
+                new ShaderSpec("grass.frag", SDL_GPU_SHADERSTAGE_FRAGMENT),
+                true, false, false),
             Program.GrassDepthReset => (
                 new ShaderSpec("terrain.vert", SDL_GPU_SHADERSTAGE_VERTEX),
                 new ShaderSpec("grassDepthReset.frag", SDL_GPU_SHADERSTAGE_FRAGMENT),
                 false, false, true),
+            Program.SpriteMip => (
+                new ShaderSpec("spriteMip.vert", SDL_GPU_SHADERSTAGE_VERTEX),
+                new ShaderSpec("spriteMip.frag", SDL_GPU_SHADERSTAGE_FRAGMENT),
+                true, false, false),
             Program.SpriteDepthAtlas => (
                 new ShaderSpec("spriteAtlas.vert", SDL_GPU_SHADERSTAGE_VERTEX),
                 new ShaderSpec("spriteDepthAtlas.frag", SDL_GPU_SHADERSTAGE_FRAGMENT),
@@ -971,8 +981,7 @@ public sealed class GPUContext : IDisposable
         {
             format = program switch
             {
-                Program.AvatarMask => MaskFormat,
-                Program.SurfaceInfoSprite or Program.SurfaceInfoMesh => SurfaceInfoFormat,
+                Program.AvatarMask or Program.SurfaceInfoSprite or Program.SurfaceInfoMesh => SurfaceInfoFormat,
                 _ => ColorFormat,
             },
             blend_state = depth is DepthMode.MeshDepthPrepass or DepthMode.MeshDepthBack or DepthMode.DepthReset
@@ -1260,6 +1269,12 @@ public sealed class GPUContext : IDisposable
         (Program.Avatar, DepthMode.Mesh, false),
         (Program.HighlightSprite, DepthMode.MeshEdge, true),
         (Program.HighlightSprite, DepthMode.MeshEdge, false),
+        (Program.SpriteMip, DepthMode.Mesh, false),
+        (Program.SpriteMip, DepthMode.MeshEdge, false),
+        (Program.SpriteMip, DepthMode.MeshDepthPrepass, false),
+        (Program.SpriteMip, DepthMode.MeshDepthBack, false),
+        (Program.SpriteMip, DepthMode.Mesh, true),
+        (Program.SpriteMip, DepthMode.MeshEdge, true),
     ];
 
     public void PrewarmPipelines(TimeSpan budget)
@@ -1760,17 +1775,16 @@ public sealed class GPUContext : IDisposable
             return null;
 
         ReadOnlySpan<byte> rawBytes = MemoryMarshal.AsBytes(elements);
-        byte[] data = rawBytes.ToArray();
         var info = new SDL_GPUBufferCreateInfo
         {
             usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,
-            size = (uint)data.Length,
+            size = (uint)rawBytes.Length,
         };
         nint buffer = SDL_CreateGPUBuffer(Device, in info);
         if (buffer == nint.Zero)
             throw new SDLError("SDL_CreateGPUBuffer");
 
-        var result = new GPUBuffer(buffer, elements.Length, _owner, data.Length);
+        var result = new GPUBuffer(buffer, elements.Length, _owner, rawBytes.Length);
         try
         {
             UploadBufferBytes(result, rawBytes, cycle: false);

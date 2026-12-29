@@ -107,7 +107,7 @@ internal static class NeighborhoodPopulation
             .ToLookup(e => (int)e.Definition[ObjdField.Type]);
         var specials = templates[0x400].OrderBy(_ => Random.Shared.Next()).ToList();
         var live = IffFile.Open(livePath);
-        var ui = IffFile.Open(Path.Combine(game, "GameData", "UIText.iff"));
+        var ui = registry.UiText ?? throw new FileNotFoundException("UIText.iff was not found", game);
         var neighbors = saved.Entries.ToList();
         var guids = neighbors.Select(n => n.Guid).Concat(families.SelectMany(f => f.Members)).ToHashSet();
         var used = neighbors.SelectMany(n => new[] { n.Slot + 1, n.NeighborId }).ToHashSet();

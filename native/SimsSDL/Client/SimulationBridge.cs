@@ -53,6 +53,8 @@ public sealed class SimulationBridge : IDisposable
     public Action<Dictionary<string, JsonElement>>? OnScene { get; set; }
     public Action<Dictionary<string, JsonElement>>? OnAudio { get; set; }
 
+    internal Action<string, SimsSimulation.SimPortrait.PieHeadRenderer>? PieHead { get; set; }
+
     public Action<SceneAnimation>? Animation { get; set; }
 
     private long _animationInFlightSince;
@@ -358,6 +360,11 @@ public sealed class SimulationBridge : IDisposable
                     $"SimulationServer.Load completed for house={house} ({Stopwatch.GetElapsedTime(loadStamp).TotalMilliseconds:0} ms)."));
                 Volatile.Write(ref _animationInFlightSince, 0);
                 var spriteCache = new LotScene.SpriteConversionCache();
+                if (PieHead is { } sendHead)
+                    server.DirectPieHeadSink = (id, head) => MainThreadDispatcher.Post(() =>
+                    {
+                        if (!_stopped && generation == Volatile.Read(ref _generation)) sendHead(id, head);
+                    });
                 server.DirectAnimationReady = AnimationTaken;
                 server.DirectAnimationSink = directFrame =>
                 {
@@ -563,6 +570,11 @@ public sealed class SimulationBridge : IDisposable
                 return;
             }
 
+            if (!_trackedRequests.IsEmpty)
+            {
+                AppLog.Warn($"Simulation stopped with outstanding requests: {PendingOperations()}");
+                _trackedRequests.Clear();
+            }
             mountToDiscard = _contentMountForExit;
             _contentMountForExit = null;
             writerToDispose = _writer;
@@ -728,6 +740,7 @@ public sealed class SimulationBridge : IDisposable
         message["op"] = operation;
         message["id"] = id;
         var json = JsonSerializer.Serialize(message, CamelCaseOptions);
+        AppLog.Diagnostics?.RecordAction(operation, parameters);
         if (IsLifecycleOperation(operation))
         {
             _trackedRequests[id] = (operation, Stopwatch.GetTimestamp());
@@ -740,6 +753,24 @@ public sealed class SimulationBridge : IDisposable
         }
 
         return id;
+    }
+
+    private string? _slowRequest;
+
+    internal string PendingOperations()
+    {
+        if (_trackedRequests.IsEmpty) return "none";
+        var pending = _trackedRequests.OrderBy(p => p.Value.SentTimestamp).Take(4).ToArray();
+        if (pending.Length == 0) return "none";
+        var first = pending[0];
+        if (first.Key != _slowRequest && Stopwatch.GetElapsedTime(first.Value.SentTimestamp).TotalSeconds >= 15)
+        {
+            _slowRequest = first.Key;
+            AppLog.Warn($"Slow simulation request: {first.Value.Operation} id={first.Key} still waiting after 15s.");
+            AppLog.Capture("slow request");
+        }
+        return string.Join(", ", pending.Select(p =>
+            FormattableString.Invariant($"{p.Value.Operation}#{p.Key} ({Stopwatch.GetElapsedTime(p.Value.SentTimestamp).TotalSeconds:0.0}s)")));
     }
 
     private static bool IsLifecycleOperation(string operation) => operation is
@@ -1154,6 +1185,9 @@ public sealed class SimulationBridge : IDisposable
         {
             AppLog.Error($"[Bridge <-] host error: {message.JsonString("error") ?? "<unknown>"}");
         }
+
+        if (type == "response" && message.JsonBool("ok") == false)
+            AppLog.ReportFailure(message.JsonString("operation") ?? "request", message.JsonString("error") ?? "No reason supplied.");
 
         if (string.Equals(type, "scene", StringComparison.Ordinal))
         {

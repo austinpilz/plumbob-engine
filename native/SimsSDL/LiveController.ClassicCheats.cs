@@ -112,6 +112,7 @@ internal sealed partial class LiveController
             case "grid":
             case "draw_floorable": Renderer.BuildGridEnabled = Toggle(); break;
             case "shadows": Renderer.ShadowsEnabled = Toggle(); break;
+            case "grass3d": Renderer.Grass3DOverride = Toggle(); break;
             case "cam_mode":
                 if (Toggle() != Ui.Camera.Visible) EnterCameraMode();
                 break;

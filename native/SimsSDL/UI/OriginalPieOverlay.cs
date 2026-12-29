@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json.Serialization;
 using SimsSDL;
@@ -59,8 +60,13 @@ public sealed class OriginalPieOverlay
     private readonly List<int> _path = [];
     private int _pageOffset;
     private int _currentLevelCount;
-    private double _deadzoneAngle;
-    private bool _hadHighlightedSpoke;
+    private static readonly Vector2 Neutral = new(0f, 8f);
+    private Vector2 _target = Neutral;
+    private long _lastDraw;
+    private OriginalGameplayOverlay.Image? _head;
+    private CGSize _viewport;
+    internal SimsSimulation.SimPortrait.PieHeadRenderer? HeadRenderer { get; init; }
+    internal bool HeadSettled => _head is not null && HeadOrientation == _target;
 
     public int ObjectID { get; }
     public int SelectedSim { get; }
@@ -74,7 +80,7 @@ public sealed class OriginalPieOverlay
     public int? Highlighted { get; set; }
     public OriginalPieLayout? Layout { get; private set; }
 
-    public Vector2 HeadOrientation { get; private set; } = new(0f, 8f);
+    public Vector2 HeadOrientation { get; private set; } = Neutral;
     public bool CursorInDeadzone { get; private set; } = true;
 
     public OriginalPieOverlay(
@@ -194,12 +200,15 @@ public sealed class OriginalPieOverlay
         CenterLabel = nextCenter;
         Highlighted = null;
         CursorInDeadzone = true;
-        _deadzoneAngle = 0.0;
+        _target = Neutral;
         Layout = null;
     }
 
     public void Prepare(CGSize canvas, double scale)
     {
+        var viewport = new CGSize(canvas.Width / scale, Math.Max(1.0, canvas.Height / scale - 150.0));
+        if (Layout is not null && _viewport == viewport) return;
+        _viewport = viewport;
         var sizes = new CGSize[Labels.Count];
         for (int i = 0; i < Labels.Count; i++)
         {
@@ -209,7 +218,7 @@ public sealed class OriginalPieOverlay
         Layout = new OriginalPieLayout(
             Anchor,
             sizes,
-            new CGSize(canvas.Width / scale, Math.Max(1.0, canvas.Height / scale - 150.0)),
+            viewport,
             centerSize: CenterLabel?.Size,
             submenu: _path.Count > 0);
         Anchor = Layout.Center;
@@ -252,8 +261,6 @@ public sealed class OriginalPieOverlay
 
         if (Highlighted is { } index)
         {
-            _hadHighlightedSpoke = true;
-            _deadzoneAngle = 0.0;
             int count = Labels.Count;
             int direction = count < 2
                 ? 0
@@ -297,55 +304,35 @@ public sealed class OriginalPieOverlay
                     break;
             }
         }
-        else if (radius <= innerRadius)
-        {
-            if (_hadHighlightedSpoke)
-            {
-                _deadzoneAngle *= 0.85;
-                if (Math.Abs(_deadzoneAngle) < 1e-4)
-                {
-                    _deadzoneAngle = 0.0;
-                    _hadHighlightedSpoke = false;
-                }
-            }
-            else
-            {
-                _deadzoneAngle = 0.0;
-            }
-
-            yawRad = _deadzoneAngle;
-            pitchRad = 0.0;
-        }
-        else
-        {
-            _deadzoneAngle = 0.0;
-        }
-
         const double degrees = 180.0 / Math.PI;
-        HeadOrientation = new Vector2(
+        if (HeadSettled) _lastDraw = Stopwatch.GetTimestamp();
+        _target = new Vector2(
             (float)Math.Clamp(yawRad * degrees, -60.0, 60.0),
             (float)Math.Clamp(8.0 + pitchRad * degrees, -45.0, 60.0));
     }
 
-    public bool TickDeadzoneRotation()
+    internal static Vector2 TurnTowards(Vector2 current, Vector2 target, double seconds)
     {
-        if (!CursorInDeadzone || Math.Abs(_deadzoneAngle) <= 1e-4)
-        {
-            return false;
-        }
+        var next = Vector2.Lerp(current, target, 1f - MathF.Exp(-24f * (float)Math.Max(0, seconds)));
+        return Vector2.DistanceSquared(next, target) < 0.04f ? target : next;
+    }
 
-        _deadzoneAngle *= 0.85;
-        if (Math.Abs(_deadzoneAngle) <= 1e-4)
-        {
-            _deadzoneAngle = 0.0;
-            _hadHighlightedSpoke = false;
-        }
-
-        const double degrees = 180.0 / Math.PI;
-        HeadOrientation = new Vector2(
-            (float)Math.Clamp(_deadzoneAngle * degrees, -60.0, 60.0),
-            8f);
-        return true;
+    internal OriginalGameplayOverlay.Image? RenderHead(bool effects)
+    {
+        if (HeadRenderer is not { } renderer) return null;
+        long now = Stopwatch.GetTimestamp();
+        var next = effects && _lastDraw != 0 && HeadOrientation != _target
+            ? TurnTowards(HeadOrientation, _target, Stopwatch.GetElapsedTime(_lastDraw, now).TotalSeconds)
+            : _target;
+        _lastDraw = now;
+        if (_head is not null && HeadOrientation == next) return _head;
+        HeadOrientation = next;
+        var pixels = renderer.Render(next.X, next.Y);
+        SpritePixels.PremultiplyInPlace(pixels);
+        int width = renderer.Width, height = renderer.Height;
+        _head ??= new OriginalGameplayOverlay.Image(new UITexture(width, height), new CGSize(width, height));
+        _head.Value.Texture.Replace(new UIRegion(0, 0, width, height), 0, pixels, width * 4);
+        return _head;
     }
 
     public CGPoint? Point(string label, double scale)

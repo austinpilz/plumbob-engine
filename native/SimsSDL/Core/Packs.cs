@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
+using SimsEngine.Content;
 
 namespace SimsSDL.Core;
 
@@ -975,6 +976,17 @@ public sealed partial class GameContent
         if (key.StartsWith("uigraphics/", StringComparison.Ordinal))
         {
             return UI.Read(key["uigraphics/".Length..]);
+        }
+
+        if (key.StartsWith("gamedata/", StringComparison.Ordinal))
+        {
+            var name = key["gamedata/".Length..];
+            if (CoreGameFiles.IsBuildingFile(name) || name == "uitext.iff")
+            {
+                if (Packs.Assets.TryGetValue(name, out var flatOverlay)) return File.ReadAllBytes(flatOverlay);
+                if ((DiskPath(name) ?? DiskPath($"gamedata/objects/{name}")) is { } alternate)
+                    return File.ReadAllBytes(alternate);
+            }
         }
 
         throw new ContentError($"Missing game resource: {path}");

@@ -328,12 +328,8 @@ internal static class ObjectCatalog
     internal static IReadOnlyList<string>? LoadCatalogRatingStrings(string? game, byte language)
     {
         if (string.IsNullOrEmpty(game)) return null;
-        foreach (var folder in new[] { Path.Combine(game, "GameData"), game })
+        foreach (var path in CoreGameFiles.UiTextFiles(game))
         {
-            if (folder is null || !Directory.Exists(folder)) continue;
-            var path = Directory.EnumerateFiles(folder).FirstOrDefault(file =>
-                string.Equals(Path.GetFileName(file), "UIText.iff", StringComparison.OrdinalIgnoreCase));
-            if (path is null) continue;
             try
             {
                 var iff = IffFile.Open(path);
@@ -751,7 +747,7 @@ internal static class ObjectCatalog
                 catch (ResourceFormatException) when (!strict) { continue; }
                 if (width is < 1 or > 2048 || height is < 1 or > 2048 || rgba.Length != width * height * 4) continue;
                 if (palette is not null)
-                    rgba = new MaterialFinish(rgba, width, depth, palette, sprite.SpriteId, 0).Render(paint);
+                    rgba = new MaterialFinish(rgba, width, depth, palette, sprite.SpriteId, 0, sprite.Y, image.Zoom).Render(paint);
                 var x = -sprite.Offset2 / 16f;
                 var y = -sprite.Offset3 / 16f;
                 // DGRP sprite.X/Y already anchor parts relative to tile bottom-center; omit SPR2 frame origins to avoid double-offsetting.

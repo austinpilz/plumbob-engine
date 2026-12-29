@@ -102,10 +102,11 @@ internal sealed partial class AvatarSceneGeometry
         }
     }
 
-    private sealed class SkeletonMeshMap(int[]? boneIndices, string? missingBoneName)
+    private sealed class SkeletonMeshMap(int[]? boneIndices, string? missingBoneName, Vector3[]? normals = null)
     {
         public readonly int[]? BoneIndices = boneIndices;
         public readonly string? MissingBoneName = missingBoneName;
+        public readonly Vector3[]? Normals = normals;
     }
 
     private sealed class MeshBindingLayout
@@ -203,8 +204,60 @@ internal sealed partial class AvatarSceneGeometry
                 var map = new int[mesh.Bones.Count];
                 for (var b = 0; b < mesh.Bones.Count; b++)
                     map[b] = info.IndexByNameOrdinal.TryGetValue(mesh.Bones[b], out var idx) ? idx : -1;
-                return new SkeletonMeshMap(map, null);
+                return new SkeletonMeshMap(map, null, SkinNormals(mesh, s, map));
             });
+
+        private Vector3[] SkinNormals(Mesh mesh, Skeleton skeleton, int[] map)
+        {
+            var pose = Pose.BindPose(skeleton);
+            var rotations = pose.Select(b => Pose.BoneMatrixRotation(b.WorldRotation)).ToArray();
+            var count = BoneForVertex.Length;
+            var normals = new Vector3[mesh.Vertices.Count];
+            var groups = new Dictionary<(int Bone, Vector3 Position), int>();
+            var group = new int[count];
+            var sums = new Vector4[count];
+            for (int i = 0; i < count; i++)
+            {
+                var vertex = mesh.Vertices[i];
+                int bone = map[BoneForVertex[i]];
+                normals[i] = Vector3.Transform(vertex.Normal, rotations[bone]);
+                var key = (bone, vertex.Position);
+                groups.TryAdd(key, i);
+                group[i] = groups[key];
+            }
+
+            foreach (var (a, b, c) in FacesTuples)
+            {
+                if (a >= count || b >= count || c >= count) continue;
+                AddEdge(a, b);
+                AddEdge(b, c);
+                AddEdge(c, a);
+            }
+            void AddEdge(int a, int b)
+            {
+                float weight = Math.Clamp(Vector3.Dot(normals[a], normals[b]), 0f, 1f);
+                sums[group[a]] += new Vector4(normals[b], 1f) * weight;
+                sums[group[b]] += new Vector4(normals[a], 1f) * weight;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                var sum = sums[group[i]];
+                var n = normals[i];
+                if (sum.W > 0f)
+                {
+                    var average = new Vector3(sum.X, sum.Y, sum.Z) / sum.W;
+                    if (Vector3.Dot(n, average) > 0f)
+                        n = Vector3.Normalize(Vector3.Lerp(n, average, 0.55f));
+                }
+                normals[i] = Vector3.Transform(n, Quaternion.Conjugate(rotations[map[BoneForVertex[i]]]));
+                // SKN/BMF blend normals can belong to a different vertex. Rebind the primary normal instead.
+                int blend = BlendBoneForVertex[i];
+                if (blend >= 0)
+                    normals[BlendVertexForVertex[i]] = Vector3.Transform(n, Quaternion.Conjugate(rotations[map[blend]]));
+            }
+            return normals;
+        }
     }
 
     // Sims draw with a clamped sampler, but SKN/BMF textures repeat: the Seasons fan expansion stores every V in -1..0.
@@ -684,6 +737,7 @@ internal sealed partial class AvatarSceneGeometry
             var blendBoneForVertex = meshLayout.BlendBoneForVertex;
             var blendWeightForVertex = meshLayout.BlendWeightForVertex;
             var blendVertexForVertex = meshLayout.BlendVertexForVertex;
+            var skinNormals = isExtraPart || headMeshes is not null ? null : skeletonMap.Normals;
             var vertexCount = mesh.TextureCoordinates.Count;
             var needHeadPose = headBindings is not null && headBindings.Contains(mesh);
             var projected = s_projectedScratch;
@@ -723,7 +777,7 @@ internal sealed partial class AvatarSceneGeometry
                 var matrix = boneMatrices[meshBoneToSkeleton[boneForVertex[vertexIndex]]];
                 var source = mesh.Vertices[vertexIndex];
                 var position = Vector3.Transform(source.Position, matrix);
-                var normal = Vector3.TransformNormal(source.Normal, matrix);
+                var normal = Vector3.TransformNormal(skinNormals?[vertexIndex] ?? source.Normal, matrix);
                 var blendBone = blendBoneForVertex[vertexIndex];
                 if (blendBone >= 0)
                 {
@@ -732,9 +786,11 @@ internal sealed partial class AvatarSceneGeometry
                     var blendPosition = Vector3.Transform(blendSource.Position, blendMatrix);
                     var blendWeight = blendWeightForVertex[vertexIndex];
                     position = Vector3.Lerp(position, blendPosition, blendWeight);
-                    // Blend vertex normals in original SKN/BMF assets are exported from the wrong
-                    // vertex index and frequently point inward; only blend positions, keeping the
-                    // primary bone's transformed normal.
+                    if (skinNormals is not null)
+                    {
+                        var blendNormal = Vector3.TransformNormal(skinNormals[blendVertexForVertex[vertexIndex]], blendMatrix);
+                        normal = Vector3.Lerp(normal, blendNormal, blendWeight);
+                    }
                 }
                 normal = Vector3.TransformNormal(normal, facingMatrix);
                 var cameraNormal = camera.CameraNormal(new Vector3(normal.Z, normal.Y, normal.X));

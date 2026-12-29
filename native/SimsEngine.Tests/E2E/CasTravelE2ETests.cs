@@ -1748,6 +1748,50 @@ public sealed class CasTravelE2ETests
         Assert.Contains(NeighborhoodExport.UnhousedFamilies(profile.UserData, gameDir, 1), f => f.Id == famId);
     }
 
+    [InstalledFact]
+    public void FamilyBinMoveInOpensTheHouseholdBeforeVacantLotDialogsCanBlockIt()
+    {
+        var game = E2EHarness.RequireGameDir(5, 9);
+        using var profile = E2EHarness.CreateIsolatedProfile(game, 5, 9);
+        using var server = E2EHarness.StartServer(profile, house: 0);
+        var created = server.HandleJson("createHousehold", new
+        {
+            familyName = "Spark", moveIn = false,
+            members = new[] { new { name = "Ann", code = "fafit", skin = "med" } }
+        });
+        Assert.True(created.GetProperty("ok").GetBoolean(), created.ToString());
+        var family = created.GetProperty("result").GetProperty("family").GetInt32();
+        var occupied = server.HandleJson("openLot", new { house = 5, moveInFamily = family });
+        Assert.False(occupied.GetProperty("ok").GetBoolean());
+        Assert.Contains("empty residential lot", occupied.GetProperty("playerMessage").GetString());
+        Assert.Contains(NeighborhoodExport.UnhousedFamilies(profile.UserData, game, 1), f => f.Id == family);
+
+        Assert.True(server.HandleJson("openLot", new { house = 9 }).GetProperty("ok").GetBoolean());
+        var owner = server.World!.WalkOrder.First().Id;
+        Assert.True(server.HandleJson("closeLot").GetProperty("ok").GetBoolean());
+        var prompt = new SimulationServer.SavedDialogSnapshot("help", owner, null, 1, "Help System",
+            "Activate the help system?", "Yes", "No", null, true, true, 0, true, 0);
+        var metadata = new SimulationServer.SaveRuntimeMetadata(1, 1, Dialogs: [prompt]);
+        File.WriteAllBytes(Path.Combine(profile.UserData, "Houses", "House09.iff.runtime.json"),
+            JsonSerializer.SerializeToUtf8Bytes(metadata, E2EHarness.CamelCaseJson));
+        Assert.True(server.HandleJson("openLot", new { house = 9 }).GetProperty("ok").GetBoolean());
+        Assert.True(server.World!.HasVisibleBlockingDialog);
+        var blocked = server.HandleJson("moveInFamily", new { family });
+        Assert.False(blocked.GetProperty("ok").GetBoolean());
+        Assert.Contains("blocking dialog", blocked.GetProperty("error").GetString());
+        Assert.Contains("open prompts", blocked.GetProperty("playerMessage").GetString());
+        Assert.True(server.HandleJson("closeLot").GetProperty("ok").GetBoolean());
+
+        var moved = server.HandleJson("openLot", new { house = 9, moveInFamily = family });
+        Assert.True(moved.GetProperty("ok").GetBoolean(), moved.ToString());
+        Assert.False(moved.GetProperty("result").GetProperty("simless").GetBoolean());
+        Assert.Single(server.World!.WalkOrder.OfType<XPerson>(), person => person[PersonData.FamilyNumber] == family);
+        Assert.DoesNotContain(NeighborhoodExport.UnhousedFamilies(profile.UserData, game, 1), f => f.Id == family);
+        Assert.True(server.HandleJson("closeLot", new { save = true }).GetProperty("ok").GetBoolean());
+        Assert.True(server.HandleJson("openLot", new { house = 9 }).GetProperty("ok").GetBoolean());
+        Assert.Single(server.World!.WalkOrder.OfType<XPerson>(), person => person[PersonData.FamilyNumber] == family);
+    }
+
     [Fact]
     [Trait("Tier", "Tier2")]
     [Trait("Feature", "F15")]

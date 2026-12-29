@@ -371,6 +371,8 @@ public sealed partial class SeasonsPlugin : ISimsPlugin
         bb["sky.precipitation"] = rain;
         bb["sky.wetness"] = wetness;
         bb["sky.snowPack"] = mode == 2 && amount > 0f ? 1f : 0f;
+        bb["sky.autumnTurf"] = mode == 1 ? amount : 0f;
+        bb["sky.springBloom"] = springBloom;
         bb["sky.snowfall"] = snowfall;
         bb["sky.thunder"] = thunder;
         bb["sky.elevationScale"] = elevationScale;

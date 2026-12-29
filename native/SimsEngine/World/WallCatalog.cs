@@ -1,4 +1,3 @@
-using SimsEngine.Content;
 using SimsEngine.Formats;
 
 namespace SimsEngine.World;
@@ -22,14 +21,9 @@ public sealed class WallCatalog
 
     public static WallCatalog Open(string game, byte language = 1)
     {
-        foreach (var folder in new[] { ObjectRegistry.Resolve(game, "GameData"), game })
-        {
-            if (folder is null || !Directory.Exists(folder)) continue;
-            var path = Directory.EnumerateFiles(folder).FirstOrDefault(file =>
-                string.Equals(Path.GetFileName(file), "Build.iff", StringComparison.OrdinalIgnoreCase));
-            if (path is not null) return Read(IffFile.Open(path), language);
-        }
-        throw new FileNotFoundException("Build.iff was not found", game);
+        var build = FloorCatalog.TryOpenCoreIff(game, "Build.iff")
+            ?? throw new FileNotFoundException("Build.iff was not found", game);
+        return Read(build, language);
     }
 
     public bool Contains(int style) => prices.ContainsKey(style);

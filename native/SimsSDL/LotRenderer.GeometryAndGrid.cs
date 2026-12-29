@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using SimsNative.Plugins;
 using SimsSDL.UI;
 
 namespace SimsSDL;
@@ -145,10 +146,12 @@ public sealed partial class LotRenderer
             if (IsBiasedFloor(meshes[idx]))
             {
                 floorTexture = meshes[idx].Texture;
+                float bias = meshes[idx].Raised == true ? SimsSimulation.SceneDepth.RaisedFloorBias : SimsSimulation.SceneDepth.FloorBias;
                 for (uint vi = first; vi < writePos; vi++)
                 {
                     AvatarVertex v = combined[vi];
-                    v.Position.Z -= SimsSimulation.SceneDepth.FloorBias;
+                    v.Position.Z -= bias;
+                    v.Normal.X = bias;
                     v.Uv = new Vector2(0.5f, 0.5f);
                     combined[floorPos++] = v;
                 }
@@ -178,9 +181,9 @@ public sealed partial class LotRenderer
     private static bool IsBiasedFloor(LotScene.Mesh mesh) =>
         MeshSurfaceKind(mesh) == SurfaceFlat && mesh.Floor?.Pattern is null or < 65534;
 
-    private static bool IsLawnBorderFloor(LotScene.Mesh mesh) =>
+    private static bool IsLawnBorderFloor(LotScene.Mesh mesh, bool includeDiagonal = false) =>
         (mesh.Level ?? 1) == 1 && mesh.Raised != true && mesh.Unlit == true &&
-        mesh.Floor is { Half: 0, Pattern: > 0 and < 65534, Water: null };
+        mesh.Floor is { Pattern: > 0 and < 65534, Water: null } floor && (includeDiagonal || floor.Half == 0);
 
     internal static Vector2[] LawnBorders(LotScene scene)
     {
@@ -193,7 +196,7 @@ public sealed partial class LotRenderer
         int dx = scene.Camera is LotCamera.TopLeft or LotCamera.TopRight ? 1 : -1;
         int dy = scene.Camera is LotCamera.TopLeft or LotCamera.BottomLeft ? 1 : -1;
         bool Lawn(int x, int y) => x > 0 && x < width - 1 && y > 0 && y < height - 1 &&
-            vertices[(y * width + x) * 6].GrassDepth is > 0f and < 1f;
+            vertices[(y * width + x) * 6] is { GrassHalf: 0, GrassDepth: > 0f and < 1f };
         foreach (var mesh in scene.Meshes)
         {
             if (!IsLawnBorderFloor(mesh) || mesh.Floor is not { X: var x, Y: var y } ||
@@ -203,23 +206,36 @@ public sealed partial class LotRenderer
         return borders;
     }
 
-    private GPUBuffer? MakeTerrain(LotScene scene, IReadOnlyList<LotScene.TerrainVertex>? vertices = null, float[]? depths = null, bool skipOuterSkirtRing = false)
+    private GPUBuffer? MakeTerrain(LotScene scene, bool skipOuterSkirtRing = false)
+    {
+        _grassPatches = null;
+        _grassSkipRing = skipOuterSkirtRing
+            && scene.LotWidth is int lw && lw > 2
+            && scene.LotHeight is int lh && lh > 2
+            && scene.TerrainVertices?.Count == lw * lh * 6;
+        var buffer = TerrainBuffer(scene, null, _grassSkipRing);
+        return buffer.Count == 0 ? null : GPU.MakeStorageBuffer(buffer);
+    }
+
+    private sealed record PreparedSurroundings(LotSurroundings Terrain, List<TerrainVertex> Vertices,
+        TerrainVertex[] Grid, GrassPatch[] Patches, int FrontStart);
+
+    private static PreparedSurroundings PrepareSurroundings(LotScene scene, int margin, LotSurroundings.NeighborGround[]? ground = null)
+    {
+        var terrain = new LotSurroundings(scene, margin, ground ?? []);
+        var vertices = TerrainBuffer(scene, terrain, false);
+        var (grid, patches, frontStart) = SurroundingGrass(terrain, vertices, scene.Camera);
+        return new(terrain, vertices, grid, patches, frontStart);
+    }
+
+    private static List<TerrainVertex> TerrainBuffer(LotScene scene, LotSurroundings? surroundings, bool canSkipRing)
     {
         static float Unit(byte component) => component / 255f;
 
-        IReadOnlyList<LotScene.TerrainVertex> source = vertices ?? scene.TerrainVertices ?? [];
-        if (source.Count == 0)
-        {
-            return null;
-        }
-
-        float[]? groundDepth = depths ?? (vertices is null ? TerrainDepth(scene) : null);
-        Vector2[] borders = vertices is null ? LawnBorders(scene) : [];
-        bool canSkipRing = skipOuterSkirtRing
-            && vertices is null
-            && scene.LotWidth is int lw && lw > 2
-            && scene.LotHeight is int lh && lh > 2
-            && source.Count == lw * lh * 6;
+        var source = surroundings?.Terrain ?? scene.TerrainVertices ?? [];
+        if (source.Count == 0) return [];
+        float[]? groundDepth = surroundings?.Depths ?? TerrainDepth(scene);
+        Vector2[] borders = surroundings is null ? LawnBorders(scene) : [];
         int lotW = scene.LotWidth ?? 0;
         int lotH = scene.LotHeight ?? 0;
         var buffer = new List<TerrainVertex>(source.Count);
@@ -251,6 +267,7 @@ public sealed partial class LotRenderer
             }
             else
             {
+                light.W = 1f + vertex.GrassHalf;
                 dark.W = vertex.GrassDepth;
             }
             buffer.Add(new TerrainVertex
@@ -262,7 +279,7 @@ public sealed partial class LotRenderer
             });
         }
 
-        return buffer.Count == 0 ? null : GPU.MakeStorageBuffer(buffer);
+        return buffer;
     }
 
     private static float[]? TerrainDepth(LotScene scene)
@@ -337,18 +354,73 @@ public sealed partial class LotRenderer
             ? SimsSDL.Core.SceneViewport.ClampedPan(rescaled, Scene, MathF.Max(UIScale, 0.01f) * next)
             : rescaled;
     }
-
     private LotSurroundings.StreetMap _streets;
     internal LotSurroundings.StreetMap? Streets => _surroundingsMargin > 0 ? _streets : null;
 
-    private int SurroundingsMargin(Vector2 canvas)
+    private int SurroundingsMargin(Vector2 canvas) =>
+        SurroundingsMargin(canvas, UIScale, MathF.Min(Zoom.Factor(), _visualZoomFactor));
+
+    private static int SurroundingsMargin(Vector2 canvas, float uiScale, float zoom)
     {
-        float scale = MathF.Max(0.01f, UIScale * MathF.Min(Zoom.Factor(), _visualZoomFactor));
+        float scale = MathF.Max(0.01f, uiScale * zoom);
         return (int)MathF.Ceiling((canvas.X + canvas.Y) / (32f * scale)) + 8;
     }
 
+    internal static int NextSurroundingsMargin(Vector2 canvas, float uiScale, int current, int width, int height, int availableVertices)
+    {
+        for (var zoom = LotZoom.Closer; zoom >= LotZoom.Farthest; zoom--)
+        {
+            int margin = SurroundingsMargin(canvas, uiScale, zoom.Factor());
+            if (margin > current)
+                return LotSurroundings.TerrainVertexCount(width, height, margin) <= availableVertices ? margin : 0;
+        }
+        return 0;
+    }
+
+    private void PrepareWiderSurroundings(LotScene scene, Vector2 canvas)
+    {
+        if (_surroundingsWorker is { IsCompleted: false } || IsLoadingScene || SuppressControlPanelInset || IsZoomInterpolating ||
+            scene.LotWidth is not int width || scene.LotHeight is not int height || _surroundingsTerrain is null)
+            return;
+
+        _surroundingsWorker = null;
+        int available = 512 * 1024;
+        int current = _surroundingsMargin;
+        foreach (var entry in _widerSurroundings)
+        {
+            available -= LotSurroundings.TerrainVertexCount(width, height, entry.Margin);
+            current = entry.Margin;
+        }
+        int next = NextSurroundingsMargin(canvas, UIScale, current, width, height, available);
+        if (next == 0)
+            return;
+
+        var build = BuildWiderSurroundings(scene, next, DrawsNeighborLots(scene) ? _neighborGround : []);
+        _widerSurroundings.Add((next, _animationSequence, build));
+        _surroundingsWorker = build;
+    }
+
+    private static Task<PreparedSurroundings?> BuildWiderSurroundings(LotScene scene, int margin, LotSurroundings.NeighborGround[] ground) =>
+        Task.Run<PreparedSurroundings?>(() =>
+        {
+            try
+            {
+                return PrepareSurroundings(scene, margin, ground);
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteExceptionOnce("PrepareWiderSurroundings", ex);
+                return null;
+            }
+        });
+
     private void UpdateAmbientMaps(Vector2 canvas, nint command)
     {
+        if (_lastAmbientCanvas != canvas || _surroundingsUiScale != UIScale)
+        {
+            _widerSurroundings.Clear();
+            _surroundingsUiScale = UIScale;
+        }
         _lastAmbientCanvas = canvas;
         if (Scene is not { } scene || !DrawsLot)
         {
@@ -377,14 +449,23 @@ public sealed partial class LotRenderer
         int margin = SurroundingsMargin(canvas);
         if (margin <= _surroundingsMargin)
         {
+            PrepareWiderSurroundings(scene, canvas);
             return;
         }
 
         bool firstSurroundingsForScene = _surroundingsMargin == 0;
         var ground = DrawsNeighborLots(scene) ? _neighborGround : [];
-        var surroundings = ground.Length == 0 && _preparedSurroundings is { } prepared && prepared.Margin == margin
-            ? prepared.Value
-            : new SimsSDL.Core.LotSurroundings(scene, margin, ground);
+        var preparedTerrain = ground.Length == 0 && _preparedSurroundings is { } prepared && prepared.Margin == margin ? prepared.Value : null;
+        while (_widerSurroundings.Count > 0 && _widerSurroundings[0].Margin <= margin)
+        {
+            var wider = _widerSurroundings[0];
+            _widerSurroundings.RemoveAt(0);
+            if (wider.Margin == margin && wider.Build.IsCompletedSuccessfully && wider.Build.Result is { } ready &&
+                (!ready.Terrain.UsesLotSprites || wider.Animation == _animationSequence))
+                preparedTerrain ??= ready;
+        }
+        preparedTerrain ??= PrepareSurroundings(scene, margin, ground);
+        var surroundings = preparedTerrain.Terrain;
         _preparedSurroundings = null;
         _surroundingsDecorations = surroundings.Decorations;
         _surroundingsScenery = surroundings.SceneryInstances;
@@ -396,7 +477,13 @@ public sealed partial class LotRenderer
                 _terrainBuffer = MakeTerrain(scene, skipOuterSkirtRing: true);
             }
             Retire(_surroundingsTerrain);
-            _surroundingsTerrain = MakeTerrain(scene, surroundings.Terrain, surroundings.Depths);
+            Retire(_outerLawn);
+            _outerPatches = preparedTerrain.Patches;
+            _outerFrontStart = preparedTerrain.FrontStart;
+            _nearbyBounds = default;
+            _outerGrid = new Vector4(surroundings.SurfaceMaskWidth + 1, surroundings.SurfaceMaskMargin, 0, 0);
+            _outerLawn = GPU.MakeStorageBuffer(preparedTerrain.Grid);
+            _surroundingsTerrain = GPU.MakeStorageBuffer(preparedTerrain.Vertices);
             Retire(_surroundingsRoadBuffer);
             _surroundingsRoadBuffer = null;
             List<MeshSlice?> roadSlices = MakeCombinedMeshes(surroundings.Roads, null, out _);
@@ -638,6 +725,7 @@ public sealed partial class LotRenderer
 
     private void RebuildBuildGridBuffers()
     {
+        _pausedLot = default;
         Retire(_buildGridLevel1Buffer);
         _buildGridLevel1Buffer = null;
         Retire(_buildGridLevel2Buffer);
@@ -881,6 +969,48 @@ public sealed partial class LotRenderer
         AppendQuad(vertices, left, top, iTop, iLeft, color);
     }
 
+    private long _placementRevision;
+    private PluginPlacementOverlay? _placementOverlay;
+
+    private PluginPlacementOverlay? MeasurePlacement()
+    {
+        if (_placementVertices.Length == 0 && _upperPlacementVertices.Length == 0 && _placementGhost is null)
+            return null;
+
+        var min = new Vector2(float.PositiveInfinity);
+        var max = new Vector2(float.NegativeInfinity);
+        void Include(Vector2 point)
+        {
+            min = Vector2.Min(min, point);
+            max = Vector2.Max(max, point);
+        }
+
+        void IncludeImage(Vector2 origin, LotScene.ZoomImage? image)
+        {
+            if (image is null) return;
+            Vector2 start = origin + new Vector2(image.X, image.Y);
+            Include(start);
+            Include(start + new Vector2(image.Width, image.Height));
+        }
+
+        foreach (var vertex in _placementVertices) Include(vertex.Position);
+        foreach (var vertex in _upperPlacementVertices) Include(vertex.Position);
+        if (_placementGhost is { } ghost)
+        {
+            foreach (var sprite in ghost.Scene.Sprites)
+            {
+                var origin = new Vector2(ghost.X + sprite.X, ghost.Y + sprite.Y);
+                Include(origin);
+                Include(origin + new Vector2(sprite.Width, sprite.Height));
+                IncludeImage(origin, sprite.Near);
+                IncludeImage(origin, sprite.Far);
+            }
+        }
+        return min.X < max.X && min.Y < max.Y
+            ? new PluginPlacementOverlay(++_placementRevision, new Vector4(min, max.X, max.Y))
+            : null;
+    }
+
     private void SetPlacement(
         TerrainVertex[] vertices,
         PlacementPreview.GhostData? ghost = null,
@@ -893,6 +1023,7 @@ public sealed partial class LotRenderer
         _placementVertices = vertices;
         _upperPlacementVertices = upperVertices ?? [];
         _placementGhost = ghost;
+        _placementOverlay = MeasurePlacement();
         if (ghost is null)
         {
             _ghostPixels = null;
@@ -1527,8 +1658,13 @@ public sealed partial class LotRenderer
 
         int split = previewing ? Math.Min(Overlay.Count, Math.Max(0, PreviewPlacement!.Value.Index + 1)) : Overlay.Count;
         GPUBuffer? overlayBatchBuffer = PrepareOverlayBatch(command, split);
-        bool needsPluginPasses = HasActiveRenderPasses && Viewport(canvas) is not null;
+        var pluginView = HasActiveRenderPasses ? Viewport(canvas) : null;
+        bool needsPluginPasses = pluginView.HasValue;
         bool lightsNeighbors = needsPluginPasses && LightsNeighborLots;
+        if (_pausedColor is { } saved && (!needsPluginPasses || Speed != 0 ||
+            saved.Width != color.Width || saved.Height != color.Height))
+            ReleasePausedLot();
+        LotPassAction lotAction = _pausedLot.Next(pluginView is { } view ? PausedView(view, canvas) : null);
         bool needsCensor = DrawsLot && Scene?.CensorRects is { Count: > 0 } && Viewport(canvas) is not null;
         bool useMsaa = msaaColor is not null
             && msaaDepth is not null
@@ -1546,29 +1682,33 @@ public sealed partial class LotRenderer
         bool resolveLotPassImmediately = useMsaa && (!previewing || needsCensor);
         GPUTexture? initialResolve = resolveLotPassImmediately ? color : null;
 
-        nint pass = BeginPass(
-            command,
-            targetColor,
-            targetDepth,
-            clearColor: true,
-            resolveColor: initialResolve,
-            discardDepth: resolveLotPassImmediately);
+        nint pass = 0;
         try
         {
-            if (DrawsLot)
+            if (lotAction != LotPassAction.Restore)
             {
-                EncodeLot(pass, command, canvas, passSamples, deferTranslucentAvatars: needsPluginPasses);
-                if (!needsPluginPasses) EncodeHighlight(pass, command, canvas, passSamples);
-                if (lightsNeighbors && Viewport(canvas) is { } neighborViewport)
-                    EncodeNeighborLots(pass, command, neighborViewport, canvas, passSamples);
+                pass = BeginPass(command, targetColor, targetDepth, clearColor: true,
+                    resolveColor: initialResolve, discardDepth: resolveLotPassImmediately);
+                if (DrawsLot)
+                {
+                    EventProfiler.RecordPass("host:drawLot", (long)color.Width * color.Height);
+                    EncodeLot(pass, command, canvas, passSamples, deferTranslucentAvatars: needsPluginPasses);
+                    if (!needsPluginPasses)
+                        EncodeHighlight(pass, command, canvas, passSamples);
+                    if (lightsNeighbors && Viewport(canvas) is { } neighborViewport)
+                        EncodeNeighborLots(pass, command, neighborViewport, canvas, passSamples);
+                }
             }
 
-            if (needsPluginPasses && Viewport(canvas) is { } viewport)
+            if (pluginView is { } viewport)
             {
-                SDL_EndGPURenderPass(pass);
-                pass = 0;
+                if (pass != 0)
+                {
+                    SDL_EndGPURenderPass(pass);
+                    pass = 0;
+                }
 
-                var surface = EncodePluginRenderStages(command, color, depth, viewport, canvas);
+                var surface = EncodePluginRenderStages(command, color, depth, viewport, canvas, lotAction);
                 if (HasTranslucentAvatars() || HighlightedObjects.Count > 0)
                 {
                     pass = BeginPass(command, color, depth, clearColor: false, clearDepth: false);

@@ -8,42 +8,70 @@ namespace SimsSDL;
 public sealed partial class LotRenderer
 {
     private double _breezeSeconds;
-    private float _breezeSample;
-    private float _breezeStrength;
-    private float _breezeDirection;
+    private LotWind _wind;
+    private int _lotColorKey;
+
+    internal readonly record struct LotWind(Vector2 Direction, float Strength, float Seconds, Vector4 Phase)
+    {
+        internal static LotWind Sample(Vector2 wind, float rain, float thunder, float seconds)
+        {
+            float speed = wind.Length();
+            if (speed < 0.001f) return default;
+            float strength = Math.Min(0.78f, speed * (0.87f + 1.24f * rain + 0.46f * thunder));
+            float clock = seconds / 3600f;
+            Vector4 phase = new(937f * clock, MathF.Tau * 127f * clock, MathF.Tau * 389f * clock,
+                0.46f * MathF.Sin(MathF.Tau * 227f * clock));
+            return new(wind / speed, strength, seconds, phase);
+        }
+
+        internal static Vector2 Right(int orientation) => 0.70710678f * (orientation switch
+        {
+            1 => new Vector2(-1, -1),
+            2 => new Vector2(-1, 1),
+            3 => new Vector2(1, 1),
+            _ => new Vector2(1, -1),
+        });
+
+        internal float FoliageSlope(LotScene.FoliageAnchor plant, int orientation)
+        {
+            if (Strength == 0f) return 0f;
+            Vector2 root = new(plant.LotX, plant.LotY);
+            Vector2 across = new(-Direction.Y, Direction.X);
+            float x = Vector2.Dot(root, Direction), y = Vector2.Dot(root, across);
+            // Match grass.vert's travelling front with a slight delay for the crown.
+            float curl = MathF.Sin(y * 0.78f - Phase.Y);
+            float swell = MathF.Sin(x * 0.33f + y * 0.49f - Phase.Z);
+            float phase = x * 0.125f - Phase.X + 0.085f * curl + 0.07f * swell + 0.04f;
+            float d = phase - MathF.Floor(phase + 0.65f);
+            float crest = Smooth((d + 0.39f) / 0.39f) * Smooth((0.20f - d) / 0.20f);
+            float rebound = Smooth(1f - MathF.Abs(d + 0.39f) / 0.15f);
+            float push = crest * (0.88f + 0.18f * swell) - 0.11f * rebound;
+            float lateral = Vector2.Dot(Direction + (Phase.W + 0.23f * curl) * across, Right(orientation));
+            return 0.055f * Strength * lateral * push;
+
+            static float Smooth(float t)
+            {
+                t = Math.Clamp(t, 0f, 1f);
+                return t * t * (3f - 2f * t);
+            }
+        }
+    }
 
     internal void AdvanceFoliage(double delta)
     {
-        if (!LiveMode || !PluginEffectsActive || AmbientDebug != 0 || ClientPlugins?.Blackboard is not { } sky ||
-            !sky.TryGetValue("sky.windX", out float x) || !sky.TryGetValue("sky.windY", out float y) ||
-            (sky.GetValueOrDefault("lighting.active") > 0.5f && sky.GetValueOrDefault("lighting.atmosphere") < 0.5f))
+        var sky = LiveMode && PluginEffectsActive && AmbientDebug == 0 ? ClientPlugins?.Blackboard : null;
+        if (sky is null || !sky.TryGetValue("sky.windX", out float x) || !sky.TryGetValue("sky.windY", out float y)
+            || (sky.GetValueOrDefault("lighting.active") > 0.5f && sky.GetValueOrDefault("lighting.atmosphere") < 0.5f))
         {
-            _breezeStrength = 0f;
+            _wind = default;
             return;
         }
+        float rain = Math.Clamp(sky.GetValueOrDefault("sky.precipitation"), 0f, 1f);
+        float storm = Math.Clamp(sky.GetValueOrDefault("sky.thunder"), 0f, 1f);
         if (!AmbientPaused && Speed > 0)
-            _breezeSeconds = (_breezeSeconds + Math.Clamp(delta, 0.0, 0.05)) % 3600.0;
-        float sample = (float)(Math.Floor(_breezeSeconds * 30) / 30);
-        if (sample == _breezeSample && _breezeStrength > 0f) return;
-        _breezeSample = sample;
-        float rain = sky.GetValueOrDefault("sky.precipitation");
-        float storm = sky.GetValueOrDefault("sky.thunder");
-        _breezeStrength = Math.Clamp(MathF.Sqrt(x * x + y * y) * 0.028f + rain * 0.018f + storm * 0.007f, 0f, 0.038f);
-        _breezeDirection = Scene?.CameraOrientation switch
-        {
-            1 => -y - x,
-            2 => y - x,
-            3 => y + x,
-            _ => x - y,
-        };
-    }
-
-    internal static float FoliageSlope(float seconds, float phase, float strength, float direction)
-    {
-        float gust = 0.64f + 0.36f * MathF.Sin(0.65f * seconds - phase * 0.53f);
-        float sway = MathF.Sin(1.95f * seconds - phase);
-        float flutter = MathF.Sin(4.5f * seconds - phase * 2.73f);
-        return strength * gust * (0.75f * sway + 0.19f * flutter + 0.5f * Math.Clamp(direction, -1f, 1f));
+            _breezeSeconds = (_breezeSeconds + Math.Clamp(delta, 0.0, 0.05) * (0.75 + 0.55 * rain + 0.20 * storm)) % 3600.0;
+        float seconds = TimeOverrideSeconds ?? (float)(Math.Floor(_breezeSeconds * 30) / 30);
+        _wind = LotWind.Sample(new Vector2(x, y), rain, storm, seconds);
     }
 
     private Vector4 SpritePlacement(LotScene.Sprite sprite, Vector4 rect, Vector2 origin, float scale,
@@ -52,8 +80,8 @@ public sealed partial class LotRenderer
         var screen = new Vector4(origin.X + rect.X * scale, origin.Y + rect.Y * scale, rect.Z * scale, rect.W * scale);
         bounds = new Vector4(rect.X, rect.Y, rect.X + rect.Z, rect.Y + rect.W);
         slope = 0f;
-        if (!bend || sprite.Foliage is not { } plant || _breezeStrength <= 0f) return screen;
-        float raw = FoliageSlope(TimeOverrideSeconds ?? _breezeSample, plant.Phase, _breezeStrength, _breezeDirection);
+        if (!bend || sprite.Foliage is not { } plant || _wind.Strength <= 0f) return screen;
+        float raw = _wind.FoliageSlope(plant, Scene?.CameraOrientation ?? 0);
         float steps = 512f * scale;
         slope = MathF.Round(raw * steps) / steps;
         float rootY = plant.RootY - (rect.Y - sprite.Y);
@@ -584,6 +612,9 @@ public sealed partial class LotRenderer
             blackboard is not null && blackboard.TryGetValue(key, out float v) ? v : fallback;
         bool enhancedShadowsActive = PluginEffectsActive && LightingEnabled && ShadowsEnabled && Bb("lighting.shadows") > 0.01f;
         string? terrainOverride = PluginEffectsActive ? ClientPlugins?.ActiveTerrainShaderPath : null;
+        if (!shadowDepthOnly && !skipTerrainAndRoads && deferTranslucentAvatars && (Speed == 0 || AmbientPaused))
+            _lotColorKey = HashCode.Combine(terrainOverride, LiveMode, SmoothSpriteEdges, enhancedShadowsActive,
+                Bb("lighting.nightGlow"), Bb("lighting.sunUp"), Bb("lighting.sunToward"), Bb("lighting.sunRight"));
         bool IsOutsideRoom(int? room) =>
             room is not int r || lighting is null || r < 0 || r >= lighting.Rooms.Count || lighting.Rooms[r].Outside;
 
@@ -610,18 +641,18 @@ public sealed partial class LotRenderer
         (nint Tex, nint Sampler)? currentSingleSampler = null;
         (nint T0, nint S0, nint T1, nint S1)? currentDualSamplers = null;
         nint currentVertexBuffer = 0;
-        bool atlasBatching = !AntiAliasedSprites || !spriteMinified;
-        int atlasCount = 0;
+        bool mipBatch = AntiAliasedSprites && spriteMinified;
+        int batchCapacity = mipBatch ? SpriteMipBatchCapacity : SpriteAtlasBatchCapacity;
+        int batchCount = 0;
         int atlasPage = 0;
-        bool atlasFringe = false;
-        GPUContext.DepthMode atlasMode = GPUContext.DepthMode.Mesh;
-        GPUContext.DepthMode atlasEdgeMode = GPUContext.DepthMode.MeshEdge;
+        bool batchFringe = false;
+        GPUContext.DepthMode batchMode = GPUContext.DepthMode.Mesh;
 
         void Bind(GPUContext.Program program, GPUContext.DepthMode depth)
         {
-            if (atlasCount > 0)
+            if (batchCount > 0)
             {
-                FlushAtlas();
+                FlushSpriteBatch();
             }
 
             if (currentPipeline is { } current && current.Program == program && current.Depth == depth)
@@ -646,9 +677,9 @@ public sealed partial class LotRenderer
 
         bool BindTexture(GPUTexture texture, nint sampler)
         {
-            if (atlasCount > 0)
+            if (batchCount > 0)
             {
-                FlushAtlas();
+                FlushSpriteBatch();
             }
 
             nint th = texture.Handle;
@@ -671,9 +702,9 @@ public sealed partial class LotRenderer
 
         bool BindTextures(GPUTexture first, nint firstSampler, GPUTexture second, nint secondSampler)
         {
-            if (atlasCount > 0)
+            if (batchCount > 0)
             {
-                FlushAtlas();
+                FlushSpriteBatch();
             }
 
             nint t0 = first.Handle;
@@ -699,9 +730,9 @@ public sealed partial class LotRenderer
 
         bool BindVertices(GPUBuffer buffer)
         {
-            if (atlasCount > 0)
+            if (batchCount > 0)
             {
-                FlushAtlas();
+                FlushSpriteBatch();
             }
 
             nint handle = buffer.Handle;
@@ -722,9 +753,9 @@ public sealed partial class LotRenderer
 
         void Push(in Quad quad)
         {
-            if (atlasCount > 0)
+            if (batchCount > 0)
             {
-                FlushAtlas();
+                FlushSpriteBatch();
             }
 
             Quad copy = quad;
@@ -733,20 +764,32 @@ public sealed partial class LotRenderer
 
         void Draw(uint vertexCount)
         {
-            if (atlasCount > 0)
+            if (batchCount > 0)
             {
-                FlushAtlas();
+                FlushSpriteBatch();
             }
 
             SDL_DrawGPUPrimitives(pass, vertexCount, 1, 0, 0);
         }
 
-        void DrawAtlasBatch(Vector4[] batch, int count, GPUContext.DepthMode mode, SpriteAtlasPage page)
+        void DrawSpriteBatch(Vector4[] batch, int count, GPUContext.DepthMode mode)
         {
-            Bind(GPUContext.Program.SpriteDepthAtlas, mode);
-            if (!BindTextures(page.Color, colorSpriteSampler, page.Depth, GPU.PixelSampler))
+            if (mipBatch)
             {
-                return;
+                Bind(GPUContext.Program.SpriteMip, mode);
+                fixed (SDL_GPUTextureSamplerBinding* bindings = _spriteMipBindings)
+                {
+                    SDL_BindGPUFragmentSamplers(pass, 0, bindings, (uint)_spriteMipBindings.Length);
+                }
+            }
+            else
+            {
+                SpriteAtlasPage page = _spriteAtlasPages[atlasPage];
+                Bind(GPUContext.Program.SpriteDepthAtlas, mode);
+                if (!BindTextures(page.Color, colorSpriteSampler, page.Depth, GPU.PixelSampler))
+                {
+                    return;
+                }
             }
 
             batch[0] = new Vector4(canvas.X, canvas.Y, 0f, 0f);
@@ -758,21 +801,31 @@ public sealed partial class LotRenderer
             Draw((uint)(6 * count));
         }
 
-        void FlushAtlas()
+        void FlushSpriteBatch()
         {
-            int count = atlasCount;
-            atlasCount = 0;
-            SpriteAtlasPage page = _spriteAtlasPages[atlasPage];
-            DrawAtlasBatch(_spriteAtlasBatch, count, atlasMode, page);
-            if (atlasFringe)
+            int count = batchCount;
+            batchCount = 0;
+            if (mipBatch)
             {
-                DrawAtlasBatch(_spriteAtlasEdgeBatch, count, atlasEdgeMode, page);
+                for (int i = count * 2; i < _spriteMipBindings.Length; i++)
+                    _spriteMipBindings[i] = _spriteMipBindings[i % 2];
+            }
+            DrawSpriteBatch(_spriteAtlasBatch, count, batchMode);
+            if (batchFringe)
+            {
+                DrawSpriteBatch(_spriteAtlasEdgeBatch, count, GPUContext.DepthMode.MeshEdge);
             }
         }
 
-        bool QueueAtlasSprite(GPUTexture colorTex, GPUTexture depthTex, Vector4 screenRect, bool flip, Vector4 tint, Vector4 interval, GPUContext.DepthMode mode, bool fringe)
+        bool QueueDepthSprite(GPUTexture colorTex, GPUTexture depthTex, Vector4 screenRect, bool flip, Vector4 tint, Vector4 interval, GPUContext.DepthMode mode, bool fringe)
         {
-            if (!atlasBatching || !TryGetSpriteAtlasSlot(command, colorTex, depthTex, out SpriteAtlasSlot slot))
+            SpriteAtlasSlot slot = default;
+            if (mipBatch)
+            {
+                if (colorTex.Handle == 0 || depthTex.Handle == 0)
+                    return false;
+            }
+            else if (!TryGetSpriteAtlasSlot(command, colorTex, depthTex, out slot))
             {
                 return false;
             }
@@ -780,12 +833,12 @@ public sealed partial class LotRenderer
             float lean = tint.W < 0f ? (tint.W + 1f) * screenRect.W : 0f;
             var bounds = new Vector4(screenRect.X - 1f + MathF.Min(0f, lean), screenRect.Y - 1f,
                 screenRect.X + screenRect.Z + 1f + MathF.Max(0f, lean), screenRect.Y + screenRect.W + 1f);
-            if (atlasCount > 0)
+            if (batchCount > 0)
             {
-                bool compatible = atlasPage == slot.Page && atlasFringe == fringe && atlasMode == mode && atlasCount < SpriteAtlasBatchCapacity;
+                bool compatible = atlasPage == slot.Page && batchFringe == fringe && batchMode == mode && batchCount < batchCapacity;
                 if (compatible && fringe)
                 {
-                    for (int i = 0; i < atlasCount; i++)
+                    for (int i = 0; i < batchCount; i++)
                     {
                         Vector4 other = _spriteAtlasBatchRects[i];
                         if (bounds.X < other.Z && other.X < bounds.Z && bounds.Y < other.W && other.Y < bounds.W)
@@ -798,41 +851,74 @@ public sealed partial class LotRenderer
 
                 if (!compatible)
                 {
-                    FlushAtlas();
+                    FlushSpriteBatch();
                 }
             }
 
-            if (atlasCount == 0)
+            if (batchCount == 0)
             {
                 atlasPage = slot.Page;
-                atlasFringe = fringe;
-                atlasMode = mode;
+                batchFringe = fringe;
+                batchMode = mode;
             }
 
-            int at = SpriteAtlasBatchHeader + atlasCount * SpriteAtlasInstanceVectors;
-            var atlasRect = new Vector4(slot.X, slot.Y, flip ? -colorTex.Width : colorTex.Width, colorTex.Height);
+            int at = SpriteAtlasBatchHeader + batchCount * SpriteAtlasInstanceVectors;
+            float width = flip ? -colorTex.Width : colorTex.Width;
+            Vector4 textureRect;
+            if (mipBatch)
+            {
+                _spriteMipBindings[batchCount * 2] = new SDL_GPUTextureSamplerBinding { texture = colorTex.Handle, sampler = colorSpriteSampler };
+                _spriteMipBindings[batchCount * 2 + 1] = new SDL_GPUTextureSamplerBinding { texture = depthTex.Handle, sampler = GPU.PixelSampler };
+                textureRect = new Vector4(width, colorTex.Height, depthTex.Width, depthTex.Height);
+            }
+            else
+            {
+                textureRect = new Vector4(slot.X, slot.Y, width, colorTex.Height);
+            }
             _spriteAtlasBatch[at] = screenRect;
-            _spriteAtlasBatch[at + 1] = atlasRect;
+            _spriteAtlasBatch[at + 1] = textureRect;
             _spriteAtlasBatch[at + 2] = interval;
             _spriteAtlasBatch[at + 3] = tint;
             if (fringe)
             {
                 _spriteAtlasEdgeBatch[at] = screenRect;
-                _spriteAtlasEdgeBatch[at + 1] = atlasRect;
+                _spriteAtlasEdgeBatch[at + 1] = textureRect;
                 _spriteAtlasEdgeBatch[at + 2] = interval with { Z = 1.985f };
                 _spriteAtlasEdgeBatch[at + 3] = tint;
-                _spriteAtlasBatchRects[atlasCount] = bounds;
+                _spriteAtlasBatchRects[batchCount] = bounds;
             }
 
-            atlasCount++;
+            batchCount++;
             return true;
         }
 
-        bool bladeDepth = !skipTerrainAndRoads && !scene.ViewingBasement && TerrainDetail > 0 && zoom >= LotZoom.Near;
+        bool terrain = !skipTerrainAndRoads && !scene.ViewingBasement;
+        bool grass = terrain && !shadowDepthOnly && _terrainBuffer is not null && DrawsGrass(Bb("sky.snowPack"));
+        bool bladeDepth = grass || (terrain && TerrainDetail > 0 && zoom >= LotZoom.Near);
+        bool deferGrass = grass && HasActiveRenderPasses;
+        if (deferTranslucentAvatars && !shadowDepthOnly) _litGrass = null;
+
+        void DrawLawn(Quad transform)
+        {
+            Vector3 sun = SunOverride ?? new Vector3(Bb("lighting.sunUp", 1f), Bb("lighting.sunToward"), Bb("lighting.sunRight"));
+            var lawn = new GrassDraw(new Vector4(clipLeft, clipTop, clipRight, clipBottom), transform,
+                Bb("sky.wetness"),
+                SuppressVanillaLightingActive ? new Vector2(sun.Z, sun.Y) : Vector2.Zero, terrainOverride is not null);
+            if (deferTranslucentAvatars && SuppressVanillaLightingActive && Bb("lighting.active") > 0.5f && AmbientDebug == 0)
+            {
+                _litGrass = lawn with { Turf = new Vector2(Bb("sky.autumnTurf"), Bb("sky.springBloom")) };
+                return;
+            }
+            Bind(GPUContext.Program.Grass, deferGrass ? GPUContext.DepthMode.MeshEdge : GPUContext.DepthMode.Mesh);
+            if (BindVertices(_terrainBuffer!) && BindTexture(EmptyTransparent(), GPU.PixelSampler))
+                DrawGrass(command, pass, scene, lawn);
+        }
+
         void DrawGround()
         {
         if (!shadowDepthOnly && !skipTerrainAndRoads)
         {
+            _grassColorKey = 0;
             Vector4 outsideTint = EffectiveOutsideTint(lighting);
             ReadOnlySpan<GPUBuffer?> terrainBuffers = [_surroundingsTerrain, _terrainBuffer];
             for (int t = 0; t < terrainBuffers.Length; t++)
@@ -846,13 +932,14 @@ public sealed partial class LotRenderer
                 var transform = new Quad(new Vector4(origin.X, origin.Y + soilDrop, scale, scale), canvas)
                 {
                     Tint = scene.ViewingBasement && t == 0 ? outsideTint * new Vector4(0.5f, 0.3f, 0.45f, 1f) : outsideTint,
-                    UvRect = new Vector4(TerrainDetail, (float)zoom, 0f, 0f),
+                    UvRect = new Vector4(TerrainDetail, (float)zoom, grass && (tBuf == _terrainBuffer || _outerLawn is not null) ? 1f : 0f, 0f),
                 };
                 Bind(GPUContext.Program.Terrain, bladeDepth && tBuf == _terrainBuffer ? GPUContext.DepthMode.Mesh : GPUContext.DepthMode.Flat);
                 if (BindVertices(tBuf))
                 {
                     Push(in transform);
                     Draw((uint)tBuf.Count);
+                    if (grass && !deferGrass && tBuf == _terrainBuffer) DrawLawn(transform);
                 }
             }
 
@@ -1033,8 +1120,10 @@ public sealed partial class LotRenderer
             {
                 return;
             }
-            Vector4 spriteTint = SpriteTint(EffectiveRoomTint(lighting, sprite.Room), slope);
-            if (trackPlants && sprite.Foliage is not null && _breezeStrength > 0f && passMode != SpritePassMode.EdgeFringe)
+            Vector4 spriteTint = !useWallPaint && scene.Textures[texture].WallSection
+                ? EffectiveOutsideTint(lighting)
+                : SpriteTint(EffectiveRoomTint(lighting, sprite.Room), slope);
+            if (trackPlants && sprite.Foliage is not null && _wind.Strength > 0f && passMode != SpritePassMode.EdgeFringe)
                 _currPluginDynSprites.Add(new RenderedDynSprite(sprite.ObjectID ?? 0, colorTex.Handle, 0,
                     bounds.X, bounds.Y, bounds.Z - bounds.X, bounds.W - bounds.Y, sprite.Flip,
                     sprite.Level ?? 1, sprite.Layer ?? 0, sprite.Depth ?? 0f, slope));
@@ -1071,7 +1160,7 @@ public sealed partial class LotRenderer
                 if (passMode == SpritePassMode.EdgeFringe)
                 {
                     if (!finishPreview && depthMode == GPUContext.DepthMode.MeshEdge &&
-                        QueueAtlasSprite(colorTex, depthTex, screenRect, sprite.Flip, spriteTint, depthInterval, GPUContext.DepthMode.Mesh, fringe: true))
+                        QueueDepthSprite(colorTex, depthTex, screenRect, sprite.Flip, spriteTint, depthInterval, GPUContext.DepthMode.Mesh, fringe: true))
                     {
                         return;
                     }
@@ -1079,7 +1168,7 @@ public sealed partial class LotRenderer
                     DrawDepthSprite(GPUContext.DepthMode.Mesh, depthInterval);
                     DrawDepthSprite(depthMode, depthInterval with { Z = 1.985f });
                 }
-                else if (finishPreview || !QueueAtlasSprite(colorTex, depthTex, screenRect, sprite.Flip, spriteTint, depthInterval, depthMode, fringe: false))
+                else if (finishPreview || !QueueDepthSprite(colorTex, depthTex, screenRect, sprite.Flip, spriteTint, depthInterval, depthMode, fringe: false))
                 {
                     DrawDepthSprite(depthMode, depthInterval);
                 }
@@ -1482,7 +1571,7 @@ public sealed partial class LotRenderer
 
                         depthMode = shadowBackLayer ? GPUContext.DepthMode.MeshDepthBack : GPUContext.DepthMode.MeshDepthPrepass;
                     }
-                    if (bladeDepth && !buriedPhase && IsLawnBorderFloor(mesh))
+                    if (bladeDepth && !buriedPhase && IsLawnBorderFloor(mesh, includeDiagonal: grass))
                         depthMode = GPUContext.DepthMode.MeshEdge;
                     int meshTexIdx = mesh.TextureFor(assetZoom);
                     if ((uint)meshTexIdx >= (uint)_sceneTextures.Count)
@@ -1641,15 +1730,18 @@ public sealed partial class LotRenderer
             }
         }
 
-        if (atlasCount > 0)
+        if (batchCount > 0)
         {
-            FlushAtlas();
+            FlushSpriteBatch();
         }
 
         if (shadowDepthOnly)
         {
             return;
         }
+
+        if (deferGrass)
+            DrawLawn(new Quad(new Vector4(origin, scale, scale), canvas) { Tint = EffectiveOutsideTint(lighting) });
 
         DrawLevel2BuildGridIfNeeded();
         DrawFoundationBuildGridIfNeeded();

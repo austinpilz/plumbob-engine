@@ -6,6 +6,7 @@ layout(set = 2, binding = 0) uniform sampler2D lightMap;
 layout(set = 2, binding = 1) uniform sampler2D depthMap;
 layout(set = 2, binding = 2) uniform sampler2D sceneColorMap;
 layout(set = 2, binding = 3) uniform sampler2D sunShadowMap;
+layout(set = 2, binding = 4) uniform sampler2D builtSurfaceMap;
 #include "ambientUniforms.glsl"
 #include "daylight.glsl"
 layout(location = 0) out vec4 color;
@@ -149,6 +150,11 @@ void main() {
     vec4 resolved = texelFetch(lightMap, pixel, 0);
     if (resolved.w < 0.0) {
         color = vec4(resolved.rgb, 1.0);
+        return;
+    }
+    if (ambient.extent.z < 0.5 && texelFetch(builtSurfaceMap, pixel, 0).a > 0.875) {
+        vec3 section = mix(vec3(1.0), vec3(0.63, 0.91, 1.72), ambient.weather.w * 0.88);
+        color = vec4(section * (0.5 * ambient.lamp.w), 1.0);
         return;
     }
     int cls = int(resolved.w + 0.5);

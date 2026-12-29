@@ -8,6 +8,8 @@ public sealed partial class LotRenderer
     private const int SpriteAtlasMaxPages = 4;
     private const int SpriteAtlasMaxSide = 1024;
     private const int SpriteAtlasBatchCapacity = 63;
+    // One color/depth sampler pair per instance in spriteMip.vert and spriteMip.frag.
+    private const int SpriteMipBatchCapacity = 4;
     private const int SpriteAtlasBatchHeader = 1;
     private const int SpriteAtlasInstanceVectors = 4;
 
@@ -59,6 +61,7 @@ public sealed partial class LotRenderer
     private readonly Dictionary<(GPUTexture Color, GPUTexture Depth), SpriteAtlasSlot> _spriteAtlasSlots = [];
     private readonly List<(GPUTexture Color, GPUTexture Depth)> _spriteAtlasPending = [];
     private bool _spriteAtlasFull;
+    private readonly SDL_GPUTextureSamplerBinding[] _spriteMipBindings = new SDL_GPUTextureSamplerBinding[SpriteMipBatchCapacity * 2];
     private readonly Vector4[] _spriteAtlasBatch = new Vector4[SpriteAtlasBatchHeader + SpriteAtlasBatchCapacity * SpriteAtlasInstanceVectors];
     private readonly Vector4[] _spriteAtlasEdgeBatch = new Vector4[SpriteAtlasBatchHeader + SpriteAtlasBatchCapacity * SpriteAtlasInstanceVectors];
     private readonly Vector4[] _spriteAtlasBatchRects = new Vector4[SpriteAtlasBatchCapacity];

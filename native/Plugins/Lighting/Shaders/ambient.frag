@@ -171,11 +171,7 @@ float sampleHullSlice(vec2 op, float key, int yOffset, ivec2 sliceMax, float pad
     return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
 }
 
-int voxelAoRows(ivec2 oSize) {
-    int aoSize = max(1, oSize.x / 4);
-    return max(1, (oSize.y - oSize.x - 256) / (512 + aoSize));
-}
-
+#include "objectHull.glsl"
 float dualViewHullAtPrecomp(vec3 q, ivec2 oSize, int halfH, float topMarginHalf, ivec2 sliceMax, vec2 lotSz, float spreadPx) {
     float pad = 0.18 + 0.02 * spreadPx;
     vec2 op0 = vec2((q.x - q.y + lotSz.x) * 16.0, (q.x + q.y) * 8.0 - q.z * 20.0 + topMarginHalf);
@@ -309,75 +305,6 @@ void stepSimCone2(vec3 qMid, vec3 dQ, float pad, float rPx, vec2 sunPerp, float 
         float occ1 = dynamicSimOccInterval(wpMid + off, wSize, kMin, kMax, pad) * distFade;
         simLaneLit.y = min(simLaneLit.y, 1.0 - occ1);
     }
-}
-
-float sampleHullIntervalSlice(vec2 op, float kMin, float kMax, float pad, float kTop, int yOffset, ivec2 sliceMax, vec2 invVSize) {
-    vec2 p = op - 0.5;
-    ivec2 i0 = ivec2(floor(p));
-    ivec2 gi = clamp(i0, ivec2(0), max(sliceMax - 1, ivec2(0)));
-    vec2 gUv = (vec2(gi) + vec2(1.0, float(yOffset) + 1.0)) * invVSize;
-    vec4 gR = textureGather(voxelMap, gUv, 0) * 255.0;
-    float maxR = max(max(gR.x, gR.y), max(gR.z, gR.w));
-    if (maxR < 0.5 || (maxR - 14.9) < kMin - pad) return 0.0;
-    vec4 gB = textureGather(voxelMap, gUv, 2) * 255.0;
-    bvec4 cand = bvec4(
-        gR.x > 0.5 && (gR.x - 14.9) >= kMin - pad && (gB.x - 16.1) <= kMax + pad,
-        gR.y > 0.5 && (gR.y - 14.9) >= kMin - pad && (gB.y - 16.1) <= kMax + pad,
-        gR.z > 0.5 && (gR.z - 14.9) >= kMin - pad && (gB.z - 16.1) <= kMax + pad,
-        gR.w > 0.5 && (gR.w - 14.9) >= kMin - pad && (gB.w - 16.1) <= kMax + pad);
-    if (!any(cand)) return 0.0;
-
-    vec2 f = clamp(p - vec2(i0), 0.0, 1.0);
-    if (all(equal(gi, i0))) {
-        vec4 gG = textureGather(voxelMap, gUv, 1) * 255.0;
-        vec4 gA = textureGather(voxelMap, gUv, 3) * 255.0;
-        vec4 fCode = floor(gR + 0.5) * 256.0 + floor(gG + 0.5);
-        vec4 bCode = floor(gB + 0.5) * 256.0 + floor(gA + 0.5);
-        vec4 fk = fCode * (1.0 / 256.0) - 16.0;
-        vec4 bk = bCode * (1.0 / 256.0) - 16.0;
-        vec4 nz = step(vec4(0.5), fCode);
-        vec4 vv = nz * smoothstep(vec4(-pad), vec4(kTop), fk - kMin) * smoothstep(vec4(-pad), vec4(kTop), kMax - bk);
-        return mix(mix(vv.w, vv.z, f.x), mix(vv.x, vv.y, f.x), f.y);
-    }
-
-    ivec2 c00 = clamp(i0, ivec2(0), sliceMax);
-    ivec2 c10 = clamp(i0 + ivec2(1, 0), ivec2(0), sliceMax);
-    ivec2 c01 = clamp(i0 + ivec2(0, 1), ivec2(0), sliceMax);
-    ivec2 c11 = clamp(i0 + ivec2(1, 1), ivec2(0), sliceMax);
-
-    ivec4 r00 = ivec4(texelFetch(voxelMap, ivec2(c00.x, c00.y + yOffset), 0) * 255.0 + 0.5);
-    ivec4 r10 = ivec4(texelFetch(voxelMap, ivec2(c10.x, c10.y + yOffset), 0) * 255.0 + 0.5);
-    ivec4 r01 = ivec4(texelFetch(voxelMap, ivec2(c01.x, c01.y + yOffset), 0) * 255.0 + 0.5);
-    ivec4 r11 = ivec4(texelFetch(voxelMap, ivec2(c11.x, c11.y + yOffset), 0) * 255.0 + 0.5);
-
-    int f00 = r00.r * 256 + r00.g;
-    int f10 = r10.r * 256 + r10.g;
-    int f01 = r01.r * 256 + r01.g;
-    int f11 = r11.r * 256 + r11.g;
-    if ((f00 | f10 | f01 | f11) == 0) return 0.0;
-
-    float v00 = f00 == 0 ? 0.0 : smoothstep(-pad, kTop, (float(f00) / 256.0 - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - (float(r00.b * 256 + r00.a) / 256.0 - 16.0));
-    float v10 = f10 == 0 ? 0.0 : smoothstep(-pad, kTop, (float(f10) / 256.0 - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - (float(r10.b * 256 + r10.a) / 256.0 - 16.0));
-    float v01 = f01 == 0 ? 0.0 : smoothstep(-pad, kTop, (float(f01) / 256.0 - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - (float(r01.b * 256 + r01.a) / 256.0 - 16.0));
-    float v11 = f11 == 0 ? 0.0 : smoothstep(-pad, kTop, (float(f11) / 256.0 - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - (float(r11.b * 256 + r11.a) / 256.0 - 16.0));
-    return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
-}
-
-float evalHullInterval3D(vec3 qSub, vec3 halfStepQ, float pad, float kTop, ivec2 oSize, int halfH, float topMarginHalf, ivec2 sliceMax, vec2 lotSz, vec2 invVSize) {
-    vec2 op0 = vec2((qSub.x - qSub.y + lotSz.x) * 16.0, (qSub.x + qSub.y) * 8.0 - qSub.z * 20.0 + topMarginHalf);
-    if (any(lessThan(op0, vec2(0.0))) || op0.x >= float(oSize.x) || op0.y >= float(halfH)) return 0.0;
-    float k0Mid = qSub.x + qSub.y + 0.8 * qSub.z;
-    float dk0 = abs(halfStepQ.x + halfStepQ.y + 0.8 * halfStepQ.z);
-    float in0 = sampleHullIntervalSlice(op0, k0Mid - dk0, k0Mid + dk0, pad, kTop, 0, sliceMax, invVSize);
-    if (in0 <= 0.005) return 0.0;
-
-    vec3 qB = vec3(lotSz.y - qSub.y, qSub.x, qSub.z);
-    vec2 op1 = vec2((qB.x - qB.y + lotSz.x) * 16.0, (qB.x + qB.y) * 8.0 - qB.z * 20.0 + topMarginHalf);
-    if (any(lessThan(op1, vec2(0.0))) || op1.x >= float(oSize.x) || op1.y >= float(halfH)) return 0.0;
-    float k1Mid = qB.x + qB.y + 0.8 * qB.z;
-    float dk1 = abs(-halfStepQ.y + halfStepQ.x + 0.8 * halfStepQ.z);
-    float in1 = sampleHullIntervalSlice(op1, k1Mid - dk1, k1Mid + dk1, pad, kTop, halfH, sliceMax, invVSize);
-    return min(in0, in1);
 }
 
 bool voxelColumnOverlap(vec2 xy, float qMinZ, float qMaxZ, int vAoSize, int vAoYBase, vec2 lotSz) {
@@ -1604,7 +1531,18 @@ void main() {
     vec3 pSmooth = p;
     float gradJump;
     bool hasVertGrad = true;
-    {
+    const vec3 WORLD_UP = vec3(0.0, -0.8660254, 0.5);
+    const vec3 WORLD_TOWARD = vec3(0.0, 0.5, 0.8660254);
+    vec4 sim = centre.w < 0.25 && textureSize(simMaskMap, 0).x > 1
+        ? texelFetch(simMaskMap, fullPx, 0) : vec4(0.0);
+    float onAvatarMask = sim.r;
+    if (onAvatarMask > 0.5) {
+        vec3 n = sim.gba * 2.0 - 1.0;
+        nSurf = normalize(WORLD_UP * n.z + WORLD_TOWARD * ((n.x + n.y) * 0.70710678)
+                        + vec3((n.x - n.y) * 0.70710678, 0.0, 0.0));
+        normal = nSurf;
+        gradJump = 0.0;
+    } else {
         bool isSprite = centre.w < 0.25;
         float step = isSprite
             ? clamp(2.6 * scale, max(2.6, ambScale * 1.35), max(5.5, 2.6 * scale))
@@ -1707,17 +1645,11 @@ void main() {
     ivec2 vSliceMax = ivec2(vSize.x - 1, vHalfH - 1);
     vec2 lotSz = max(ambient.drift.zw, vec2(1.0));
 
-    float simMaskVal = (centre.w < 0.25 && textureSize(simMaskMap, 0).x > 1)
-        ? texture(simMaskMap, pixel / ambient.extent.xy).r
-        : 0.0;
-    float onAvatarMask = smoothstep(0.10, 0.45, simMaskVal);
     float occlusion = 1.0;
     vec3 bentNormal = normal;
     bool hasObjectGTAO = false;
     bool worldSpaceAO = true;
 
-    const vec3 WORLD_UP = vec3(0.0, -0.8660254, 0.5);
-    const vec3 WORLD_TOWARD = vec3(0.0, 0.5, 0.8660254);
 
     float key = centre.w < 0.25 ? (0.62 - closedCentreDepth) / 0.003
                                 : (0.62 - texelFetch(groundMap, fullPx, 0).r) / 0.003 + ambient.view.w;
@@ -2008,6 +1940,8 @@ void main() {
         float upperFloorCrease = step(0.5, storyIdx) * inside * exp(-storyRelZ / 0.09) * (1.0 - smoothstep(0.20, 0.42, storyRelZ));
         float baseAO = 1.0 - aoStr * clamp(0.22 * groundCrease + 0.14 * upperFloorCrease, 0.0, 0.32);
         float cornerOcc = worldSpaceAO ? wallCornerAO(hereWall, horizN) : 0.0;
+        if (worldSpaceAO && builtKind == 2)
+            cornerOcc = max(cornerOcc, foundationFenceAO(here, horizN, hereWall.z - wallRelZ));
         float cornerAO = 1.0 - 0.34 * aoStr * cornerOcc;
         float wallFloorZ = (hereWall.z - wallRelZ) + storyIdx * STORY_HEIGHT;
         float staticWallOcc = (hasVoxels && worldSpaceAO)
@@ -2080,7 +2014,8 @@ void main() {
     bool sides = ambient.sunLot.w > 0.0;
     float tFire = ambient.weather.z;
     vec3 pLamp = vec3(p.xy, (here.x + here.y + 0.8 * here.z) * DEPTH_UNIT);
-    vec3 spriteLampNormal = normalize(mix(nSurf, vec3(0.0, 0.0, 1.0), max(mix(0.36, 0.85, onDynamicSim), 0.78 * isObjectSprite)));
+    float lampWrap = mix(max(0.36, 0.78 * isObjectSprite), 0.38, onAvatarMask);
+    vec3 spriteLampNormal = normalize(mix(nSurf, vec3(0.0, 0.0, 1.0), lampWrap));
     vec3 lampNormal = centre.w > 0.25 ? nSurf : normalize(mix(spriteLampNormal, nSurf, onLevel2Floor));
     if (lampCount > 0 && centre.w > 0.25 && !builtMeshFace && onGround > 0.5)
         lampNormal = groundLampNormal(pixel, lampNormal);

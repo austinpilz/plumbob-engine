@@ -1388,7 +1388,7 @@ public sealed partial class LotRenderer
         {
             if (_emptySimMaskTexture is not null)
                 return _emptySimMaskTexture;
-            _emptySimMaskTexture = GPU.MakeTexture(1, 1, GPUContext.MaskFormat, usage);
+            _emptySimMaskTexture = GPU.MakeTexture(1, 1, GPUContext.SurfaceInfoFormat, usage);
             return _emptySimMaskTexture;
         }
 
@@ -1401,7 +1401,7 @@ public sealed partial class LotRenderer
         else
         {
             Retire(_simMaskTexture);
-            mask = GPU.MakeTexture(depth.Width, depth.Height, GPUContext.MaskFormat, usage);
+            mask = GPU.MakeTexture(depth.Width, depth.Height, GPUContext.SurfaceInfoFormat, usage);
             _simMaskTexture = mask;
             createdMask = true;
         }
@@ -2151,8 +2151,9 @@ public sealed partial class LotRenderer
         private GPUTexture? _builtSurface;
 
         public string ActivePackId { get; set; } = string.Empty;
+        public bool SceneColorAcquired => _handleByTex.ContainsKey(sceneColor);
         public PluginRenderStage Stage { get; set; }
-        public PluginLotRenderState Scene => sceneState;
+        public PluginLotRenderState Scene { get; set; } = sceneState;
 
         private PluginTextureHandle Register(GPUTexture tex)
         {
@@ -2216,7 +2217,7 @@ public sealed partial class LotRenderer
         {
             if (scissors.IsEmpty)
                 return Register(_depthSpriteColor ??= renderer.EncodeDepthSpriteColor(command, sceneDepth, viewport, canvas));
-            return Register(_depthSpriteColor ??= renderer.EncodeDepthSpriteColor(command, sceneDepth, viewport, canvas, scissors));
+            return Register(_depthSpriteColor ?? renderer.EncodeDepthSpriteColor(command, sceneDepth, viewport, canvas, scissors));
         }
 
         private GPUTexture BuildGroundDepth()
@@ -2319,6 +2320,9 @@ public sealed partial class LotRenderer
         public bool TryGetSharedTexture(string globalKey, out PluginTextureHandle texture) =>
             _shared.TryGetValue(globalKey, out texture);
 
+        public GPUTexture? ResolvedLighting() =>
+            TryGetSharedTexture("lighting.resolved", out var light) ? Resolve(light) : null;
+
         public HighlightSurface HighlightSurface()
         {
             if (!TryGetSharedTexture("surface.highlightColor", out var color) ||
@@ -2333,7 +2337,6 @@ public sealed partial class LotRenderer
 
         public void CopyTexture(PluginTextureHandle source, PluginTextureHandle destination, ReadOnlySpan<PluginPixelRect> regions = default)
         {
-            EventProfiler.RecordPass("host:copyTexture", regions.IsEmpty ? (long)source.Width * source.Height : 0);
             GPUTexture src = Resolve(source);
             GPUTexture dst = Resolve(destination);
             if (src.Width != dst.Width || src.Height != dst.Height || src.Format != dst.Format)
@@ -2346,6 +2349,7 @@ public sealed partial class LotRenderer
             {
                 if (fullCopy)
                 {
+                    EventProfiler.RecordPass("host:copyTexture", (long)src.Width * src.Height);
                     copy = SDL_BeginGPUCopyPass(command);
                     if (copy == 0)
                         throw new SDLError("SDL_BeginGPUCopyPass");
@@ -2363,6 +2367,7 @@ public sealed partial class LotRenderer
                         int y1 = Math.Clamp(regions[i].Y + regions[i].Height, y0, src.Height);
                         if (x1 <= x0 || y1 <= y0)
                             continue;
+                        EventProfiler.RecordPass("host:copyTexture", (long)(x1 - x0) * (y1 - y0));
                         if (copy == 0)
                         {
                             copy = SDL_BeginGPUCopyPass(command);
@@ -2550,13 +2555,17 @@ public sealed partial class LotRenderer
         GPUTexture color,
         GPUTexture depth,
         SimsSDL.Core.SceneViewport viewport,
-        Vector2 canvas)
+        Vector2 canvas,
+        LotPassAction lotAction)
     {
         if (ClientPlugins is not { HasActiveRenderPasses: true } clientPlugins || Scene is not { ViewingBasement: false } scene)
             return default;
 
         _pluginEncodeCount++;
-        RestoreFloorDepth(command, depth, viewport, canvas);
+        if (lotAction != LotPassAction.Restore)
+            RestoreFloorDepth(command, depth, viewport, canvas);
+        if (lotAction != LotPassAction.Draw)
+            CopyPausedLot(command, color, depth, restore: lotAction == LotPassAction.Restore);
 
         ulong nowTicks = SDL_GetTicks();
         double dt = _renderDeltaTicks is ulong prevTicks && nowTicks >= prevTicks
@@ -2881,9 +2890,16 @@ public sealed partial class LotRenderer
         hostSig = (hostSig ^ (uint)TerrainDetail) * 1099511628211UL;
         hostSig = (hostSig ^ (uint)CharacterDetail) * 1099511628211UL;
         hostSig = (hostSig ^ (uint)EffectiveVisualZoom) * 1099511628211UL;
+        hostSig = (hostSig ^ (_litGrass.HasValue ? 1UL : 0UL)) * 1099511628211UL;
         hostSig = (hostSig ^ _uploadedIndoorHash) * 1099511628211UL;
         hostSig = (hostSig ^ (uint)_neighborLotsGeneration) * 1099511628211UL;
         bool hasBuildOverlay = ShowsPlacement || ShowsGhost || ShowsBuildCursor || WallPaintPreview is not null;
+        bool simplePlacement = ShowsPlacement
+            && (!ShowsBuildCursor || BuildCursor is null)
+            && _floorBrushBuffer is null && _foundationSideBrush is null
+            && WallPaintPreview is null && _finishPreview is null;
+        if (ShowsPlacement)
+            hostSig = (hostSig ^ (BuildGridEnabled ? 1UL : 0UL)) * 1099511628211UL;
 
         LotZoom curAssetZoom = AssetZoomForScale(viewport.Scale, EffectiveVisualZoom);
         _currPluginDynMeshes.Clear();
@@ -3122,6 +3138,7 @@ public sealed partial class LotRenderer
             Lights: lights)
         {
             SurroundingsMargin = _surroundingsMargin,
+            Vehicles = activeLighting?.Vehicles ?? [],
             Scenery = _surroundingsScenery,
             WorldSceneryShadowViewport = worldSceneryShadowView,
             WorldDynamicShadowBounds = worldDynamicBounds,
@@ -3134,8 +3151,17 @@ public sealed partial class LotRenderer
             PreviousDynamicSpriteSequence = prevDynSpriteSeq,
             AnimationDirtySceneBoxes = animDirtyBoxes,
             HostRenderSignature = hostSig,
+            SceneColorSignature = Speed == 0 || AmbientPaused
+                ? HashCode.Combine(_lotColorKey, _grassColorKey, outdoorLightTint, scene.Lighting?.Backdrop, ShadowsEnabled)
+                : null,
             IsZoomInterpolating = IsZoomInterpolating,
             HasBuildOverlay = hasBuildOverlay,
+            CanCacheBuildLighting = simplePlacement
+                && _placementBuffer is null && _upperPlacementBuffer is null
+                && (!ShowsGhost || _placementGhost is null),
+            PlacementOverlay = simplePlacement && (_placementGhost is null ||
+                (ShowsGhost && _ghostTextures.Count == _placementGhost.Scene.Textures.Count))
+                ? _placementOverlay : null,
             VanillaLightingSuppressed = suppressVanilla,
             OutdoorLightTint = outdoorLightTint,
         };
@@ -3155,14 +3181,21 @@ public sealed partial class LotRenderer
             if (!LightingEnabled && stage == PluginRenderStage.Lighting)
                 continue;
             frame.Stage = stage;
+            frame.Scene = stage == PluginRenderStage.PreLighting && _grassColorKey != 0
+                ? state with { HostRenderSignature = (hostSig ^ _grassColorKey) * 1099511628211UL }
+                : state;
             EventProfiler.Measure($"plugin:{stage}", () =>
             {
                 clientPlugins.RenderStage(stage, packId =>
                 {
                     frame.ActivePackId = packId;
+                    if (frame.Scene.SceneColorSignature.HasValue && frame.SceneColorAcquired)
+                        frame.Scene = frame.Scene with { SceneColorSignature = null };
                     return frame;
                 });
             });
+            if (stage == PluginRenderStage.Lighting && _litGrass is { } lawn)
+                DrawLitGrass(command, color, depth, frame.ResolvedLighting() ?? EmptyTransparent(), scene, lawn);
         }
 
         _lastPluginSceneRevision = _sceneRevision;

@@ -30,6 +30,7 @@ public sealed class CutawayDeltaParityTests
         {
             var applied = 0;
             var fallbacks = 0;
+            var curves = 0;
             long fullRevision = 1;
             foreach (var (raise, rooms) in new (bool, IReadOnlyList<ushort>?)[] { (false, null), (true, null), (false, [1]) })
             foreach (var viewLevel in new[] { 1, 2 })
@@ -73,6 +74,21 @@ public sealed class CutawayDeltaParityTests
                     Assert.True(InMemorySessionAssets.TryGetPayload<SceneExporter.ExportedLotScene>(fullPath, out var full));
                     Assert.Equal(full!.Width, delta!.Width);
                     Assert.Equal(full.Height, delta.Height);
+                    foreach (var sprite in delta.Sprites)
+                    {
+                        var art = delta.Textures[sprite.Texture];
+                        if (sprite.Junction is not null) Assert.True(art.WallSection);
+                        if (art.RimTexture is not int rim) continue;
+                        curves++;
+                        Assert.False(art.WallSection);
+                        Assert.True(delta.Textures[rim].WallSection);
+                        var section = Assert.Single(delta.Sprites, s => s.Texture == rim && s.X == sprite.X &&
+                            s.Y == sprite.Y && s.Level == sprite.Level);
+                        Assert.Null(section.Wall);
+                        Assert.Equal(sprite.DepthTexture, section.DepthTexture);
+                        Assert.Equal(delta.Textures[sprite.Near!.Texture].RimTexture, section.Near!.Texture);
+                        Assert.Equal(delta.Textures[sprite.Far!.Texture].RimTexture, section.Far!.Texture);
+                    }
                     AssertSame(Normalize(full.Textures, fullDir, full.Sprites.Where(static s => s.ObjectID == 0)),
                         Normalize(delta.Textures, deltaDir, delta.Sprites.Where(static s => s.ObjectID == 0)), label);
                     AssertSame(Normalize(full.Textures, fullDir, full.Meshes), Normalize(delta.Textures, deltaDir, delta.Meshes), label + " meshes");
@@ -99,6 +115,7 @@ public sealed class CutawayDeltaParityTests
             }
 
             Assert.True(applied > 0);
+            Assert.True(curves > 0);
             Assert.True(fallbacks <= applied / 4, $"{fallbacks} fallbacks for {applied} deltas");
         }
         finally

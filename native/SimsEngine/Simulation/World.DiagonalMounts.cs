@@ -20,8 +20,11 @@ public sealed partial class SimulationWorld
             at.Y + (facing is 2 or 4 ? delta : -delta), at.Height);
     }
 
+    private static bool IsWindow(XObject item) =>
+        item.RuntimeClass == ObjectClass.Portal && (item[ObjectData.FlagField2] & 0xc000) == 0x4000;
+
     private static bool IsWindowPart(XObject item) =>
-        item.RuntimeClass == ObjectClass.Portal && (item[ObjectData.FlagField2] & 0xc000) == 0x4000 &&
+        IsWindow(item) &&
         (item[ObjectData.WallPlacementFlags] & 15) is 1 or 4 && item.Definition[(int)ObjdField.WallStyle] == 22 &&
         item.Definition.Length > 81 && item.Definition[81] != 0;
 

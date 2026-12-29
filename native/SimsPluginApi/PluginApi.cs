@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Serialization;
 
 namespace SimsNative.Plugins;
 
@@ -984,7 +985,21 @@ public readonly record struct PluginTextureHandle(int Id, int Width, int Height)
 
 public readonly record struct PluginPixelRect(int X, int Y, int Width, int Height);
 
+public readonly record struct PluginPlacementOverlay(long Revision, Vector4 SceneBounds);
+
 public readonly record struct PluginPointLight(float X, float Y, float Toward, float SignedIntensity);
+
+public enum PluginVehicleMotion { Stopped, Arriving, Departing }
+
+// Origin is the centre of row 0, tile 1 in camera space. Facing runs clockwise from -Y.
+public readonly record struct PluginVehiclePose(
+    [property: JsonPropertyName("guid")] uint Guid,
+    [property: JsonPropertyName("x")] float X,
+    [property: JsonPropertyName("y")] float Y,
+    [property: JsonPropertyName("z")] float Z,
+    [property: JsonPropertyName("facing")] int Facing,
+    [property: JsonPropertyName("motion")] PluginVehicleMotion Motion,
+    [property: JsonPropertyName("brake")] float Brake);
 
 public readonly record struct PluginSceneryInstance(uint Guid, string Name, float X, float Y);
 
@@ -1011,6 +1026,7 @@ public sealed record PluginLotRenderState(
     IReadOnlyList<PluginPointLight> Lights)
 {
     public int SurroundingsMargin { get; init; }
+    public IReadOnlyList<PluginVehiclePose> Vehicles { get; init; } = [];
     public IReadOnlyList<PluginSceneryInstance> Scenery { get; init; } = [];
     public Vector4? WorldSceneryShadowViewport { get; init; }
     public Vector4? WorldDynamicShadowBounds { get; init; }
@@ -1023,8 +1039,11 @@ public sealed record PluginLotRenderState(
     public long PreviousDynamicSpriteSequence { get; init; }
     public IReadOnlyList<Vector4>? AnimationDirtySceneBoxes { get; init; }
     public ulong HostRenderSignature { get; init; }
+    public int? SceneColorSignature { get; init; }
     public bool IsZoomInterpolating { get; init; }
     public bool HasBuildOverlay { get; init; }
+    public bool CanCacheBuildLighting { get; init; }
+    public PluginPlacementOverlay? PlacementOverlay { get; init; }
     public bool VanillaLightingSuppressed { get; init; }
     public Vector3 OutdoorLightTint { get; init; } = Vector3.One;
 }

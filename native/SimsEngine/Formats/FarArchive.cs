@@ -34,6 +34,17 @@ public sealed class FarArchive
         _handle = handle;
         _fileLength = fileLength;
         Source = source;
+        Entries = ReadIndex(handle, fileLength, source, int.MaxValue);
+    }
+
+    public static IReadOnlyList<Entry> ReadIndex(string path, int maxIndexBytes)
+    {
+        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return ReadIndex(handle, RandomAccess.GetLength(handle), path, maxIndexBytes);
+    }
+
+    private static List<Entry> ReadIndex(SafeFileHandle handle, long fileLength, string source, int maxIndexBytes)
+    {
         if (fileLength < 16)
         {
             var smallReader = new ResourceReader(ReadExact(handle, 0, (int)Math.Max(0, fileLength)), source);
@@ -46,12 +57,12 @@ public sealed class FarArchive
         var manifest = ReadHeader(headerReader, fileLength);
 
         var manifestSize = fileLength - manifest;
-        if (manifestSize > int.MaxValue)
+        if (manifestSize > maxIndexBytes)
             throw headerReader.Error($"manifest size {manifestSize} exceeds supported limits");
         var manifestBytes = GC.AllocateUninitializedArray<byte>((int)manifestSize);
         ReadExact(handle, manifest, manifestBytes);
         var manifestReader = new ResourceReader(manifestBytes, source);
-        Entries = ReadManifest(manifestReader, fileLength);
+        return ReadManifest(manifestReader, fileLength);
     }
 
     private static uint ReadHeader(ResourceReader reader, long fileLength)

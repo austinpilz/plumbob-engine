@@ -6,7 +6,7 @@ Do NOT set SDL_VIDEO_DRIVER=offscreen on macOS (Metal requires the native video 
 logs/sdl-script/ (ignored by git); look at them to check what the player sees.
 
 Flows:
-  pie-first-frame  the first frame of a pie menu (before its head loads), then the head, for UI-42
+  pie-first-frame  the first and settled frames of a pie menu
   inventory     the Live panel's Inventory sub-panel: Gift button, sort buttons and item tiles for each sort
   house-panel   the Live panel's source-backed House size and square-foot readout
   old-town-bus  take the phone bus to lot 71 and check the family appears after loading
@@ -186,7 +186,782 @@ def diagonal_openings(flow, *placements):
         quit
     """.replace("@flow", flow)
 
+taxi_arrival = """
+        autodismiss
+        waitfor lot 900
+        waitfor quiet
+        cheat set_hour 22
+        control Select Mortimer
+        wait 20
+        clickobject phone
+        waitfor menu
+        choose Call Cab...
+        wait 20
+        choose Go Downtown - $50
+        cursor off
+        move 5 600
+        ui off
+        key ]
+        waitfor camera 1 600
+        centre mailbox
+        zoom medium
+        keep-speed 2
+        waitfor vehicle-braking 3000
+        keep-speed off
+        key 1
+        shot {shots}/taxi-arrival.png
+        waitfor vehicle-stopped 1200
+        key 0
+        wait 10
+        shot {shots}/taxi-stopped.png
+        key [
+        waitfor camera 0 600
+        centre Taxi
+        zoom near
+        wait 15
+    """
+
 flows = {
+    "grass3d-plain": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        ui off
+        cursor off
+        cheat set_hour 14
+        key 0
+        zoom closer
+        centerground 18 40
+        wait 25
+        shot {shots}/plain-stock.png
+        cheat grass3d on
+        wait 10
+        shot {shots}/plain-grass.png
+        key ]
+        waitfor camera 1 600
+        centerground 18 40
+        wait 15
+        shot {shots}/plain-quarter.png
+        key ]
+        waitfor camera 2 600
+        centerground 22 33
+        wait 15
+        shot {shots}/plain-back.png
+        key ]
+        waitfor camera 3 600
+        centerground 22 33
+        wait 15
+        shot {shots}/plain-side.png
+        zoom medium
+        wait 30
+        shot {shots}/plain-medium.png
+        zoom far
+        wait 25
+        shot {shots}/plain-far.png
+        zoom farthest
+        wait 25
+        shot {shots}/plain-farthest.png
+        zoom medium
+        wait 25
+        cheat grass3d off
+        wait 10
+        shot {shots}/plain-medium-off.png
+        quit
+    """,
+    "grass3d": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        ui off
+        cursor off
+        cheat set_hour 14
+        cheat season summer 4
+        cheat weather clear
+        zoom near
+        centerground 22 36
+        wait 60
+        key 0
+        wait 10
+        shot {shots}/grass-day.png
+        wait 30
+        shot {shots}/grass-paused.png
+        cheat grass3d off
+        wait 15
+        shot {shots}/grass-stock.png
+        cheat grass3d on
+        zoom medium
+        wait 30
+        shot {shots}/grass-medium.png
+        cheat grass3d off
+        wait 10
+        shot {shots}/grass-medium-off.png
+        cheat grass3d on
+        zoom far
+        wait 30
+        shot {shots}/grass-far.png
+        zoom farthest
+        wait 30
+        shot {shots}/grass-farthest.png
+        cheat grass3d off
+        wait 10
+        shot {shots}/grass-farthest-off.png
+        zoom far
+        wait 30
+        shot {shots}/grass-far-off.png
+        cheat grass3d on
+        zoom near
+        wait 30
+        key 1
+        wait 60
+        shot {shots}/grass-wind.png
+        centerground 18 40
+        zoom closer
+        wait 25
+        shot {shots}/grass-tree.png
+        zoom near
+        centerground 46 3
+        wait 25
+        shot {shots}/grass-edge.png
+        zoom closer
+        centerground 22 33
+        wait 30
+        shot {shots}/grass-close.png
+        key [
+        waitfor camera 3 600
+        centerground 22 33
+        wait 30
+        shot {shots}/grass-diagonal.png
+        key ]
+        waitfor camera 0 600
+        key ]
+        waitfor camera 1 600
+        centerground 22 33
+        wait 30
+        shot {shots}/grass-rotated.png
+        cheat season autumn 4
+        wait 55
+        shot {shots}/grass-autumn.png
+        cheat weather rain
+        wait 90
+        shot {shots}/grass-rain.png
+        cheat set_hour 22
+        wait 60
+        shot {shots}/grass-night.png
+        cheat set_hour 12
+        cheat season winter 4
+        wait 90
+        shot {shots}/grass-winter.png
+        key [
+        waitfor camera 0 600
+        zoom near
+        cheat set_hour 23
+        cheat season summer 1
+        cheat weather rain
+        centerground 17 26
+        wait 65
+        shot {shots}/grass-night-appliance.png
+        centerground 25 23
+        wait 15
+        shot {shots}/grass-night-fence.png
+        cheat grass3d off
+        wait 10
+        quit
+    """,
+    "upper-grid": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        cheat set_hour 13
+        cheat season autumn 4
+        cheat weather clear
+        waitfor quiet
+        key f3
+        control Walls up
+        zoom near
+        centre 114
+        move 100 200
+        wait 60
+        shot {shots}/grid-ground.png
+        key pageup
+        waitfor scene 600
+        wait 60
+        shot {shots}/grid-upper.png
+        key ]
+        waitfor camera 1 600
+        wait 40
+        shot {shots}/grid-rotated.png
+        key pagedown
+        waitfor scene 600
+        wait 45
+        shot {shots}/grid-return.png
+        quit
+    """,
+    "rain-road-edge": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        ui off
+        cursor off
+        cheat set_hour 10
+        cheat weather rain
+        wait 45
+        cheat set_hour 13
+        wait 45
+        zoom near
+        centerground 46 1
+        wait 30
+        shot {shots}/rain-road-edge-0.png
+        key ]
+        waitfor camera 1 600
+        centerground 46 1
+        wait 30
+        shot {shots}/rain-road-edge-1.png
+        quit
+    """,
+    "cutaway-lighting": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key p
+        cursor off
+        timesweep 720 720 60
+        zoom near
+        wait 60
+        centre Bed
+        hoverobject Bed
+        key home
+        wait 60
+        shot {shots}/cutaway-bedroom-day.png
+        centre Fridge
+        hoverobject Fridge
+        wait 60
+        shot {shots}/cutaway-kitchen-day.png
+        timesweep 1380 1380 60
+        wait 45
+        shot {shots}/cutaway-kitchen-night.png
+        timesweep 720 720 60
+        wait 45
+        key f5
+        wait 10
+        control Graphics Options
+        wait 30
+        control Previous Graphics Page
+        wait 30
+        control Enhanced Lighting, on
+        wait 30
+        key f1
+        wait 20
+        centre Bed
+        hoverobject Bed
+        wait 60
+        shot {shots}/cutaway-bedroom-classic.png
+        key home
+        wait 60
+        shot {shots}/cutaway-up-classic.png
+        key end
+        timesweep 1380 1380 60
+        hoverobject Bed
+        wait 45
+        shot {shots}/cutaway-bedroom-night-classic.png
+        quit
+    """,
+    "cutaway-aa": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key p
+        ui off
+        cursor off
+        centre Fridge
+        wait 20
+        hoverobject Fridge
+        key home
+        wait 60
+        shot {shots}/cutaway-medium.png
+        zoom near
+        wait 40
+        centre Fridge
+        hoverobject Fridge
+        wait 45
+        shot {shots}/cutaway-near.png
+        zoom closer
+        wait 40
+        centre Fridge
+        hoverobject Fridge
+        wait 45
+        shot {shots}/cutaway-closer.png
+        quit
+    """,
+    "cutaway-corner": """
+        autodismiss
+        waitfor scene
+        ui off
+        cursor off
+        timesweep 720 720 60
+        cheat rotation 3
+        wait 60
+        centerground 20 24
+        wait 20
+        key end
+        key end
+        key end
+        wait 40
+        moveground 19 23
+        key home
+        wait 60
+        shot {shots}/cutaway-siding.png
+        moveground 22 24
+        wait 60
+        shot {shots}/cutaway-return.png
+        quit
+    """,
+    "cutaway-menu": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key p
+        centre Fridge
+        wait 20
+        hoverobject Fridge
+        key home
+        wait 60
+        shot {shots}/cutaway-1-kitchen.png
+        clickobject Fridge
+        waitfor menu 600
+        waitfor head 120
+        shot {shots}/cutaway-2-menu.png
+        move 40 40
+        wait 2
+        shot {shots}/cutaway-3-turn.png
+        waitfor head 120
+        shot {shots}/cutaway-4-turned.png
+        hoverentry Have Quick Breakfast
+        waitfor head 120
+        shot {shots}/cutaway-4-hover.png
+        hoverobject Fridge
+        waitfor head 120
+        shot {shots}/cutaway-4-center.png
+        key escape
+        key end
+        wait 60
+        centre Sofa
+        wait 20
+        hoverobject Sofa
+        key home
+        wait 45
+        shot {shots}/cutaway-5-sofa.png
+        key end
+        wait 45
+        key .
+        wait 60
+        centre Sofa
+        wait 20
+        hoverobject Sofa
+        key home
+        wait 45
+        shot {shots}/cutaway-6-rotated.png
+        zoom near
+        wait 60
+        shot {shots}/cutaway-7-near.png
+        zoom far
+        wait 60
+        shot {shots}/cutaway-8-far.png
+        quit
+    """,
+    "family-bin-move-in": """
+        autodismiss
+        waitfor neighborhood
+        waitfor quiet
+        control Select or Create Family
+        waitfor picker 120
+        control Create New Family
+        waitfor creation 900
+        control Enter Last Name
+        type Spark
+        control Add a New Sim
+        waitfor preview 600
+        control First Name
+        type Ann
+        control Done
+        waitfor quiet
+        waitfor preview 600
+        control Done
+        waitfor picker 1800
+        control Spark
+        control Move In
+        wait 20
+        autodismiss-until Help System
+        control vacant lot 9
+        waitfor lot 1200
+        waitfor dialog 600
+        wait 30
+        shot {shots}/family-bin-move-in-help.png
+        control No
+        autodismiss
+        waitfor quiet 1200
+        control Select Ann
+        wait 30
+        shot {shots}/family-bin-move-in-home.png
+        key f5
+        wait 20
+        control Neighborhood
+        waitfor neighborhood 1800
+        waitfor quiet
+        control house 9
+        waitfor lot 1200
+        waitfor quiet 1200
+        control Select Ann
+        wait 30
+        shot {shots}/family-bin-move-in-reopened.png
+        quit
+    """,
+    "sim-shading": """
+        autodismiss
+        waitfor lot 900
+        waitfor quiet
+        key 0
+        cursor off
+        move 5 600
+        ui off
+        zoom near
+        cheat set_hour 12
+        wait 18
+        centre Bella
+        wait 15
+        shot {shots}/sim-home.png
+        cheat move_objects on
+        key f2
+        wait 12
+        centre Bella
+        wait 15
+        clickobject Bella
+        wait 12
+        move 416 444
+        wait 12
+        click 416 444
+        wait 15
+        move 5 600
+        key f1
+        wait 16
+        centre Bella
+        wait 12
+        shot {shots}/sim-indoor.png
+        key f2
+        wait 12
+        centre Bella
+        wait 15
+        clickobject Bella
+        wait 12
+        centerground 40 33
+        wait 12
+        moveground 40 33
+        wait 12
+        clickgroundcenter 40 33
+        wait 15
+        move 5 600
+        key f1
+        wait 16
+        centre Bella
+        wait 12
+        shot {shots}/sim-sun.png
+        cheat set_hour 16
+        wait 20
+        key ]
+        waitfor camera 1 600
+        centre Bella
+        wait 16
+        shot {shots}/sim-side.png
+        key f5
+        wait 10
+        control Graphics Options
+        wait 15
+        control Previous Graphics Page
+        wait 15
+        control Enhanced Lighting, on
+        wait 20
+        key f1
+        wait 18
+        centre Bella
+        wait 12
+        shot {shots}/sim-classic.png
+        quit
+    """,
+    "vehicle-lights": taxi_arrival + """
+        shot {shots}/taxi-0.png
+        key ]
+        waitfor camera 1 600
+        centre Taxi
+        move 5 600
+        waitfor unlit 120
+        wait 10
+        shot {shots}/taxi-1.png
+        key ]
+        waitfor camera 2 600
+        centre Taxi
+        move 5 600
+        waitfor unlit 120
+        wait 10
+        shot {shots}/taxi-2.png
+        key ]
+        waitfor camera 3 600
+        centre Taxi
+        move 5 600
+        waitfor unlit 120
+        wait 10
+        shot {shots}/taxi-3.png
+        key ]
+        waitfor camera 0 600
+        centre Taxi
+        zoom far
+        wait 15
+        shot {shots}/taxi-far.png
+        zoom medium
+        cheat set_hour 12
+        wait 15
+        shot {shots}/taxi-day.png
+        cheat set_hour 23
+        wait 15
+        shot {shots}/taxi-night.png
+        key f5
+        wait 10
+        control Graphics Options
+        wait 15
+        control Previous Graphics Page
+        wait 15
+        control Enhanced Lighting, on
+        wait 20
+        shot {shots}/taxi-classic.png
+        control Enhanced Lighting, off
+        wait 20
+        key f1
+        zoom far
+        keep-speed 3
+        waitfor vehicle-departing 3000
+        keep-speed off
+        key 1
+        shot {shots}/taxi-departure.png
+        quit
+    """,
+    "vehicle-shadows": taxi_arrival + """
+        cheat move_objects on
+        key f2
+        wait 12
+        centre Bella
+        wait 15
+        clickobject Bella
+        wait 10
+        centre Taxi
+        wait 15
+        moveground 45 33
+        wait 12
+        clickgroundcenter 45 33
+        wait 15
+        move 5 600
+        key f1
+        wait 16
+        shot {shots}/taxi-shadow.png
+        key f5
+        wait 10
+        control Graphics Options
+        wait 15
+        control Previous Graphics Page
+        wait 15
+        control Dynamic Shadows, on
+        wait 20
+        shot {shots}/taxi-shadow-off.png
+        control Dynamic Shadows, off
+        wait 15
+        key f1
+        key f2
+        wait 12
+        clickobject Bella
+        wait 12
+        moveground 44 33
+        wait 12
+        clickgroundcenter 44 33
+        wait 15
+        centre mailbox
+        wait 12
+        clickobject Trash Outside
+        wait 10
+        centre Taxi
+        wait 15
+        moveground 45 33
+        wait 12
+        clickgroundcenter 45 33
+        wait 15
+        move 5 600
+        key f1
+        wait 16
+        shot {shots}/taxi-shadows-both.png
+        key ]
+        waitfor camera 1 600
+        centre Taxi
+        wait 15
+        shot {shots}/taxi-shadows-rear.png
+        quit
+    """,
+    "vehicle-carpool": """
+        autodismiss
+        waitfor lot 900
+        waitfor quiet
+        cheat set_hour 7 55
+        centre mailbox
+        zoom medium
+        cursor off
+        move 5 600
+        ui off
+        keep-speed 3
+        waitfor object School Bus 3000
+        waitfor vehicle-stopped 3000
+        keep-speed off
+        key 0
+        cheat set_hour 23
+        wait 25
+        shot {shots}/carpool-night.png
+        key ]
+        waitfor camera 1 600
+        centre School Bus
+        wait 20
+        shot {shots}/carpool-rear.png
+        quit
+    """,
+    "lighting-toggle": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key f5
+        wait 10
+        control Graphics Options
+        wait 30
+        controls
+        control Lighting, on
+        wait 15
+        control Previous Graphics Page
+        wait 30
+        controls
+        shot {shots}/lighting-toggle-disabled.png
+        control Enhanced Lighting, off
+        wait 30
+        shot {shots}/lighting-toggle-enabled.png
+        hover 3D Grass, on
+        wait 25
+        shot {shots}/lighting-grass-default.png
+        control 3D Grass, on
+        wait 20
+        shot {shots}/lighting-grass-off.png
+        control Enhanced Lighting, on
+        wait 30
+        shot {shots}/lighting-toggle-classic.png
+        hover Enhanced Lighting, off
+        control Next Graphics Page
+        wait 30
+        control Lighting, on
+        wait 15
+        control Previous Graphics Page
+        wait 30
+        control Enhanced Lighting, off
+        wait 30
+        shot {shots}/lighting-toggle-restored.png
+        control 3D Grass, off
+        wait 20
+        hover 3D Grass, on
+        shot {shots}/lighting-grass-restored.png
+        hover Enhanced Lighting, on
+        hover Day / Night Cycle, on
+        quit
+    """,
+    "lighting-leftovers": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key f5
+        wait 10
+        control Graphics Options
+        wait 10
+        control Next Graphics Page
+        wait 10
+        control Next Graphics Page
+        wait 10
+        control Next Graphics Page
+        wait 10
+        control Day / Night Cycle, on
+        wait 15
+        key f1
+        wait 10
+        key p
+        centre counter
+        ui off
+        cursor off
+        timesweep 600 600 1
+""" + "".join(f"""
+        key {1 + index % 2}
+        wait {47 + 31 * (index % 4)}
+        key p
+        wait 24
+        shot {{shots}}/lighting-leftovers-{index:02d}-live.png
+        pan 2400 0
+        wait 22
+        pan -2400 0
+        wait 24
+        shot {{shots}}/lighting-leftovers-{index:02d}-fresh.png
+        key p""" for index in range(20)) + """
+        quit
+    """,
+    "indoor-lamp": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key f3
+        centerground 22 36
+        wait 30
+        control Walls and fences
+        waitfor catalog 120
+        control Wall Tool —
+        wait 30
+        move 640 330
+        waitfor cursor 120
+        hold shift
+        press 640 330
+        dragmove 640 400
+        dragmove 640 477
+        wait 30
+        release 640 477
+        hold none
+        waitfor built 300
+        wait 60
+        key f2
+        control Buy: Lighting
+        waitfor catalog 300
+        control Search catalog
+        type Santa Baena
+        wait 40
+        key enter
+        waitfor catalog 300
+        wait 20
+        move 640 355
+        waitfor placement 300
+        shot {shots}/indoor-lamp-preview.png
+        waitfor placement valid 300
+        click 640 355
+        waitfor built 600
+        key escape
+        move 350 650
+        wait 40
+        shot {shots}/indoor-lamp-buy.png
+        key f1
+        wait 30
+        key f3
+        wait 30
+        control Walls up
+        move 350 650
+        wait 40
+        shot {shots}/indoor-lamp-build.png
+        key f1
+        wait 10
+        shot {shots}/indoor-lamp-live.png
+        quit
+    """,
     "unfinished-room": """
         autodismiss
         waitfor lot
@@ -827,12 +1602,23 @@ flows = {
         control Next Graphics Page
         wait 10
         shot {shots}/lighting-settings-default.png
+        control Day / Night Cycle, on
+        wait 15
+        control Ambient Occlusion, on
+        wait 15
+        control Dynamic Shadows, on
+        wait 15
         control Enhanced Lighting, on
         wait 15
-        shot {shots}/lighting-settings-disabled.png
+        shot {shots}/lighting-settings-off.png
         control Enhanced Lighting, off
         wait 15
-        shot {shots}/lighting-settings-enabled.png
+        control Dynamic Shadows, off
+        wait 15
+        control Ambient Occlusion, off
+        wait 15
+        control Day / Night Cycle, off
+        wait 15
         shot {shots}/lighting-settings-all.png
         key f1
         wait 10
@@ -861,9 +1647,6 @@ flows = {
         zoom closer
         wait 90
         shot {shots}/lighting-views-5-closer.png
-        timesweep 180 180 60
-        wait 60
-        shot {shots}/lighting-views-night.png
         quit
     """,
     "contact-shadows": """
@@ -6361,6 +7144,8 @@ flows = {
 flows["neighborhood-picker-bitmap"] = flows["neighborhood-picker"].replace("towns-", "towns-bitmap-")
 flows["ui-large"] = flows["ui-small"].replace("small-", "large-")
 
+flows["rain-road-edge-lit"] = flows["rain-road-edge"].replace("rain-road-edge-", "rain-road-edge-lit-")
+
 def run(name, work):
     data = work / "data"
     arguments = ["--game", str(game), "--data-root", str(data)]
@@ -6388,7 +7173,7 @@ def run(name, work):
             return "trust timed out after 30s"
         if trust.returncode != 0:
             return f"trust failed: {trust.stderr[-400:]}"
-    if name in ("winter-clothing", "winter-road-edge", "shadow-stability", "autumn-neighbors", "lot-surroundings", "contact-shadows", "seasons-forecast", "view-lighting-seasons", "seasons-rink-buy", "tso-objects", "snowman-build", "snow-angel"):
+    if name in ("grass3d", "upper-grid", "rain-road-edge", "rain-road-edge-lit", "winter-clothing", "winter-road-edge", "shadow-stability", "autumn-neighbors", "lot-surroundings", "contact-shadows", "seasons-forecast", "view-lighting-seasons", "seasons-rink-buy", "tso-objects", "snowman-build", "snow-angel"):
         packs = work / "packs"
         shutil.copytree(root / "packs/seasons", packs / "seasons")
         config = packs / "seasons/plugin/seasons.json"
@@ -6410,12 +7195,12 @@ def run(name, work):
             return "Generations trust timed out after 30s"
         if trust.returncode != 0:
             return f"Generations trust failed: {trust.stderr[-400:]}"
-    if name == "autumn-neighbors":
+    if name in ("grass3d", "upper-grid", "rain-road-edge-lit", "autumn-neighbors"):
         shutil.copytree(root / "packs/lighting", packs / "lighting")
         trust = run_app([str(app), *arguments, "--trust-plugin", "local.lighting"], env, timeout=30)
         if trust.timed_out or trust.returncode != 0:
             return f"Lighting trust failed: {trust.stderr[-400:]}"
-    if name in ("foundation-house", "perf-play", "foundation-room", "unfinished-room", "foundation-first", "foundation-edge", "foundation-hill", "foundation-pick", "foundation-shadow", "lighting-views", "hover-highlight-lighting", "hover-highlight-lighting-day", "lighting-plants", "basement-house", "basement"):
+    if name in ("sim-shading", "vehicle-lights", "vehicle-shadows", "vehicle-carpool", "cutaway-lighting", "lighting-toggle", "lighting-leftovers", "indoor-lamp", "foundation-house", "perf-play", "foundation-room", "unfinished-room", "foundation-first", "foundation-edge", "foundation-hill", "foundation-pick", "foundation-shadow", "lighting-views", "hover-highlight-lighting", "hover-highlight-lighting-day", "lighting-plants", "basement-house", "basement"):
         packs = work / "packs"
         shutil.copytree(root / "packs/lighting", packs / "lighting")
         arguments += ["--packs", str(packs)]
@@ -6498,6 +7283,14 @@ quit
     before = {path: path.stat().st_mtime_ns for path in expected if path.exists()}
     started = time.time()
     start = ["--neighborhood", "1"] if name in ("generations-create-toddler", "generations-create-elder", "pet-refill", "studio-music", "create-family", "neighborhood-cursors", "neighborhood-picker", "neighborhood-picker-bitmap", "import-family", "pets", "old-town-save", "rollover", "map-switch", "select-family-credits") else ["--house", "99" if name == "wave7-cloud-lot" else ("7" if name in ("fence-faces", "tutorial-flash", "depth", "ground-walk", "walk-frames", "winter-clothing", "contact-shadows", "snowman-build", "snow-angel", "seasons-rink-buy") else "5")]
+    if name == "family-bin-move-in":
+        start = ["--neighborhood", "1"]
+    if name == "upper-grid":
+        start = ["--house", "7"]
+    if name in ("sim-shading", "vehicle-lights", "vehicle-shadows", "vehicle-carpool", "upper-grid", "indoor-lamp"):
+        start += ["--width", "1280", "--height", "958"]
+    if name == "cutaway-corner":
+        start = ["--house", "6", "--zoom", "near"]
     if name == "autumn-neighbors":
         start = ["--house", "7", "--scale", "1"]
     if name == "sharp-faces-7":
@@ -6573,6 +7366,57 @@ quit
         for stage in ("tile", "removed"):
             if abs(wall_brightness(stage) - filled) > 10:
                 return f"interior wall lighting changed with flooring ({stage})"
+    if name == "family-bin-move-in" and output.count("SimsSDL: family moved in") != 1:
+        return "expected one successful household move-in"
+    if name == "vehicle-shadows":
+        from PIL import Image, ImageChops, ImageStat
+
+        def frame(shot, size=(640, 479)):
+            with Image.open(shots / shot) as image:
+                return image.convert("L").resize(size)
+
+        unshadowed = frame("taxi-shadow-off.png")
+        lit = frame("taxi-shadow.png")
+        verge = ImageStat.Stat(lit.crop((85, 270, 97, 277))).mean[0]
+        outside = ImageStat.Stat(lit.crop((220, 202, 232, 209))).mean[0]
+        if verge < outside + 10:
+            return f"Headlights missed the grass beside the road ({verge:.1f} vs {outside:.1f})"
+        shadow = ImageChops.subtract(unshadowed, lit)
+        covered = sum(shadow.crop((x, 300, x + 1, 380)).getextrema()[1] > 10 for x in range(160, 230))
+        if covered < 62:
+            return f"Headlight shadow behind the Sim covered only {covered} of 70 road columns"
+        front = frame("taxi-shadows-both.png", (1280, 958))
+        rear = frame("taxi-shadows-rear.png", (1280, 958))
+        lid = ImageStat.Stat(front.crop((485, 532, 518, 545))).mean[0]
+        side = ImageStat.Stat(rear.crop((476, 395, 485, 423))).mean[0]
+        if side < lid + 20:
+            return f"Expected the side facing the taxi to be brighter than the lid ({side:.1f} vs {lid:.1f})"
+        low, high = front.crop((497, 616, 513, 621)).getextrema()
+        if high - low > 15:
+            return f"Uneven headlight shading on the shadowed lower rim ({low} to {high})"
+
+        def edge_peak(image, box, dx, dy):
+            x0, y0, x1, y1 = box
+            pixels = image.load()
+            return max(pixels[x, y] - max(pixels[x - dx, y - dy], pixels[x + dx, y + dy])
+                       for x in range(x0, x1) for y in range(y0, y1))
+
+        outline = max(edge_peak(front, (470, 559, 482, 598), 1, 0),
+                      edge_peak(front, (488, 516, 516, 524), 0, 1),
+                      edge_peak(rear, (452, 337, 472, 345), 0, 1))
+        if outline > 10:
+            return f"Headlights left a bright outline on the trash can (brightness spike of {outline})"
+        blocked = ImageChops.subtract(unshadowed, front.resize(unshadowed.size))
+        if sum(blocked.crop((180, 335, 225, 355)).histogram()[15:]) < 200:
+            return "The trash can did not block the headlight beam"
+    if name == "upper-grid":
+        from PIL import Image
+        with Image.open(shots / "grid-upper.png") as frame:
+            for x in (579, 581, 629, 631, 633, 635):
+                u = round(x * frame.width / 1280)
+                v = round((x / 2 + 191.5) * frame.height / 958)
+                if max(frame.getpixel((u, v + dy))[1] for dy in (-1, 0, 1)) < 140:
+                    return f"autumn hid the upper floor grid behind the kitchen window at {u}, {v}"
     if name == "create-family":
         for cue in ("bkground_family", "ui_cac_cyclehead", "ui_cac_cycleparts"):
             if f"[Audio] play cue={cue} " not in output:

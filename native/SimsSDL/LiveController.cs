@@ -15,6 +15,37 @@ internal sealed partial class LiveController
     private ClientPluginHost? _clientPlugins;
     private LotThumbnailGenerator? _lotThumbnails;
     private string? _safeModeBootError;
+    private string? _buildingWarning;
+    private long _nextDiagnosticSample;
+
+    internal void RecordGameContext(bool force = false)
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (!force && now < _nextDiagnosticSample) return;
+        _nextDiagnosticSample = now + Stopwatch.Frequency;
+        if (AppLog.Diagnostics is not { } diagnostics) return;
+        var mode = Ui.Loading ? "loading" : Ui.HouseholdCreation is not null ? "create-family"
+            : Ui.FamilyPicker is not null ? "families" : Ui.SavesOverlay is not null ? "saves"
+            : Ui.ModsOverlay is not null ? "mods" : Ui.Neighborhood is not null ? "neighborhood"
+            : Ui.BuildMode ? "build" : Ui.BuyMode ? "buy" : Ui.OptionsMode ? "options"
+            : Ui.Camera.Visible ? "camera" : Ui.Album.Visible ? "album" : "live";
+        var audio = !Options.Audio ? "off" : _audio is not null || _frontendAudioPlayer is not null ? "open" : "inactive";
+        var scene = Renderer.Scene;
+        diagnostics.UpdateView($"mode={mode}, neighborhood={_currentNeighborhood}, house={_currentHouse ?? 0}, speed={Renderer.Speed}, active={_windowActive}, " +
+            $"dialog={Ui.GameDialog is not null}, blocking={HasBlockingDialog}, help={Ui.HelpVisible}, switchingLot={_switchingLot}, " +
+            $"level={scene?.SelectedLevel}, walls={scene?.WallMode}, camera={scene?.CameraOrientation}, zoom={Renderer.Zoom}, audio={audio}, " +
+            $"travel={Ui.TravelLoadScreen is not null}, away={AwayBuyBuildLocked}, emergency={EmergencyBuyBuildLocked}, " +
+            $"connected={_bridgeConnected}, pending={Bridge?.PendingOperations() ?? "offline"}");
+    }
+
+    private static void AudioUnavailable(Exception error)
+    {
+        AppLog.ReportFailure("Audio output", error.ToString());
+        AppLog.Diagnostics?.NotifyOnce("Sound Unavailable",
+            "Plumbob Engine couldn’t start sound. Check your audio output device and restart the game. You can keep playing without sound.");
+    }
+
+    private (int Neighborhood, int House, int Level, string? Walls)? _lastLoggedView;
     private OriginalUIStrings Strings => Ui.Strings;
     public bool HasBlockingDialog => Ui.GameDialog?.Dialog.Blocking == true && Ui.GameDialog?.Submitting == false;
     private bool _tutorialLiveModeClicked;
@@ -25,6 +56,7 @@ internal sealed partial class LiveController
         public required int Object { get; init; }
         public required int Caller { get; init; }
         public required CGPoint Anchor { get; init; }
+        public SimsSimulation.SimPortrait.PieHeadRenderer? Head { get; set; }
         public (GroundTile Tile, int Level)? Ground { get; set; }
     }
 
@@ -97,11 +129,6 @@ internal sealed partial class LiveController
     private MenuRequest? _pendingMenu;
     private CGPoint? _pendingPieMenuWarp;
 
-    private readonly record struct PieHeadKey(OriginalPieOverlay Menu, int Sim, float Yaw, float Pitch);
-
-    private PieHeadKey? _desiredPieHead;
-    private PieHeadKey? _checkedPieHead;
-    private (string Id, PieHeadKey Key)? _pendingPieHead;
     private string? _pendingGenericSimsCallPoll;
     private string? _pendingGenericSimsCallChoice;
     private double _lastGenericSimsCallPoll;
@@ -358,7 +385,6 @@ internal sealed partial class LiveController
     private int _pendingHouseholdPreviewKey;
     private string _pendingHouseholdPreviewSignature = string.Empty;
     private Dictionary<int, string> _familyPortraits = new();
-    private (int House, int Family, string? Request)? _pendingFamilyMoveIn;
 
     private OriginalFamilyPickerOverlay.Family? _familyPlacement;
     private OriginalFamilyPickerOverlay.Family? FamilyPlacement
@@ -509,6 +535,7 @@ internal sealed partial class LiveController
             ?? InstallLocator.ResolveGameDirectory(explicitPath: null, workspace: workspace, dataRoot: dataRoot)
             ?? Path.Combine(workspace, "runtime", "game");
         resolvedOptions.Game = game;
+        _buildingWarning = BuildingDiagnostics.CheckInstallation(game);
         Content = ModManager.LoadStartupContentWithSafeMode(game, workspace, dataRoot, resolvedOptions.Packs, out _safeModeBootError);
         AppLog.Info(FormattableString.Invariant(
             $"GameContent loaded (language={Content.Language.Code}, activePacks={Content.Packs.Ordered.Count}, disabledDownloads={Content.DisabledDownloadFolders.Count}, safeMode={_safeModeBootError is not null})."));
@@ -685,7 +712,7 @@ internal sealed partial class LiveController
             }
             catch (Exception error)
             {
-                Log($"audio disabled: {error}");
+                AudioUnavailable(error);
             }
         }
 
@@ -766,6 +793,12 @@ internal sealed partial class LiveController
     {
         var weakSelf = new WeakReference<LiveController>(this);
         var weakBridge = new WeakReference<SimulationBridge>(bridge);
+        bridge.PieHead = (id, head) =>
+        {
+            if (weakSelf.TryGetTarget(out var self) && weakBridge.TryGetTarget(out var target)
+                && ReferenceEquals(self.Bridge, target) && self._pendingMenu is { } menu && id == menu.Id)
+                menu.Head = head;
+        };
         bridge.Event = evt => RunOnMainThread(() =>
         {
             if (!weakSelf.TryGetTarget(out var self) || !weakBridge.TryGetTarget(out var target))
@@ -812,6 +845,12 @@ internal sealed partial class LiveController
             }
 
             self.CancelPendingDaemonContinuations(new ContentError(error));
+            if (self.HasActiveLot && !self._switchingLot)
+            {
+                AppLog.ReportFailure("Simulation", error);
+                AppLog.Diagnostics?.NotifyOnce("Simulation Error",
+                    "The game lost contact with the simulation. Check the logs before restarting. Recent changes may be unsaved.");
+            }
         });
     }
 
@@ -868,7 +907,7 @@ internal sealed partial class LiveController
         }
     }
 
-    private void StartSimulation(int house)
+    private void StartSimulation(int house, int? moveInFamily = null)
     {
         Ui.CatalogSearch.Reset();
         _currentHouse = house;
@@ -933,7 +972,7 @@ internal sealed partial class LiveController
             }
             catch (Exception error)
             {
-                Log($"audio disabled: {error}");
+                AudioUnavailable(error);
             }
         }
 
@@ -966,19 +1005,24 @@ internal sealed partial class LiveController
         }
 
         _centresOnSelectedSim = Ui.OptionsPanel.PlayOptions.AutoCenter;
-        _pendingPieHead = null;
-        _desiredPieHead = null;
-        _checkedPieHead = null;
-        _ = StartSimulationCoreAsync(bridge, house);
+        _ = StartSimulationCoreAsync(bridge, house, moveInFamily);
     }
 
-    private async Task StartSimulationCoreAsync(SimulationBridge bridge, int house)
+    private async Task StartSimulationCoreAsync(SimulationBridge bridge, int house, int? moveInFamily)
     {
         var weakSelf = new WeakReference<LiveController>(this);
         var weakBridge = new WeakReference<SimulationBridge>(bridge);
         try
         {
-            await bridge.StartAsync(Content, house, UsesNativeEngine).ConfigureAwait(false);
+            if (moveInFamily is not null)
+            {
+                await bridge.StartDaemonAsync(Content, UsesNativeEngine).ConfigureAwait(false);
+                await WaitForBridgeConnected().ConfigureAwait(false);
+            }
+            else
+            {
+                await bridge.StartAsync(Content, house, UsesNativeEngine).ConfigureAwait(false);
+            }
             MainThreadDispatcher.Post(() =>
             {
                 if (!weakSelf.TryGetTarget(out var self) || !weakBridge.TryGetTarget(out var target))
@@ -993,6 +1037,11 @@ internal sealed partial class LiveController
                     return;
                 }
 
+                if (moveInFamily is not null)
+                {
+                    self.OpenDaemonLot(house, moveInFamily);
+                    return;
+                }
                 Log($"live session {target.Session}");
             });
         }
@@ -1019,38 +1068,10 @@ internal sealed partial class LiveController
                 self._switchingLot = false;
                 self._awaitingLotSwitchChange = false;
                 self._hasCompletedInitialLoad = true;
-                self._pendingFamilyMoveIn = null;
                 self.RestoreNeighborhoodAfterHouseholdCreation();
                 self.ShowNeighborhoodError(error);
             });
         }
-    }
-
-    private void RequestPieHeadPreview()
-    {
-        if (Ui.PieMenu is not { } menu)
-        {
-            _desiredPieHead = null;
-            return;
-        }
-
-        _desiredPieHead = new PieHeadKey(
-            menu,
-            menu.SelectedSim,
-            MathF.Round(menu.HeadOrientation.X * 2f, MidpointRounding.AwayFromZero) / 2f,
-            MathF.Round(menu.HeadOrientation.Y * 2f, MidpointRounding.AwayFromZero) / 2f);
-        if (_pendingPieHead is not null || _desiredPieHead is not { } key || key == _checkedPieHead)
-        {
-            return;
-        }
-
-        string? id = Send("pieHeadPreview", new Dictionary<string, object?> { ["yaw"] = key.Yaw, ["pitch"] = key.Pitch });
-        if (id is null)
-        {
-            return;
-        }
-
-        _pendingPieHead = (id, key);
     }
 
     private string? Send(string operation, IReadOnlyDictionary<string, object?>? parameters = null)
@@ -1391,8 +1412,6 @@ internal sealed partial class LiveController
         _pendingPieMenuWarp = null;
         _pieGround = null;
         Ui.PieMenu = null;
-        _desiredPieHead = null;
-        _checkedPieHead = null;
     }
 
     public void DismissMenu() => DismissMenu(keepFinishes: false);
@@ -1915,7 +1934,8 @@ internal sealed partial class LiveController
                     ["mode"] = mode,
                     ["wallpaperTool"] = wallpaperTool,
                 };
-                if (mode == "cutaway" && Pointer is { } cutawayPointer && ResolveCutawayTile(cutawayPointer) is { } cwTile)
+                if (mode == "cutaway" && Pointer is { } cutawayPointer && !OverPanelControls(cutawayPointer)
+                    && ResolveCutawayTile(cutawayPointer) is { } cwTile)
                 {
                     int cutawayZoom = (int)Renderer.Zoom.AssetZoom();
                     wallsPayload["x"] = cwTile.X;
@@ -2737,7 +2757,8 @@ internal sealed partial class LiveController
         string? id = Send("save", new Dictionary<string, object?> { ["slot"] = "manual", ["lot"] = true });
         if (id is null)
         {
-            PresentLocalFeedback(Strings.SaveHouseTitle(), Strings.SaveFailedMessage());
+            AppLog.ReportFailure("Save", "Could not send request to the simulation.");
+            PresentSupportNotice(Strings.SaveHouseTitle(), "The game couldn’t start saving. Keep the game open and check the logs before trying again.");
             completion?.Invoke(false);
             return;
         }
@@ -2747,6 +2768,30 @@ internal sealed partial class LiveController
         {
             _pendingSaveCompletions[id] = completion;
         }
+    }
+
+    private void PresentSupportNotice(string title, string message)
+    {
+        if (Ui.GameDialog is not null)
+        {
+            AppLog.Diagnostics?.DeferNotice(title, message);
+            return;
+        }
+        if (AppLog.CurrentLogPath is not { } path || AppLog.CurrentLogsDirectory is not { } folder)
+        {
+            PresentLocalFeedback(title, message);
+            return;
+        }
+        PresentLocalConfirmation(title, message, Strings.OkButton(), "Open Logs", response: choice =>
+        {
+            if (choice == 1)
+            {
+                RecordGameContext(force: true);
+                AppLog.Capture("Open Logs");
+                AppLog.RevealLogInFileManager(path, folder);
+            }
+            TryPresentPendingUpdatePrompt();
+        }, customChoices: true);
     }
 
     private void PresentLocalFeedback(string title, string message, Action<byte>? response = null, SimsBitmap? image = null)
@@ -2778,7 +2823,8 @@ internal sealed partial class LiveController
         string no,
         string? cancel = null,
         Action<byte>? response = null,
-        string? contentImagePath = null)
+        string? contentImagePath = null,
+        bool customChoices = false)
     {
         if (Ui.GameDialog is not null)
         {
@@ -2796,7 +2842,7 @@ internal sealed partial class LiveController
                 yes,
                 no,
                 cancel,
-                contentImagePath: contentImagePath);
+                contentImagePath: contentImagePath) with { CustomChoices = customChoices };
             Ui.GameDialog = new OriginalDialogOverlay(dialog, Ui.Font, Ui.Device, Ui.Content);
             _localDialogToken = token;
             _localDialogResponse = response;

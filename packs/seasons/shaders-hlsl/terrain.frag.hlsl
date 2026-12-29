@@ -50,7 +50,7 @@ float rand01(int2 _point, uint salt)
 
 void frag_main()
 {
-    int detail = int(inDetail.x + 0.5f);
+    int detail = int(abs(inDetail.x) + 0.5f);
     int zoom = clamp(int(inDetail.y + 0.5f), 1, 3);
     gl_FragDepth = 1.0f;
     float value = 127.0f - (inGrass * 255.0f);
@@ -64,16 +64,16 @@ void frag_main()
         color = float4(toLinear(param) * inTint.xyz, 1.0f);
         return;
     }
-    float _224;
+    float _225;
     if (detail == 1)
     {
-        _224 = lerp(300.0f, 800.0f, growth);
+        _225 = lerp(300.0f, 800.0f, growth);
     }
     else
     {
-        _224 = lerp(500.0f, 1200.0f, growth);
+        _225 = lerp(500.0f, 1200.0f, growth);
     }
-    float count = _224;
+    float count = _225;
     float density = count / 1024.0f;
     float cell = (zoom == 1) ? 2.0f : 1.0f;
     float2 p = inCoordinate / cell.xx;
@@ -81,16 +81,16 @@ void frag_main()
     float depthSlope = clamp(ddy(inDark.w) / ddy(inCoordinate.y), -0.0005000000237487256526947021484375f, 0.0f);
     float2 edgeRate = max((-ddy(inColor.xy)) / ddy(inCoordinate.y).xx, 9.9999997473787516355514526367188e-06f.xx);
     float2 edge = inColor.xy / edgeRate;
-    float _292;
+    float _293;
     if (inLight.w < 0.0f)
     {
-        _292 = min(edge.x, edge.y);
+        _293 = min(edge.x, edge.y);
     }
     else
     {
-        _292 = 0.0f;
+        _293 = 0.0f;
     }
-    float lawnDistance = _292;
+    float lawnDistance = _293;
     int2 grainCell = int2(floor(inCoordinate * 1.5f));
     int2 param_1 = grainCell;
     uint param_2 = 91u;
@@ -102,24 +102,24 @@ void frag_main()
     float snowOrSand = smoothstep(0.23999999463558197021484375f, 0.3400000035762786865234375f, inLight.z) * smoothstep(0.100000001490116119384765625f, 0.20000000298023223876953125f, inDark.z);
     float bareSoil = smoothstep(0.1599999964237213134765625f, 0.23000000417232513427734375f, (inLight.x - inLight.y) / max(inLight.x, 0.0500000007450580596923828125f)) * smoothstep(0.0500000007450580596923828125f, 0.1500000059604644775390625f, inLight.x - inLight.z);
     float granularTerrain = max(snowOrSand, bareSoil);
-    if (granularTerrain < 0.9900000095367431640625f)
+    if ((inDetail.x > 0.0f) && (granularTerrain < 0.9900000095367431640625f))
     {
         int2 param_3 = int2(floor(p));
         uint param_4 = 17u;
         float grain = rand01(param_3, param_4);
         float coverage = 1.0f - exp(-density);
-        float _409;
+        float _414;
         if (grain < coverage)
         {
             int2 param_5 = int2(floor(p));
             uint param_6 = 18u;
-            _409 = rand01(param_5, param_6) * 0.4699999988079071044921875f;
+            _414 = rand01(param_5, param_6) * 0.4699999988079071044921875f;
         }
         else
         {
-            _409 = fineGrain;
+            _414 = fineGrain;
         }
-        float fleck = _409;
+        float fleck = _414;
         float3 shortGrass = lerp(turfSrgb, lerp(lightCol, darkCol, fleck.xxx), 0.680000007152557373046875f.xxx);
         if ((zoom < 3) || (bladeLod <= 0.0f))
         {
@@ -129,22 +129,22 @@ void frag_main()
         {
             float aa = max(fw.x * 0.4799999892711639404296875f, 0.070000000298023223876953125f);
             float flow = 0.12999999523162841796875f * sin((p.x * 0.085000000894069671630859375f) + (0.75f * sin(p.y * 0.104999996721744537353515625f)));
-            float _470;
+            float _475;
             if (detail == 2)
             {
-                _470 = (density * 0.300000011920928955078125f) * growth;
+                _475 = (density * 0.300000011920928955078125f) * growth;
             }
             else
             {
-                _470 = 0.0f;
+                _475 = 0.0f;
             }
-            float second = _470;
+            float second = _475;
             float closestRise = 0.0f;
             float heightScale = lerp(0.7200000286102294921875f, 1.0f, smoothstep(0.0f, 0.449999988079071044921875f, growth));
             int baseX = int(floor(p.x));
             int first = max((baseX - 1), int(floor((p.x - aa) - max(0.3400000035762786865234375f, 0.2800000011920928955078125f + flow))));
             int last = min((baseX + 1), int(floor((p.x + aa) + max(0.3400000035762786865234375f, 0.2800000011920928955078125f - flow))));
-            float _590;
+            float _595;
             for (int column = first; column <= last; column++)
             {
                 int2 param_7 = int2(column, 0);
@@ -165,13 +165,13 @@ void frag_main()
                         uint param_10 = 1u + salt;
                         if (b == 0)
                         {
-                            _590 = density - second;
+                            _595 = density - second;
                         }
                         else
                         {
-                            _590 = second;
+                            _595 = second;
                         }
-                        bool planted = rand01(param_9, param_10) < _590;
+                        bool planted = rand01(param_9, param_10) < _595;
                         int2 param_11 = rc;
                         uint param_12 = 3u + salt;
                         float rise = ((float(rc.y) + rand01(param_11, param_12)) - shift) - p.y;
@@ -203,17 +203,17 @@ void frag_main()
                 }
             }
             turfSrgb = lerp(shortGrass, turfSrgb, bladeLod.xxx);
-            bool _752 = (closestRise > 0.125f) && (closestRise >= lawnDistance);
-            bool _759;
-            if (_752)
+            bool _757 = (closestRise > 0.125f) && (closestRise >= lawnDistance);
+            bool _764;
+            if (_757)
             {
-                _759 = inDark.w < 0.999000012874603271484375f;
+                _764 = inDark.w < 0.999000012874603271484375f;
             }
             else
             {
-                _759 = _752;
+                _764 = _757;
             }
-            if (_759)
+            if (_764)
             {
                 float bladeDepth = inDark.w + (closestRise * (depthSlope - 6.1237245972733944654464721679688e-05f));
                 gl_FragDepth = lerp(inDetail.z, inDetail.w, clamp(bladeDepth, 0.0f, 1.0f));

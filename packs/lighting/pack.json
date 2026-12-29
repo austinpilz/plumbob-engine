@@ -75,6 +75,17 @@
           "popupTitle": "About Atmospheric Effects",
           "popupBody": "Adds sunbeams, drifting dust, seasonal color, mist, swaying plants and wet reflections. Requires the Day / Night Cycle.",
           "popupAsset": "UIGraphics/CPanel/PopupOptLighting.bmp"
+        },
+        {
+          "key": "grass3d",
+          "label": "3D Grass",
+          "defaultValue": "on",
+          "action": "toggle-grass3d",
+          "enabledWhen": "enabled",
+          "hostEnabledWhen": "lighting",
+          "popupTitle": "About 3D Grass",
+          "popupBody": "Adds blades of grass to lawns at every zoom in Live Mode. Set Terrain Detail to Medium or High to see them.",
+          "popupAsset": "UIGraphics/CPanel/PopupOptTerrainDetail.bmp"
         }
       ]
     }

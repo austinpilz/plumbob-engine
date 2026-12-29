@@ -617,7 +617,8 @@ public sealed partial class SimulationWorld
         var key = TileValueAt(tileX, tileY, at.Height);
         if (!hasRelativeObject && (placementFlags & 1) == 0 &&
             key != 0 && key != item.ClockManagerIndex && key != relativeObjectClockManagerIndex &&
-            (key > short.MaxValue || ObjectTableEntry((short)key) is not { } rootObj || !PlacementNeighborCallbackFilters(item, rootObj)))
+            (key > short.MaxValue || ObjectTableEntry((short)key) is not { } rootObj ||
+             !PlacementNeighborCallbackFilters(item, rootObj) && !CanPlantBelowWindow(item, rootObj, at)))
         {
             LastPlacementFailureCode = 0x0b;
             return false;
@@ -631,6 +632,10 @@ public sealed partial class SimulationWorld
         }
         return true;
     }
+
+    private static bool CanPlantBelowWindow(XObject item, XObject occupant, ObjectPosition at) =>
+        at.Height == 1 && item.Definition[(int)ObjdField.BuildModeType] == 4 &&
+        (occupant[ObjectData.Flags] & 4) != 0 && IsWindow(occupant);
 
     private bool PassesFootprintCollisionCheck(XObject candidate, ObjectPosition at, TreeStack? checkStack)
     {

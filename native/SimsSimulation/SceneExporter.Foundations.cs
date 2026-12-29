@@ -10,7 +10,7 @@ internal static partial class SceneExporter
     internal const ushort FoundationTopPattern = 13;
     internal const int BlockedFloorRoom = 0x10000;
     private const float FoundationSideDepthBias = 0.0001f;
-    private const float FoundationTopDepthBias = SceneDepth.FloorBias + 0.0001f;
+    private const float FoundationTopDepthBias = SceneDepth.RaisedFloorBias + 0.0001f;
     private const float WallCornerReachLeft = 5f / 32f;
     private const float WallCornerReachRight = 9f / 64f;
     private const float WallDiagonalEndReach = 1f / 8f;
@@ -110,9 +110,10 @@ internal static partial class SceneExporter
 
     internal static void EmitFoundations(LotFoundation foundation, LotCamera camera, int lotSize,
         Func<float, float, float> ground, Func<ushort, FoundationTop> floor, Func<ushort, bool, FoundationSide?> side,
-        Func<int, int, int?> room, Func<int, int, int?> roomAtPosition, Func<int, int, bool> include, Func<int, int, int, bool> walled, List<Mesh> meshes, List<(Vertex Vertex, int TileX, int TileY)> meshVertices)
+        Func<int, int, int?> room, Func<int, int, int?> roomAtPosition, Func<int, int, bool> include, Func<int, int, int, ushort?> wallStyle, List<Mesh> meshes, List<(Vertex Vertex, int TileX, int TileY)> meshVertices)
     {
         var top = floor(FoundationTopPattern);
+        bool Walled(int x, int y, int direction) => wallStyle(x, y, direction) is { } style && IsSolidWallStyle(style);
         Vector3 Point(float x, float y, float lift) => new(x, y, ground(x, y) + lift);
 
         Vertex Project(Vector3 point, float u, float v, float bias, Vector3? normal = null)
@@ -247,22 +248,23 @@ internal static partial class SceneExporter
                     if (bottom >= height) continue;
                     var (start, finish) = Edge(x, y, direction);
                     var face = new Dictionary<int, List<Vertex>>();
-                    var underWall = walled(x, y, direction);
+                    var underWall = Walled(x, y, direction);
                     float Reach(Vector2 end, Vector2 beyond)
                     {
                         if (!underWall) return 0f;
                         var step = Vector2.Normalize(beyond - end);
                         var (bx, by) = (x + (int)MathF.Round(step.X), y + (int)MathF.Round(step.Y));
                         var turn = Array.IndexOf(LotFoundation.Directions, ((int)MathF.Round(step.X), (int)MathF.Round(step.Y)));
-                        if (turn < 0 || walled(bx, by, direction)) return 0f;
-                        if (walled(bx, by, -1))
+                        if (turn < 0 || Walled(bx, by, direction) ||
+                            WallTool.FencePattern(wallStyle(x + dx, y + dy, turn) ?? 0) is not null) return 0f;
+                        if (Walled(bx, by, -1))
                         {
                             var (nx, ny) = foundation.RaisedHalf(bx, by) switch { 1 or 2 => (1, -1), 3 or 4 => (1, 1), _ => (0, 0) };
                             var across = camera.CameraPoint(nx, ny) - camera.CameraPoint(0, 0);
                             return (nx, ny) != (0, 0) && MathF.Abs(across.X + across.Y) < 0.5f ? WallDiagonalEndReach : 0f;
                         }
                         if (foundation.RaisedAtEdge(bx, by, direction) && !foundation.RaisedAtEdge(bx + dx, by + dy, (direction + 2) & 3)) return 0f;
-                        if (FacesCamera(LotFoundation.Directions[turn].Dx, LotFoundation.Directions[turn].Dy) && walled(x, y, turn)) return 0f;
+                        if (FacesCamera(LotFoundation.Directions[turn].Dx, LotFoundation.Directions[turn].Dy) && Walled(x, y, turn)) return 0f;
                         return camera.Project(beyond.X, beyond.Y).X < camera.Project(end.X, end.Y).X ? WallCornerReachLeft : WallCornerReachRight;
                     }
                     Vertical(face, foundation.SidePattern(x, y, direction), (dx, dy), start, finish, bottom,
@@ -272,7 +274,7 @@ internal static partial class SceneExporter
                 }
                 if (half != 0)
                 {
-                    if (walled(x, y, -1)) diagonalBias = UnderWallSideDepthBias;
+                    if (Walled(x, y, -1)) diagonalBias = UnderWallSideDepthBias;
                     var (normal, start, finish) = half switch
                     {
                         1 => ((-1, 1), new Vector2(x, y), new Vector2(x + 1, y + 1)),

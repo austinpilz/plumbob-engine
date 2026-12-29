@@ -106,7 +106,7 @@ internal sealed partial class LotThumbnailGenerator : IDisposable
         string storageRoot = dataRoot ?? workspace;
         string cacheDir = Path.Combine(storageRoot, "runtime", "cache", "lot-thumbnails");
         string userPath = ResolveUserPath(storageRoot, profileId, neighborhood);
-        string packFingerprint = ComputePackAssetFingerprint(content);
+        string packFingerprint = ComputeAssetFingerprint(content);
 
         var misses = new ColdLotItem?[entries.Length];
         Parallel.For(0, entries.Length, i =>
@@ -212,7 +212,7 @@ internal sealed partial class LotThumbnailGenerator : IDisposable
         string storageRoot = dataRoot ?? workspace;
         string cacheDir = Path.Combine(storageRoot, "runtime", "cache", "lot-thumbnails");
         string userPath = ResolveUserPath(storageRoot, profileId, neighborhood);
-        string packFingerprint = ComputePackAssetFingerprint(content);
+        string packFingerprint = ComputeAssetFingerprint(content);
 
         var resolvedHits = new CachedThumbnailPair?[entries.Count];
         var misses = new ColdLotItem?[entries.Count];
@@ -658,12 +658,15 @@ internal sealed partial class LotThumbnailGenerator : IDisposable
         MemoryCache[key] = pair;
     }
 
-    private static string ComputePackAssetFingerprint(GameContent content)
+    internal static string ComputeAssetFingerprint(GameContent content)
     {
-        if (content.Packs.Assets.Count == 0)
-            return string.Empty;
-
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var name in new[] { "walls.iff", "floors.iff", "Build.iff" })
+        {
+            var file = SimsEngine.World.FloorCatalog.TryOpenCoreIff(content.Root, name);
+            var hash = file is null ? "missing" : BuildingDiagnostics.FileHash(file);
+            sha.AppendData(Encoding.UTF8.GetBytes($"{name}={hash}\n"));
+        }
         Span<byte> meta = stackalloc byte[16];
         foreach (var kvp in content.Packs.Assets.OrderBy(static k => k.Key, StringComparer.Ordinal))
         {

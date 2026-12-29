@@ -13,6 +13,7 @@ public sealed class AppLogSession : IDisposable
     private StreamWriter? _latestWriter;
     private bool _disposed;
 
+    internal SessionDiagnostics Diagnostics { get; } = new();
     public string? LogFilePath { get; }
     public string? LatestLogPath { get; }
     public string? LogsDirectory { get; }
@@ -73,7 +74,7 @@ public sealed class AppLogSession : IDisposable
             return null;
         }
 
-        PruneOldSessionLogs(logsDir, Math.Max(1, maxRetainedLogs) - 1);
+        string? previous = PruneOldSessionLogs(logsDir, Math.Max(1, maxRetainedLogs) - 1);
 
         DateTime now = DateTime.Now;
         string baseName = $"plumbob-engine-{now:yyyyMMdd-HHmmss}-{Environment.ProcessId}";
@@ -93,12 +94,15 @@ public sealed class AppLogSession : IDisposable
 
         string latestPath = Path.Combine(logsDir, "latest.log");
         StreamWriter? latestWriter = TryOpenWriter(latestPath, FileMode.Create);
-        return new AppLogSession(
+        var session = new AppLogSession(
             sessionPath,
             latestWriter is not null ? latestPath : null,
             logsDir,
             sessionWriter,
             latestWriter);
+        if (previous is not null)
+            session.WriteLine("INFO", $"Previous session log: {previous}");
+        return session;
     }
 
     private static StreamWriter? TryOpenWriter(string path, FileMode mode)
@@ -120,7 +124,7 @@ public sealed class AppLogSession : IDisposable
         }
     }
 
-    private static void PruneOldSessionLogs(string logsDir, int keepCount)
+    private static string? PruneOldSessionLogs(string logsDir, int keepCount)
     {
         try
         {
@@ -140,9 +144,11 @@ public sealed class AppLogSession : IDisposable
                 {
                 }
             }
+            return keepCount > 0 ? files.FirstOrDefault()?.Name : null;
         }
         catch
         {
+            return null;
         }
     }
 
@@ -459,6 +465,23 @@ internal static class AppLog
     private static int _frameWarnLevel;
     private static TimeSpan _watchdogThreshold = TimeSpan.FromSeconds(10);
 
+    internal static SessionDiagnostics? Diagnostics => Volatile.Read(ref _session)?.Diagnostics;
+
+    internal static void Capture(string reason)
+    {
+        if (CurrentSession is not { } session) return;
+        session.WriteLine("INFO", $"Context ({reason}): stage={CurrentStage}, frames={Interlocked.Read(ref _renderedFrames)}, {session.Diagnostics.Describe()}");
+        session.WriteLine("INFO", $"MemorySnapshot: {FormatMemorySummary()}");
+        session.Flush();
+    }
+
+    internal static void ReportFailure(string category, string detail)
+    {
+        if (CurrentSession is not { } session || !session.Diagnostics.ShouldReport(category, detail, out int count)) return;
+        session.WriteLine("WARN", $"{category} failure #{count}: {detail}");
+        Capture(category);
+    }
+
     public static string? CurrentLogPath
     {
         get
@@ -709,14 +732,16 @@ internal static class AppLog
         }
 
         if (stageAlert is not null)
-        {
             session.WriteLine("WARN", stageAlert);
-            session.Flush();
-        }
 
         if (frameAlert is not null)
         {
             session.WriteLine("WARN", frameAlert);
+        }
+        if (stageAlert is not null || frameAlert is not null)
+        {
+            session.WriteLine("INFO", $"Stall context: {session.Diagnostics.Describe()}");
+            session.WriteLine("INFO", $"MemorySnapshot: {FormatMemorySummary()}");
             session.Flush();
         }
     }
@@ -730,6 +755,7 @@ internal static class AppLog
         if (CurrentSession is { } session)
         {
             session.WriteLine("ERROR", message);
+            session.WriteLine("INFO", $"Error context: {session.Diagnostics.Describe()}");
             session.WriteLine("INFO", $"MemorySnapshot: {FormatMemorySummary()}");
         }
     }
@@ -739,6 +765,7 @@ internal static class AppLog
         if (CurrentSession is { } session)
         {
             session.WriteLine("FATAL", $"{context}: {exception}");
+            session.WriteLine("INFO", $"Fatal context: stage={CurrentStage}, {session.Diagnostics.Describe()}");
             session.WriteLine("INFO", $"MemorySnapshot: {FormatMemorySummary()}");
             session.Flush();
         }
@@ -760,8 +787,12 @@ internal static class AppLog
         }
     }
 
-    public static void WriteExceptionOnce(string context, Exception exception) =>
-        CurrentSession?.WriteOnce($"{context}:{exception.GetType().FullName}:{exception.Message}", "ERROR", $"{context}: {exception}");
+    public static void WriteExceptionOnce(string context, Exception exception)
+    {
+        if (CurrentSession is { } session)
+            session.WriteOnce($"{context}:{exception.GetType().FullName}:{exception.Message}", "ERROR",
+                $"{context}: {exception}\nError context: {session.Diagnostics.Describe()}");
+    }
 
     public static void WriteSdl(int category, int priority, string message)
     {
@@ -814,6 +845,7 @@ internal static class AppLog
         }
 
         session.WriteLine("INFO", "=== Plumbob Engine Startup ===");
+        session.WriteLine("INFO", $"Plumbob Engine version: {ClientUpdater.GetCurrentVersion().Display}");
         session.WriteLine("INFO", FormattableString.Invariant($"Time: {nowLocal:O} (UTC: {nowUtc:O})"));
         session.WriteLine("INFO", FormattableString.Invariant($"PID: {Environment.ProcessId}"));
         session.WriteLine("INFO", FormattableString.Invariant($"OS: {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture}, process {RuntimeInformation.ProcessArchitecture}, cpus={Environment.ProcessorCount})"));
@@ -824,6 +856,15 @@ internal static class AppLog
         session.WriteLine("INFO", $"WorkingDirectory: {Environment.CurrentDirectory}");
         session.WriteLine("INFO", $"Workspace: {workspace} (standalone={standalone})");
         session.WriteLine("INFO", $"DataRoot: {dataRoot}");
+        try
+        {
+            var drive = new DriveInfo(Path.GetFullPath(dataRoot));
+            session.WriteLine("INFO", $"Data storage: freeMiB={drive.AvailableFreeSpace / 1048576}, totalMiB={drive.TotalSize / 1048576}");
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            session.WriteLine("WARN", $"Could not check data storage: {ex.Message}");
+        }
         session.WriteLine("INFO", $"LogFile: {session.LogFilePath ?? "<none>"}");
         if (session.LatestLogPath is { } latestPath)
         {
@@ -1168,6 +1209,7 @@ internal static class AppLog
 
         if (_session is { } session)
         {
+            session.WriteLine("INFO", $"Session ended: stage={_currentStage}, frames={Interlocked.Read(ref _renderedFrames)}, {session.Diagnostics.Describe()}");
             session.Dispose();
             _session = null;
         }

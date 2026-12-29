@@ -7,6 +7,25 @@ namespace SimsEngine.Tests.Client;
 public sealed class IndoorMaskTests
 {
     [Theory]
+    [InlineData(2)]
+    [InlineData(12)]
+    [InlineData(13)]
+    [InlineData(14)]
+    public void FencePostsUseTheirOwnVerticalPlane(ushort style)
+    {
+        var sprite = new LotScene.Sprite { Texture = 0, X = 0, Y = 0, Width = 32, Height = 136, Flip = false };
+        System.Numerics.Vector4? Surface(int configuration, ushort wallStyle) =>
+            LotRenderer.WallSurfaceTint(sprite with
+            {
+                ArchitectureDepth = new LotScene.WallDepth(26, 20, 1, configuration) { Style = wallStyle }
+            }, false);
+
+        Assert.Equal(new System.Numerics.Vector4(1, 0.5f, 0.5f, 0.5f), Surface(4, style));
+        Assert.Equal(new System.Numerics.Vector4(0.5f, 1, 0.5f, 0.5f), Surface(5, style));
+        Assert.Null(Surface(4, 1));
+    }
+
+    [Theory]
     [InlineData(0, 1)]
     [InlineData(1, 4)]
     [InlineData(2, 2)]

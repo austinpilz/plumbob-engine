@@ -14,6 +14,25 @@ namespace SimsEngine.Tests.E2E;
 public sealed class SimulationBuildSaveE2ETests
 {
     [InstalledFact]
+    public void SaveDiagnosticsDistinguishMissingAndUnreadableSlots()
+    {
+        var game = E2EHarness.RequireGameDir(5);
+        using var profile = E2EHarness.CreateIsolatedProfile(game, 5);
+        using var server = E2EHarness.StartServer(profile, house: 5);
+        var request = new { slot = "missing" };
+        var absent = server.HandleJson("load", request);
+        Assert.False(absent.GetProperty("ok").GetBoolean());
+        Assert.Contains("No save was found", absent.GetProperty("playerMessage").GetString());
+        var folder = Directory.CreateDirectory(Path.Combine(profile.Profile, "Saves"));
+        File.WriteAllText(Path.Combine(folder.FullName, "missing.json"), "{");
+        var damaged = server.HandleJson("load", request);
+        Assert.False(damaged.GetProperty("ok").GetBoolean());
+        Assert.Contains("backups", damaged.GetProperty("playerMessage").GetString());
+        Assert.True(server.HandleJson("save", new { slot = "working" }).GetProperty("ok").GetBoolean());
+        Assert.True(server.HandleJson("load", new { slot = "working" }).GetProperty("ok").GetBoolean());
+    }
+
+    [InstalledFact]
     public void FenceDragPreviewsChargesAndUndoesAsOneRun()
     {
         var game = E2EHarness.RequireGameDir(5);
