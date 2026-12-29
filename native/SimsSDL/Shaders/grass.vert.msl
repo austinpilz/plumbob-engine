@@ -489,19 +489,20 @@ vertex main0_out main0(constant Lawn& lawn [[buffer(0)]], const device Vertices&
         _1283 = (corner == 1u) ? extent : 0.0;
     }
     float side = _1283;
-    float2 screen = lawn.rect.xy + ((root + float2(side + (offset * t), ((bend.y * 0.5) - 1.0) * rise)) * lawn.rect.z);
+    float2 local = (root + float2(side + (offset * t), ((bend.y * 0.5) - 1.0) * rise)) * lawn.rect.z;
+    float2 screen = lawn.rect.xy + (rint(local * 256.0) / float2(256.0));
     float depth = (dark.w + 0.00018000000272877514362335205078125) - (rise * (6.1237245972733944654464721679688e-05 + ((bend.y * 0.0030000000260770320892333984375) / 32.0)));
     out.gl_Position = float4((((screen / lawn.canvas.xy) * 2.0) - float2(1.0)) * float2(1.0, -1.0), depth, 1.0);
-    float _1351;
+    float _1358;
     if (seasonal)
     {
-        _1351 = lawn.rect.z;
+        _1358 = lawn.rect.z;
     }
     else
     {
-        _1351 = -lawn.rect.z;
+        _1358 = -lawn.rect.z;
     }
-    out.outProfile = float4(side, t, offset, _1351);
+    out.outProfile = float4(side, t, offset, _1358);
     out.outRoot = (lawn.rect.xy + ((root + float2(0.0, 0.3499999940395355224609375)) * lawn.rect.z)) / lawn.canvas.xy;
     float tilt = smoothstep(0.004999999888241291046142578125, 0.17000000178813934326171875, dot(bend, bend));
     shade -= ((tilt - 0.100000001490116119384765625) * (0.04500000178813934326171875 + (0.100000001490116119384765625 * t)));
@@ -513,33 +514,33 @@ vertex main0_out main0(constant Lawn& lawn [[buffer(0)]], const device Vertices&
     }
     float3 param_23 = rgb;
     float3 color = toLinear(param_23);
-    bool _1437 = lawn.season.x > 0.0;
-    bool _1444;
-    if (!_1437)
+    bool _1444 = lawn.season.x > 0.0;
+    bool _1451;
+    if (!_1444)
     {
-        _1444 = lawn.season.y > 0.0;
+        _1451 = lawn.season.y > 0.0;
     }
     else
     {
-        _1444 = _1437;
+        _1451 = _1444;
     }
-    if (_1444)
+    if (_1451)
     {
         float lum = dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
         float green_1 = smoothstep(0.0599999986588954925537109375, 0.2199999988079071044921875, (color.y - fast::max(color.x, color.z)) / fast::max(color.y, 0.039999999105930328369140625));
-        float3 _1473;
+        float3 _1480;
         if (lawn.season.x > 0.0)
         {
             float3 param_24 = float3(0.40799999237060546875, 0.23499999940395355224609375, 0.125);
             float3 param_25 = float3(0.564999997615814208984375, 0.477999985218048095703125, 0.2199999988079071044921875);
-            _1473 = mix(toLinear(param_24), toLinear(param_25), float3(smoothstep(0.02500000037252902984619140625, 0.12999999523162841796875, lum)));
+            _1480 = mix(toLinear(param_24), toLinear(param_25), float3(smoothstep(0.02500000037252902984619140625, 0.12999999523162841796875, lum)));
         }
         else
         {
             float3 param_26 = float3(0.3400000035762786865234375, 0.449999988079071044921875, 0.180000007152557373046875);
-            _1473 = toLinear(param_26);
+            _1480 = toLinear(param_26);
         }
-        float3 hue = _1473;
+        float3 hue = _1480;
         float amount = fast::min(0.7799999713897705078125, (0.7200000286102294921875 * lawn.season.x) + (0.180000007152557373046875 * lawn.season.y));
         color = mix(color, hue * (lum / dot(hue, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), float3(green_1 * amount));
     }

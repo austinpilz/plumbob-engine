@@ -22,12 +22,7 @@ layout(location = 1) out vec4 lift;
 #define HAS_INDOOR_EXPOSURE
 #include "seasonCommon.glsl"
 
-float dirtField(vec2 l) {
-    vec2 w = vec2(valueNoise(l * 0.55 + 4.3), valueNoise(l * 0.55 + 19.7)) - 0.5;
-    return valueNoise((l + w * 1.4) * 0.30 + 2.1) * 0.55
-         + valueNoise(l * 0.95 + 13.7) * 0.30
-         + valueNoise(l * 2.8 + 27.3) * 0.15;
-}
+#include "groundCover.glsl"
 
 float topAt(vec2 at) {
     vec2 gridSize = vec2(textureSize(heightMap, 0));
@@ -96,98 +91,6 @@ vec4 floraAt(vec2 at, out float speciesLumRef) {
     speciesLumRef = lumIn > 0.0 && lumOut > 0.0 ? mix(lumIn, lumOut, t) : (lumOut > 0.0 ? lumOut : lumIn);
     float hue = fIn.w > 1e-4 && fOut.w > 1e-4 ? mix(fIn.z, fOut.z, t) : (fOut.w > 1e-4 ? fOut.z : fIn.z);
     return vec4(mix(fIn.x, fOut.x, t), mix(fIn.y, fOut.y, t), hue, mix(fIn.w, fOut.w, t));
-}
-
-float sampleAutumnSurMask(vec2 srcPt, int bitMask) {
-    ivec2 sSize = textureSize(surMask, 0);
-    float surMargin = ambient.seasonExtra2.w;
-    if (sSize.x <= 4 || surMargin <= 0.5) return 0.0;
-    vec2 cell = srcPt + surMargin - 0.5;
-    ivec2 base = ivec2(floor(cell));
-    vec2 f = clamp((fract(cell) - 0.5) / 0.4 + 0.5, 0.0, 1.0);
-    float sum = 0.0;
-    for (int i = 0; i < 4; i++) {
-        ivec2 at = clamp(base + ivec2(i & 1, i >> 1), ivec2(0), sSize - 1);
-        int code = int(texelFetch(surMask, at, 0).r * 255.0 + 0.5);
-        if ((code & bitMask) != 0) {
-            sum += ((i & 1) == 1 ? f.x : 1.0 - f.x) * ((i >> 1) == 1 ? f.y : 1.0 - f.y);
-        }
-    }
-    return sum;
-}
-
-float pavedAt(vec2 q) {
-    vec2 sourcePoint = lotSource(q);
-    bool scenery = any(lessThan(sourcePoint, vec2(1.0))) || any(greaterThan(sourcePoint, ambient.drift.zw - 1.0));
-    float surPaved = sampleAutumnSurMask(sourcePoint, 80);
-    if (scenery && textureSize(surMask, 0).x > 4 && ambient.seasonExtra2.w > 0.5) return surPaved;
-    vec2 size = ambient.drift.zw;
-    int orientation = int(ambient.clouds.z + 0.5);
-    if (orientation == 1 || orientation == 3) size = size.yx;
-    vec2 edge = clamp(q, vec2(1.5), size - vec2(1.5));
-    ivec2 inward = ivec2(sign(edge - q));
-    vec2 beyond = abs(edge - q);
-    int reach = min(12, int(ceil(max(beyond.x, beyond.y) - 0.5)));
-    q = edge;
-    vec2 cell = q + ambient.frame.w - 0.5;
-    ivec2 base = ivec2(floor(cell));
-    vec2 f = clamp((fract(cell) - 0.5) / 0.4 + 0.5, 0.0, 1.0);
-    float sum = 0.0;
-    for (int i = 0; i < 4; i++) {
-        ivec2 at = base + ivec2(i & 1, i >> 1);
-        if (maskCatAt(at, 0, 0) >= 2) continue;
-        int f4 = maskCatAt(at, 2, 0);
-        if ((f4 & 16) == 0 || (f4 & 160) != 0) continue;
-        if (scenery) {
-            bool street = true;
-            for (int k = 0; k < reach && street; k++) street = (maskCatAt(at + inward * k, 2, 0) & 64) != 0;
-            if (!street) continue;
-        }
-        float weight = ((i & 1) == 1 ? f.x : 1.0 - f.x) * ((i >> 1) == 1 ? f.y : 1.0 - f.y);
-        int part = f4 & 7;
-        if (part != 0) {
-            vec2 toward = part == 1 ? vec2(1.0, -1.0) : part == 2 ? vec2(-1.0, 1.0) : part == 3 ? vec2(-1.0) : vec2(1.0);
-            weight *= smoothstep(-0.06, 0.06, dot(q + ambient.frame.w - vec2(at) - 0.5, toward));
-        }
-        sum += weight;
-    }
-    return sum;
-}
-
-float cementAt(vec2 q) {
-    vec2 sourcePoint = lotSource(q);
-    if (any(lessThan(sourcePoint, vec2(1.0))) || any(greaterThan(sourcePoint, ambient.drift.zw - 1.0))) {
-        return sampleAutumnSurMask(sourcePoint, 128);
-    }
-    vec2 cell = q + ambient.frame.w - 0.5;
-    ivec2 base = ivec2(floor(cell));
-    vec2 f = clamp((fract(cell) - 0.5) / 0.4 + 0.5, 0.0, 1.0);
-    float sum = 0.0;
-    for (int i = 0; i < 4; i++) {
-        ivec2 at = base + ivec2(i & 1, i >> 1);
-        if (maskCatAt(at, 1, 0) == 0 || maskCatAt(at, 0, 0) >= 2) continue;
-        if ((maskCatAt(at, 2, 0) & 128) == 0) continue;
-        sum += ((i & 1) == 1 ? f.x : 1.0 - f.x) * ((i >> 1) == 1 ? f.y : 1.0 - f.y);
-    }
-    return sum;
-}
-
-float waterAt(vec2 q) {
-    vec2 size = ambient.drift.zw;
-    int orientation = int(ambient.clouds.z + 0.5);
-    if (orientation == 1 || orientation == 3) size = size.yx;
-    vec2 edge = clamp(q, vec2(1.5), size - vec2(1.5));
-    vec2 cell = edge + ambient.frame.w - 0.5;
-    ivec2 base = ivec2(floor(cell));
-    vec2 f = fract(cell);
-    float sum = 0.0;
-    for (int i = 0; i < 4; i++) {
-        ivec2 at = base + ivec2(i & 1, i >> 1);
-        if (maskCatAt(at, 1, 0) == 0 || maskCatAt(at, 0, 0) >= 2) continue;
-        if ((maskCatAt(at, 2, 0) & 32) == 0) continue;
-        sum += ((i & 1) == 1 ? f.x : 1.0 - f.x) * ((i >> 1) == 1 ? f.y : 1.0 - f.y);
-    }
-    return sum;
 }
 
 float peakRiseAt(vec2 q, float base) {
@@ -439,10 +342,8 @@ vec3 applyAutumnGround(vec3 col, vec3 hereG, vec2 gLot, float gPixelScale, float
     float pondWater = pondWaterOf(col);
     float gGreen = smoothstep(0.06, 0.22, (col.g - max(col.r, col.b)) / max(col.g, 0.04)) * (1.0 - pondWater);
     vec3 outCol = col;
-    float autPaved = mapped ? pavedAt(hereG.xy) : 0.0;
-    float autCement = mapped ? cementAt(hereG.xy) : 0.0;
-    float autWaterTile = mapped ? waterAt(hereG.xy) : 0.0;
-    float onTurf = gGreen * (1.0 - 0.95 * autPaved) * (1.0 - autCement);
+    GroundCover cover = mapped ? groundCoverAt(hereG.xy, true) : GroundCover(0.0, 0.0, 0.0);
+    float onTurf = gGreen * (1.0 - 0.95 * cover.paved) * (1.0 - cover.cement);
     if (onTurf > 0.01) {
         float bladeShade = smoothstep(0.025, 0.13, gLum);
         vec3 mmGrass = mix(srgbToLinear(vec3(0.408, 0.235, 0.125)), srgbToLinear(vec3(0.565, 0.478, 0.220)), bladeShade);
@@ -451,11 +352,11 @@ vec3 applyAutumnGround(vec3 col, vec3 hereG, vec2 gLot, float gPixelScale, float
         vec3 autumnTurf = mix(recolor(col, mmGrass), mmMulch, mulchPatch * 0.42);
         outCol = mix(outCol, autumnTurf, onTurf * gOutdoor * gSkyExposed * clamp(0.72 * amount, 0.0, 0.78));
     }
-    if (autWaterTile > 0.02 && pondWater < 0.85) {
+    if (cover.water > 0.02 && pondWater < 0.85) {
         float warmSand = smoothstep(0.01, 0.08, col.r - col.g)
                        * smoothstep(0.03, 0.12, col.g - col.b)
                        * (1.0 - pondWater)
-                       * smoothstep(0.02, 0.25, autWaterTile);
+                       * smoothstep(0.02, 0.25, cover.water);
         if (warmSand > 0.01) {
             vec3 autBank = mix(recolor(col, srgbToLinear(vec3(0.48, 0.35, 0.20))), col * vec3(0.88, 0.80, 0.68), 0.35);
             outCol = mix(outCol, autBank, warmSand * gOutdoor * gSkyExposed * clamp(0.75 * amount, 0.0, 0.80));
@@ -466,7 +367,7 @@ vec3 applyAutumnGround(vec3 col, vec3 hereG, vec2 gLot, float gPixelScale, float
         outCol = mix(outCol, autWater, pondWater);
     }
     float notWater = (1.0 - pondWater) * (1.0 - smoothstep(0.01, 0.05, col.b - max(col.r, col.g)));
-    float leafGround = (1.0 - 0.95 * autPaved) * (1.0 - 0.90 * autCement) * notWater;
+    float leafGround = (1.0 - 0.95 * cover.paved) * (1.0 - 0.90 * cover.cement) * notWater;
     if (leavesOnlyOnTurf) leafGround *= smoothstep(0.02, 0.14, onTurf);
     if (mapped && leafGround > 0.05 && gOutdoor > 0.01 && gSkyExposed > 0.01) {
         float innerCanopy = 0.0;
@@ -621,7 +522,7 @@ void main() {
     }
     if (frost > 0.02 && skyExposed > 0.001 && !sim && !wall && (ground || green > 0.05)) {
         float rime = smoothstep(0.38, 0.84, valueNoise(lot * 6.0) * 0.55 + valueNoise(lot * 19.0 + 7.1) * 0.45);
-        float mask = ground ? (1.0 - 0.85 * pavedAt(here.xy)) : green;
+        float mask = ground ? (1.0 - 0.85 * groundCoverAt(here.xy, true).paved) : green;
         vec3 frostTint = srgbToLinear(vec3(0.78, 0.86, 0.95)) * clamp(lum / 0.12, 0.35, 1.25);
         result = mix(result, frostTint, frost * rime * mask * skyExposed * (ground ? 0.30 : 0.20));
     }

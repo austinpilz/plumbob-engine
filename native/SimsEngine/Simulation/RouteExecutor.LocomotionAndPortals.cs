@@ -431,7 +431,7 @@ internal static partial class RouteExecutor
                 MotionX = rootX,
                 MotionY = rootY,
             };
-            if (person.AnimationPlayback is null)
+            if (person.AnimationPlayback is null || person.MaternityStage >= 2 && route.MotionTargetIsDestination)
             {
                 person.NativeRoute = route;
                 return;
@@ -569,6 +569,8 @@ internal static partial class RouteExecutor
         if (route.MotionPath is { Count: > 1 } && !route.MotionTargetIsDestination) return false;
         if (person.AnimatorRouteTransitionState != 0) return true;
         var remaining = MathF.Sqrt(MathF.Pow(route.MotionTargetX - rootX, 2) + MathF.Pow(route.MotionTargetY - rootY, 2));
+        if (person.MaternityStage >= 2 && !person.AnimatorPoolTile && route.MotionTargetIsDestination)
+            return remaining <= .001f;
         return remaining < (person.RouteWalkStyle == 1 ? 4.5f : 3f);
     }
 

@@ -100,19 +100,31 @@ vec2 windowGroundLight(vec3 here, bool reflectGround, out float reflection) {
     vec2 best = vec2(0.0);
     vec3 glass = vec3(0.0);
     vec2 halfPane = vec2(0.0);
-    for (int y = -radius; y <= radius; y++) {
-        for (int x = -radius; x <= radius; x++) {
-            ivec2 tile = cell + ivec2(x, y);
+    ivec2 size = textureSize(indoorMap, 0);
+    int bandH = indoorBandH(size);
+    int stories = indoorStories(size, bandH);
+    ivec2 scan = clamp(cell, ivec2(0), ivec2(size.x, bandH) - 1);
+    int rows = indoorData(scan, stories, size.x, bandH).a;
+    while (rows != 0) {
+        int y = scan.y + findLSB(rows) - radius;
+        rows &= rows - 1;
+        if (abs(y - cell.y) > radius) continue;
+        int columns = indoorData(ivec2(scan.x, y), stories, size.x, bandH).b;
+        while (columns != 0) {
+            int x = scan.x + findLSB(columns) - radius;
+            columns &= columns - 1;
+            if (abs(x - cell.x) > radius) continue;
+            ivec2 tile = ivec2(x, y);
             int edges = maskCatAt(tile, 4, row) & 0xC0;
-            int code = maskCatAt(tile, 0, row);
-            if (edges == 0 && (code & 1) == 0) continue;
+            ivec4 data = indoorData(tile, row, size.x, bandH);
+            int code = data.r;
             for (int axis = 0; axis < 3; axis++) {
                 vec2 normal;
                 vec2 center = vec2(tile) + 0.5;
                 int room;
                 if (axis == 2) {
                     if ((code & 1) == 0 || code < 2) continue;
-                    int part = maskCatAt(tile, 2, row) & 7;
+                    int part = data.b & 7;
                     if (part == 0) continue;
                     normal = 0.707107 * (part == 1 ? vec2(-1,1) : part == 2 ? vec2(1,-1) : part == 3 ? vec2(1) : vec2(-1));
                     room = code >> 1;
@@ -120,7 +132,7 @@ vec2 windowGroundLight(vec3 here, bool reflectGround, out float reflection) {
                     if ((edges & (axis == 0 ? 0x40 : 0x80)) == 0) continue;
                     vec2 stepDir = axis == 0 ? vec2(1,0) : vec2(0,1);
                     center -= 0.5 * stepDir;
-                    int a = effectiveRoomAt(tile, row, 0.5 - 0.49 * stepDir);
+                    int a = cellRoom(data, 0.5 - 0.49 * stepDir);
                     int b = effectiveRoomAt(tile - ivec2(stepDir), row, 0.5 + 0.49 * stepDir);
                     if ((a == 0) == (b == 0)) continue;
                     normal = a == 0 ? stepDir : -stepDir;

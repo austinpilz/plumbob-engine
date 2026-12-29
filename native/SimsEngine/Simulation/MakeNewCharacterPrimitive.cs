@@ -93,7 +93,8 @@ public static class MakeNewCharacterPrimitive
             BinaryPrimitives.WriteUInt32LittleEndian(objdBytes.AsSpan(0x8c, 4), templateGuid);
         var clonedFile = templateEntry.File.WithChunkData(ResourceType.Objd, objdChunk.Id, objdBytes);
         var bodyStringsId = templateEntry.Definition[ObjdField.BodyStringsId];
-        var characterName = world.NewCharacterName.Length > 0
+        var crib = mode == 0 && me.TypeRecord?.Key == unchecked((int)0xc5f45aa3);
+        var characterName = crib && !string.IsNullOrEmpty(me.Name) ? me.Name : world.NewCharacterName.Length > 0
             ? world.NewCharacterName
             : world.UiTextString(142, 4) ?? "No childname";
         var resolvedGenderMode = mode switch
@@ -207,6 +208,7 @@ public static class MakeNewCharacterPrimitive
         neighbor.PersonData[65] = (short)resolvedGenderMode;
         world.ClearRemovedNeighbor(neighborId);
         world.Neighbors[neighborId] = neighbor;
+        if (world.PlannedBirths && crib) world.NewbornCribs[newGuid] = me.Id;
         world.NeighborWalkOrder[slot] = neighbor;
         return neighborId;
     }

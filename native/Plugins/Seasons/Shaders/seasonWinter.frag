@@ -36,54 +36,25 @@ vec2 snowFieldUv(vec2 q, ivec2 sfSize) {
     return (q + SNOW_FIELD_MARGIN) * SNOW_FIELD_TEXELS / vec2(sfSize);
 }
 
+#include "groundCover.glsl"
+
 void evalExtendedSnowFields(vec2 q, bool needDirt, out vec4 outSf0, out vec4 outSf1) {
     vec2 l = lotSource(q);
-    float paved = 0.0;
-    float water = 0.0;
-    float cement = 0.0;
-    ivec2 sSize = textureSize(surMask, 0);
-    float surMargin = ambient.seasonExtra2.w;
-    if (sSize.x > 4 && surMargin > 0.5) {
-        vec2 cell = l + surMargin - 0.5;
-        ivec2 base = ivec2(floor(cell));
-        vec2 fracCell = fract(cell);
-        vec2 fp = fracCell;
-        vec2 fc = clamp((fracCell - 0.5) / 0.40 + 0.5, 0.0, 1.0);
-        float pSum = 0.0, cSum = 0.0, wSum = 0.0;
-        for (int i = 0; i < 4; i++) {
-            ivec2 at = clamp(base + ivec2(i & 1, i >> 1), ivec2(0), sSize - 1);
-            int code = int(texelFetch(surMask, at, 0).r * 255.0 + 0.5);
-            float wp = ((i & 1) == 1 ? fp.x : 1.0 - fp.x) * ((i >> 1) == 1 ? fp.y : 1.0 - fp.y);
-            float wc = ((i & 1) == 1 ? fc.x : 1.0 - fc.x) * ((i >> 1) == 1 ? fc.y : 1.0 - fc.y);
-            float ww = ((i & 1) == 1 ? fracCell.x : 1.0 - fracCell.x) * ((i >> 1) == 1 ? fracCell.y : 1.0 - fracCell.y);
-            if ((code & 80) != 0) pSum += wp;
-            if ((code & 128) != 0) cSum += wc;
-            if ((code & 32) != 0) wSum += ww;
-        }
-        paved = smoothstep(0.50, 0.95, pSum);
-        cement = cSum;
-        water = wSum;
-    }
-    const vec2 wDir = vec2(0.9284767, 0.3713907);
-    const vec2 wPerp = vec2(-0.3713907, 0.9284767);
-    vec2 wCoord = vec2(dot(l, wDir) * 0.085, dot(l, wPerp) * 0.22);
-    float windSwell = valueNoise(wCoord + vec2(3.7, 7.1)) * 0.76 + valueNoise(l * 0.14 + 11.3) * 0.24;
-    float dirt = 0.0;
-    if (needDirt) {
-        vec2 w = vec2(valueNoise(l * 0.55 + 4.3), valueNoise(l * 0.55 + 19.7)) - 0.5;
-        dirt = valueNoise((l + w * 1.4) * 0.30 + 2.1) * 0.55
-             + valueNoise(l * 0.95 + 13.7) * 0.30
-             + valueNoise(l * 2.8 + 27.3) * 0.15;
-    }
-    outSf0 = vec4(1.0, 0.0, 0.0, paved);
-    outSf1 = vec4(water, cement, windSwell, dirt);
+    GroundCover cover = surroundingsCover(l, false);
+    float dirt = needDirt ? dirtField(l) : 0.0;
+    outSf0 = vec4(1.0, 0.0, 0.0, cover.paved);
+    outSf1 = vec4(cover.water, cover.cement, windSwellAt(l), dirt);
+}
+
+float snowFieldInterior(vec2 q, ivec2 sfSize) {
+    vec2 sfMaxQ = vec2(sfSize) / SNOW_FIELD_TEXELS - SNOW_FIELD_MARGIN;
+    return min(
+        min(q.x + SNOW_FIELD_MARGIN - 0.75, q.y + SNOW_FIELD_MARGIN - 0.75),
+        min(sfMaxQ.x - 0.75 - q.x, sfMaxQ.y - 0.75 - q.y));
 }
 
 void sampleSnowFields(vec2 q, ivec2 sfSize, bool needDirt, out vec4 outSf0, out vec4 outSf1) {
-    vec2 sfMaxQ = vec2(sfSize) / SNOW_FIELD_TEXELS - SNOW_FIELD_MARGIN;
-    float inBox = min(
-        min(q.x + SNOW_FIELD_MARGIN - 0.75, q.y + SNOW_FIELD_MARGIN - 0.75),
-        min(sfMaxQ.x - 0.75 - q.x, sfMaxQ.y - 0.75 - q.y));
+    float inBox = snowFieldInterior(q, sfSize);
     if (inBox >= 0.75) {
         vec2 uv = snowFieldUv(q, sfSize);
         outSf0 = texture(snowField0, uv);
@@ -104,9 +75,11 @@ void sampleSnowFields(vec2 q, ivec2 sfSize, bool needDirt, out vec4 outSf0, out 
 }
 
 float sampleWindSwellAt(vec2 q, ivec2 sfSize) {
-    vec4 sf0, sf1;
-    sampleSnowFields(q, sfSize, false, sf0, sf1);
-    return sf1.b;
+    float inBox = snowFieldInterior(q, sfSize);
+    if (inBox >= 0.75) return texture(snowField1, snowFieldUv(q, sfSize)).b;
+    float swell = windSwellAt(lotSource(q));
+    if (inBox <= -0.75) return swell;
+    return mix(swell, texture(snowField1, snowFieldUv(q, sfSize)).b, smoothstep(-0.75, 0.75, inBox));
 }
 
 float pressedAt(vec2 at) {
@@ -188,9 +161,17 @@ float pondBasinKeep(vec2 q, float base, float wTile) {
     return 1.0 - smoothstep(0.08, 0.56, wSmooth);
 }
 
+const float WALL_BLOCK = 0.25;
+
+bool clearOfWalls(vec2 xy) {
+    // The widest wall probe spans 0.52 tiles plus the four-cell indoor filter.
+    return structureDistance(indoorCell(ivec2(floor(xy + ambient.frame.w)), 0)) >= 3;
+}
+
 float nearIndoorWall(vec2 xy, float z, float radius) {
+    if (clearOfWalls(xy)) return 0.0;
     float w = 0.0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4 && w < WALL_BLOCK; i++) {
         vec2 card = radius * vec2(i == 0 ? 1.0 : i == 1 ? -1.0 : 0.0, i == 2 ? 1.0 : i == 3 ? -1.0 : 0.0);
         vec2 diag = radius * vec2(i < 2 ? 1.0 : -1.0, (i & 1) == 1 ? 1.0 : -1.0);
         w = max(w, indoors(vec3(xy + card, z)));
@@ -205,12 +186,21 @@ float openSnowHeight(float windSwell, float full, float amount) {
     return onset <= 0.001 ? 0.0 : full * onset * (0.84 + 0.32 * windSwell);
 }
 
-float snowHeight(vec2 q, float base, float full, float amount, float groundWear, float isVac, ivec2 sfSize, bool hasTrail) {
+struct SnowProfile {
+    float base;
+    float full;
+    float amount;
+    float wear;
+    ivec2 size;
+    bool hasTrail;
+};
+
+float snowHeight(vec2 q, SnowProfile snow, bool needSurface, bool needDirt, out vec4 sf0, out vec4 sf1) {
+    float amount = snow.amount;
     if (amount <= 0.001) return 0.0;
-    float expOut = surfaceSkyExposure(vec3(q, base + 0.1));
-    if (expOut <= 0.001) return 0.0;
-    vec4 sf0, sf1;
-    sampleSnowFields(q, sfSize, false, sf0, sf1);
+    float expOut = surfaceSkyExposure(vec3(q, snow.base + 0.1));
+    if (expOut <= 0.001 && !needSurface) return 0.0;
+    sampleSnowFields(q, snow.size, needDirt, sf0, sf1);
     float outside = min(sf0.r, expOut);
     if (outside <= 0.001) return 0.0;
 
@@ -219,7 +209,7 @@ float snowHeight(vec2 q, float base, float full, float amount, float groundWear,
     float paved = sf0.a;
     float windSwell = sf1.b;
 
-    float vacWear = isVac * groundWear * 0.72;
+    float vacWear = snow.wear;
     float shelterDelay = (0.16 * overhead + 0.14 * vacWear) * (1.0 - 0.62 * smoothstep(0.42, 1.05, amount));
     float windLead = ((windSwell - 0.5) * 0.18 + 0.05 * bank) * smoothstep(0.0, 0.10, amount) * (1.0 - 0.65 * smoothstep(0.55, 1.05, amount));
     float effAmt = max(0.0, amount * (1.0 + 0.14 * bank) - shelterDelay + windLead);
@@ -233,29 +223,22 @@ float snowHeight(vec2 q, float base, float full, float amount, float groundWear,
         float effPaved = smoothstep(0.06 + 0.46 * driftN, 0.78 + 0.20 * driftN, paved);
         paveKeep = 1.0 - effPaved * mix(0.97, 0.996, clamp(amount - 0.6, 0.0, 1.0));
     }
-    float waterKeep = sf1.r > 0.008 ? pondBasinKeep(q, base, sf1.r) : 1.0;
-    float snow = full * onset * outside * depthScale * (1.0 + 0.16 * bank) * paveKeep * waterKeep;
-    if (snow <= 0.001) return 0.0;
-    return hasTrail ? snow - min(0.025, snow * 0.5) * pressedAt(q) : snow;
+    float waterKeep = sf1.r > 0.008 ? pondBasinKeep(q, snow.base, sf1.r) : 1.0;
+    float height = snow.full * onset * outside * depthScale * (1.0 + 0.16 * bank) * paveKeep * waterKeep;
+    if (height <= 0.001) return 0.0;
+    return snow.hasTrail ? height - min(0.025, height * 0.5) * pressedAt(q) : height;
 }
 
 void evalGroundTerms(
-    vec3 c, vec2 xy, float isGroundF, float vacLot, ivec2 sfSize, out float isVacSnowLot,
+    vec3 c, vec3 groundFields, float isGroundF, float vacLot, out float isVacSnowLot,
     out float earthMask, out float terrainWear, out float greenOut, out float lumOut, out float wTileOut)
 {
     lumOut = dot(c, LUMA);
     float pondBlue = pondWaterOf(c);
     greenOut = greenOf(c) * (1.0 - pondBlue);
-    float pavedHere = 0.0;
-    float cementHere = 0.0;
-    float waterHere = 0.0;
-    if (isGroundF > 0.5 && sfSize.x > 4) {
-        vec4 sf0, sf1;
-        sampleSnowFields(xy, sfSize, false, sf0, sf1);
-        pavedHere = sf0.a;
-        waterHere = sf1.r;
-        cementHere = sf1.g;
-    }
+    float pavedHere = groundFields.x;
+    float waterHere = groundFields.y;
+    float cementHere = groundFields.z;
     wTileOut = waterHere;
     float vacSnowBlue = (isGroundF > 0.5 && pavedHere < 0.35 && cementHere < 0.35 && waterHere < 0.10)
         ? smoothstep(0.32, 0.52, c.b) * smoothstep(0.01, 0.05, c.b - c.r)
@@ -328,7 +311,7 @@ vec3 winterDullColor(vec3 c, vec3 herePt, vec2 lotPt, float lumVal, float greenV
 
 vec3 marchSnowDrift(
     vec3 srcCol, vec3 baseCol, float lumVal, vec3 pt, float baseZ, float h0,
-    float amount, float deep, float earthMask, float terrainWear, float isVacSnowLot, bool isGround, ivec2 sfSize, float capCoverage,
+    float amount, float deep, float earthMask, float terrainWear, float isVacSnowLot, bool isGround, ivec2 sfSize, vec4 sf0A, vec4 sf1A, float capCoverage,
     out float outEdge, out float outHitT, out float outHitS)
 {
     outEdge = 0.0;
@@ -338,7 +321,7 @@ vec3 marchSnowDrift(
     float full = 0.055 * min(amount, 1.0) + 0.285 * deep;
     float top = full * 1.95;
     if (h0 >= top) return baseCol;
-    if (!isGround) {
+    if (!isGround && !clearOfWalls(pt.xy)) {
         if (pt.z < baseZ - 0.02 && nearIndoorWall(pt.xy, baseZ + 0.1, 0.12) >= 0.05) return baseCol;
         for (int i = 0; i < 3; i++) {
             float toCamera = i == 0 ? 0.08 : i == 1 ? 0.20 : 0.32;
@@ -346,9 +329,9 @@ vec3 marchSnowDrift(
         }
         float mWallR = 0.42 * smoothstep(0.08, 0.22, h0);
         if (mWallR > 0.005) {
-            float wall = max(nearIndoorWall(pt.xy, baseZ + 0.1, mWallR),
-                         max(nearIndoorWall(pt.xy, baseZ + STORY_HEIGHT + 0.1, mWallR), nearIndoorWall(pt.xy, pt.z, mWallR)));
-            if (wall >= 0.05) return baseCol;
+            if (nearIndoorWall(pt.xy, baseZ + 0.1, mWallR) >= 0.05
+                || nearIndoorWall(pt.xy, baseZ + STORY_HEIGHT + 0.1, mWallR) >= 0.05
+                || nearIndoorWall(pt.xy, pt.z, mWallR) >= 0.05) return baseCol;
         }
     }
     float groundWear = (isGround && earthMask > 0.01) ? terrainWear : 0.0;
@@ -359,12 +342,12 @@ vec3 marchSnowDrift(
     vec2 q = pt.xy;
     float gx = 0.0, gy = 0.0;
     bool analyticDone = false;
+    vec4 qSf0 = vec4(0.0), qSf1 = vec4(0.0);
 
     if (isGround && h0 == 0.0 && groundWear <= 1e-4 && amount > 0.001) {
         float maxOff = 0.5 * (top / 0.4) + 0.14;
         vec2 farPt = pt.xy + vec2(maxOff);
-        vec4 sf0A, sf1A, sf0B, sf1B;
-        sampleSnowFields(pt.xy, sfSize, false, sf0A, sf1A);
+        vec4 sf0B, sf1B;
         sampleSnowFields(farPt, sfSize, false, sf0B, sf1B);
         if (min(sf0A.r, sf0B.r) > 0.999
             && max(max(sf0A.g, sf0B.g), max(sf0A.b, sf0B.b)) <= 1e-4
@@ -382,7 +365,8 @@ vec3 marchSnowDrift(
                     if (!hasTrail || pressedAt(candQ) <= 0.0) {
                         hitT = candT;
                         q = candQ;
-                        hitS = openSnowHeight(sampleWindSwellAt(q, sfSize), full, amount);
+                        sampleSnowFields(q, sfSize, isVacSnowLot > 0.35, qSf0, qSf1);
+                        hitS = openSnowHeight(qSf1.b, full, amount);
                         gx = (openSnowHeight(sampleWindSwellAt(q + vec2(e, 0.0), sfSize), full, amount) - hitS) / e;
                         gy = (openSnowHeight(sampleWindSwellAt(q + vec2(0.0, e), sfSize), full, amount) - hitS) / e;
                         analyticDone = true;
@@ -392,7 +376,10 @@ vec3 marchSnowDrift(
         }
     }
 
+    vec4 nearX, nearY;
     if (!analyticDone) {
+        SnowProfile profile = SnowProfile(baseZ, full, amount, isVacSnowLot * groundWear * 0.72, sfSize, hasTrail);
+        vec4 unused0, unused1;
         int steps = amount > 1.0 ? 8 : 6;
         float dt = (top - h0) / 0.4 / float(steps);
         float nextS = -1.0;
@@ -400,7 +387,7 @@ vec3 marchSnowDrift(
         bool hasPrev = false;
         for (int i = steps - 1; i >= 0; i--) {
             float t = float(i) * dt;
-            float sh = snowHeight(pt.xy + 0.5 * t, baseZ, full, amount, groundWear, isVacSnowLot, sfSize, hasTrail);
+            float sh = snowHeight(pt.xy + 0.5 * t, profile, false, false, unused0, unused1);
             float diff = sh - (h0 + 0.4 * t);
             if (diff > 0.0) {
                 hitT = t;
@@ -420,12 +407,10 @@ vec3 marchSnowDrift(
         faceBlend = nextS >= 0.0
             ? smoothstep(1.8 * 0.4 * dt + 0.018, 1.8 * 0.4 * dt + 0.052, hitS - nextS)
             : 0.0;
-        float s0 = isGround ? snowHeight(q, baseZ, full, amount, groundWear, isVacSnowLot, sfSize, hasTrail) : h0 + 0.4 * hitT;
-        gx = (snowHeight(q + vec2(e, 0.0), baseZ, full, amount, groundWear, isVacSnowLot, sfSize, hasTrail) - s0) / e;
-        gy = (snowHeight(q + vec2(0.0, e), baseZ, full, amount, groundWear, isVacSnowLot, sfSize, hasTrail) - s0) / e;
+        float s0 = isGround ? snowHeight(q, profile, true, isVacSnowLot > 0.35, qSf0, qSf1) : h0 + 0.4 * hitT;
+        gx = (snowHeight(q + vec2(e, 0.0), profile, isGround, false, nearX, unused1) - s0) / e;
+        gy = (snowHeight(q + vec2(0.0, e), profile, isGround, false, nearY, unused1) - s0) / e;
     }
-    vec4 qSf0, qSf1;
-    sampleSnowFields(q, sfSize, isGround && isVacSnowLot > 0.35, qSf0, qSf1);
     float qPaved = isGround ? qSf0.a : 0.0;
     float qCement = isGround ? qSf1.g : 0.0;
     float thinTaper = isGround ? (1.0 - smoothstep(0.015, 0.085, hitS)) : 0.0;
@@ -436,9 +421,6 @@ vec3 marchSnowDrift(
     float lit = clamp(1.0 + 1.05 * (dot(n2, sunDir) - sunDir.z), 0.72, 1.18);
     lit = mix(lit, max(lit, 0.98), paveEdgeSoft);
     if (isGround && !analyticDone) {
-        vec4 nearX, nearY, unusedField;
-        sampleSnowFields(q + vec2(e, 0.0), sfSize, false, nearX, unusedField);
-        sampleSnowFields(q + vec2(0.0, e), sfSize, false, nearY, unusedField);
         float roadside = smoothstep(0.0, 0.05, max(qPaved, max(nearX.a, nearY.a)));
         lit = mix(lit, clamp(lit, 0.98, 1.04), roadside);
     }
@@ -536,9 +518,9 @@ void main() {
         float amount = ambient.season.y;
         ivec2 sfSize = textureSize(snowField0, 0);
         vec4 sf0Here = vec4(1.0, 0.0, 0.0, 0.0);
-        vec4 sf1Dummy = vec4(0.0);
+        vec4 sf1Here = vec4(0.0);
         if (ground && sfSize.x > 4) {
-            sampleSnowFields(here.xy, sfSize, false, sf0Here, sf1Dummy);
+            sampleSnowFields(here.xy, sfSize, false, sf0Here, sf1Here);
         }
         float covered = 0.0;
         if (mapped && !(ground && sfSize.x > 4 && sf0Here.g <= 1e-4 && sf0Here.b <= 1e-4)) {
@@ -560,7 +542,7 @@ void main() {
         vec3 workSrc = (ground && hasPartialSprite) ? spriteB : ((!ground && hasPartialSprite) ? spriteF : src);
         float vacLot = 1.0 - smoothstep(0.25, 0.75, ambient.seasonExtra.x);
         float isVacSnowLot, earthMask, terrainWear, workGreen, workLum, wTileHere;
-        evalGroundTerms(workSrc, here.xy, ground ? 1.0 : 0.0, vacLot, sfSize, isVacSnowLot, earthMask, terrainWear, workGreen, workLum, wTileHere);
+        evalGroundTerms(workSrc, vec3(sf0Here.a, sf1Here.rg), ground ? 1.0 : 0.0, vacLot, isVacSnowLot, earthMask, terrainWear, workGreen, workLum, wTileHere);
         float hereCrust = snowCrust(lot);
         vec3 dull = sim ? workSrc : winterDullColor(workSrc, here, lot, workLum, workGreen, hereCrust, isVacSnowLot, covered, ground, amount, wTileHere);
         float deep = clamp(amount - 1.0, 0.0, 1.0);
@@ -915,7 +897,7 @@ void main() {
                 float wallR = isFoliage > 0.25 ? 0.11 : solidWallR;
                 wallBlock = nearIndoorWall(here.xy, here.z, wallR);
                 int maxCheckRow = min(storiesN - 1, max(1, int(floor(max(0.0, relZ + 0.15) / STORY_HEIGHT))));
-                for (int r = 0; r <= maxCheckRow && wallBlock < 0.25; r++) {
+                for (int r = 0; r <= maxCheckRow && wallBlock < WALL_BLOCK; r++) {
                     float zr = roofBase + float(r) * STORY_HEIGHT + 0.1;
                     wallBlock = max(wallBlock, nearIndoorWall(here.xy, zr, wallR));
                     if (isFoliage < 0.25 && relZ > float(r + 1) * STORY_HEIGHT - 0.15) {
@@ -924,7 +906,7 @@ void main() {
                     }
                 }
             }
-            settle *= 1.0 - smoothstep(0.02, 0.25, wallBlock);
+            settle *= 1.0 - smoothstep(0.02, WALL_BLOCK, wallBlock);
             float capAlpha = onRoof ? mix(0.88, 0.94, smoothstep(0.50, 1.05, amount)) : mix(0.88, 0.94, organic) + 0.09 * clippedTop;
             float cover = ground ? capLying * winterOutdoor : clamp(capLying * settle * winterOutdoor * capAlpha, 0.0, 1.0);
             if (cover > 1e-4) {
@@ -959,19 +941,22 @@ void main() {
             }
             if (!ground && hasPartialSprite) {
                 vec3 B_win = spriteB;
-                if (mapped && texelFetch(groundMap, ip, 0).r < 1.0
+                float behindDepth = mapped ? texelFetch(groundMap, ip, 0).r : 1.0;
+                if (behindDepth < 1.0
                     && (greenOf(spriteB) > 0.05 || (vacLot > 0.5 && spriteB.b > spriteB.r))) {
-                    float gKey = (0.62 - texelFetch(groundMap, ip, 0).r) / 0.003 + ambient.view.w;
+                    float gKey = (0.62 - behindDepth) / 0.003 + ambient.view.w;
                     vec3 hereG = lotPoint(centre.xy, gKey, true, ambient.frame.xy);
                     float gWinOut = min(1.0 - indoors(hereG), surfaceSkyExposure(hereG));
                     if (gWinOut > 0.0) {
                         vec2 gLot = lotSource(hereG.xy);
                         float gOver = smoothstep(0.3, 0.9, topAt(hereG.xy) - hereG.z);
                         float gVacSnow, gEarth, gWear, gGrn, gLum, gWTile;
-                        evalGroundTerms(spriteB, hereG.xy, 1.0, vacLot, sfSize, gVacSnow, gEarth, gWear, gGrn, gLum, gWTile);
+                        vec4 gSf0 = vec4(0.0), gSf1 = vec4(0.0);
+                        if (sfSize.x > 4) sampleSnowFields(hereG.xy, sfSize, false, gSf0, gSf1);
+                        evalGroundTerms(spriteB, vec3(gSf0.a, gSf1.rg), 1.0, vacLot, gVacSnow, gEarth, gWear, gGrn, gLum, gWTile);
                         vec3 gDull = winterDullColor(spriteB, hereG, gLot, gLum, gGrn, snowCrust(gLot), gVacSnow, gOver, true, amount, gWTile);
                         float gEdge, gHitT, gHitS;
-                        vec3 gMarch = marchSnowDrift(spriteB, gDull, gLum, hereG, hereG.z, 0.0, amount, deep, gEarth, gWear, gVacSnow, true, sfSize, 0.0, gEdge, gHitT, gHitS);
+                        vec3 gMarch = marchSnowDrift(spriteB, gDull, gLum, hereG, hereG.z, 0.0, amount, deep, gEarth, gWear, gVacSnow, true, sfSize, gSf0, gSf1, 0.0, gEdge, gHitT, gHitS);
                         B_win = mix(spriteB, gMarch, gWinOut);
                     }
                 }
@@ -1005,7 +990,7 @@ void main() {
             float h0 = ground ? 0.0 : max(0.0, here.z - base);
             float mEdge, mHitT, mHitS;
             float cap = !ground && !hasPartialSprite ? max(0.0, -lift.z) : 0.0;
-            result = marchSnowDrift(workSrc, result, workLum, here, base, h0, amount, deep, earthMask, terrainWear, isVacSnowLot, ground, sfSize, cap, mEdge, mHitT, mHitS);
+            result = marchSnowDrift(workSrc, result, workLum, here, base, h0, amount, deep, earthMask, terrainWear, isVacSnowLot, ground, sfSize, sf0Here, sf1Here, cap, mEdge, mHitT, mHitS);
             if (mEdge > 0.85 && mHitS > 0.032) {
                 lift = vec4(mHitT, base + mHitS - here.z, 1.0, 0.0);
             } else if (ground && hasPartialSprite) {

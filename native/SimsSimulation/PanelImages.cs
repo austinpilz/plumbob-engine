@@ -194,6 +194,16 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
         return record.Icon is { } iconObj ? ResolveObjectOrPersonDialogThumbnail(iconObj) : null;
     }
 
+    private readonly Dictionary<(IffFile File, ushort Group), object?> productIcons = [];
+
+    public object? ProductIcon(uint guid, ushort group)
+    {
+        if (registry.Find(guid) is not { Scan: ObjectScan.Downloads } entry) return null;
+        if (productIcons.TryGetValue((entry.File, group), out var cached)) return cached;
+        return productIcons[(entry.File, group)] = ObjectCatalog.ProductIcon(entry, group) is { } bitmap
+            ? StoreRawBmpBytes(bitmap, 1, 1) : ItemIcon(guid);
+    }
+
     public object? ItemIcon(uint guid)
     {
         if (registry.Find(guid) is not { } entry) return null;

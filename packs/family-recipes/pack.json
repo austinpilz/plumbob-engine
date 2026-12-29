@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "local.supper",
+  "name": "Family Recipes",
+  "version": "1.1.0",
+  "baseGameVersion": "1.90",
+  "defaultEnabled": true,
+  "description": "Cook eleven new dishes as your Cooking skill grows. Serve one dish at a time and call the family to dinner.",
+  "dependencies": [],
+  "overrides": [],
+  "plugin": {
+    "assembly": "plugin/SundaySupper.dll",
+    "entryType": "SundaySupper",
+    "apiVersion": 7,
+    "stateVersion": 1
+  },
+  "panels": []
+}

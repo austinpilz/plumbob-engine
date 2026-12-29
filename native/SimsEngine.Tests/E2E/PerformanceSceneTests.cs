@@ -15,12 +15,15 @@ public sealed class PerformanceSceneTests
 
     internal static string Recipe => Path.Combine(GenerationsE2ETests.PackPath("generations"), "files/Downloads/local.generations/elders.scenes");
 
-    [Fact]
-    public void EveryScenePlaysWithoutSnapsBetweenItsBeats()
+    [Theory]
+    [InlineData("elders.scenes")]
+    [InlineData("pregnancy.scenes")]
+    [InlineData("expecting.scenes")]
+    public void EveryScenePlaysWithoutSnapsBetweenItsBeats(string recipe)
     {
         var game = E2EHarness.RequireGameDir();
         var registry = ObjectRegistry.ScanPeopleOnly(game);
-        var path = Recipe;
+        var path = Path.Combine(Path.GetDirectoryName(Recipe)!, recipe);
         PerformanceScenes.Include(registry, path);
         var index = AvatarAnimations.GetSharedIndex(game, registry);
         var catalog = AvatarAnimations.GetCatalog(game, registry);

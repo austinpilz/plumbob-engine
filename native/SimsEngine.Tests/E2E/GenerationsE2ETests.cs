@@ -216,10 +216,27 @@ public sealed partial class GenerationsE2ETests
         var daysBefore = People(server, profile)[parent].Days;
         var nightsBefore = world[SimulationGlobal.DaysRunning];
 
-        InLove(world, first, second);
-        InLove(world, second, first);
+        var home = new PregnancyHome(server);
+        home.Order();
+        home.FinishVisit();
+        Assert.Equal(1, home.Mother.MaternityStage);
+        var sounds = home.PlayedSounds();
+        Assert.Single(sounds, cue => cue == "vox_baby_coo1");
+        Assert.Contains("bed_tuckin_kiss", sounds);
+        Assert.DoesNotContain("bed_wakeup_vox", sounds);
+        Assert.DoesNotContain("bed_getin_vox", sounds);
+        for (var step = 0; step < 2400 && home.Babies.Length == 0; step++) home.Step(60);
+        Assert.Single(home.Babies);
+        Assert.Equal(4, home.Changes.Count);
+        for (var index = 1; index < 4; index++)
+            Assert.InRange(home.Changes[index] - home.Changes[0], index * 25 * 60, index * 25 * 60 + (index == 3 ? 15 : 2));
+        foreach (var action in new[] { "nausea", "showing", "kicking", "labor" })
+            Assert.Contains("a2o-standing-loop+pregnancy-" + action, home.Performances);
+        Assert.True(home.Mother.MaternityLeave);
+        home.Until(() => home.Babies[0].Name == "Alexander");
+        update = home.Tick;
+        server.HandleJson("freeWill", new { enabled = true });
         var dialogs = new List<string>();
-        Assert.NotEmpty(HaveBaby(server, world, first, second, dialogs));
 
         XPerson? child = null;
         var care = new HashSet<string>();
@@ -261,7 +278,9 @@ public sealed partial class GenerationsE2ETests
         Assert.True(nights >= 2, $"only {nights} nights passed");
         Assert.Equal(daysBefore + nights, people[parent].Days);
         var record = people[unchecked((uint)child!.TypeRecord!.Key)];
+        Assert.Equal("Alexander", record.Name);
         Assert.True(record.Child);
+        Assert.Equal(YouthStage.Toddler, child.Youth);
         Assert.Equal(
             new[] { unchecked((uint)first.TypeRecord!.Key), unchecked((uint)second.TypeRecord!.Key) }.Order(),
             new[] { record.FirstParent, record.SecondParent }.Order());
@@ -781,7 +800,7 @@ public sealed partial class GenerationsE2ETests
     }
 
     private static List<(int Type, short Callee, short First, short Second)> HaveBaby(
-        ServerSession server, SimulationWorld world, XPerson first, XPerson second, List<string> dialogs)
+        ServerSession server, SimulationWorld world, XPerson first, XPerson second, List<string> dialogs, int attempts = 120)
     {
         var calls = new List<(int Type, short Callee, short First, short Second)>();
         var listener = world.NamedTreeCalled;
@@ -792,7 +811,7 @@ public sealed partial class GenerationsE2ETests
         };
 
         Assert.True(server.HandleJson("selectSim", new { objectID = first.Id }).GetProperty("ok").GetBoolean());
-        for (var attempt = 0; attempt < 120 && calls.Count == 0; attempt++)
+        for (var attempt = 0; attempt < attempts && calls.Count == 0; attempt++)
         {
             Answer(server, world, dialogs);
             InLove(world, first, second);

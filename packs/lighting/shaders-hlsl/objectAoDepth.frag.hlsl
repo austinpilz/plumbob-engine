@@ -52,8 +52,8 @@ float min3Tap(int2 fullPx, int2 axis, int s1, int s2, int s3, int2 limitPx)
 float closePinholesDepth(int2 fullPx, float rawDepth, float scale, int2 limitPx)
 {
     int s1 = max(1, int(round(scale * 0.449999988079071044921875f)));
-    int s2 = max((s1 + 1), int(round(scale * 0.85000002384185791015625f)));
-    int s3 = max((s2 + 1), int(round(scale * 1.25f)));
+    int s2 = max(s1, int(round(scale * 0.85000002384185791015625f)));
+    int s3 = max(s2, int(round(scale * 1.25f)));
     int2 param = fullPx;
     int2 param_1 = int2(-1, 0);
     int param_2 = s1;
@@ -86,26 +86,26 @@ float closePinholesDepth(int2 fullPx, float rawDepth, float scale, int2 limitPx)
     {
         float hMax = max(dL, dR);
         float vMax = max(dU, dD);
-        bool _263 = (hMax < 1.0f) && (vMax < 1.0f);
-        bool _272;
-        if (_263)
+        bool _261 = (hMax < 1.0f) && (vMax < 1.0f);
+        bool _270;
+        if (_261)
         {
-            _272 = abs(dL - dR) < 0.00200000009499490261077880859375f;
+            _270 = abs(dL - dR) < 0.00200000009499490261077880859375f;
         }
         else
         {
-            _272 = _263;
+            _270 = _261;
         }
-        bool _280;
-        if (_272)
+        bool _278;
+        if (_270)
         {
-            _280 = abs(dU - dD) < 0.00200000009499490261077880859375f;
+            _278 = abs(dU - dD) < 0.00200000009499490261077880859375f;
         }
         else
         {
-            _280 = _272;
+            _278 = _270;
         }
-        if (_280)
+        if (_278)
         {
             return 0.25f * (((dL + dR) + dU) + dD);
         }
@@ -116,17 +116,17 @@ float closePinholesDepth(int2 fullPx, float rawDepth, float scale, int2 limitPx)
     float dNE = min(depthMap.Load(int3(clamp(fullPx + int2(s1, -s1), int2(0, 0), limitPx), 0)).x, depthMap.Load(int3(clamp(fullPx + int2(s2, -s2), int2(0, 0), limitPx), 0)).x);
     float dSW = min(depthMap.Load(int3(clamp(fullPx + int2(-s1, s1), int2(0, 0), limitPx), 0)).x, depthMap.Load(int3(clamp(fullPx + int2(-s2, s2), int2(0, 0), limitPx), 0)).x);
     float bridge = min(min(max(dL, dR), max(dU, dD)), min(max(dNW, dSE), max(dNE, dSW)));
-    bool _414 = bridge < 1.0f;
-    bool _422;
-    if (_414)
+    bool _412 = bridge < 1.0f;
+    bool _420;
+    if (_412)
     {
-        _422 = (rawDepth - bridge) > 0.0005000000237487256526947021484375f;
+        _420 = (rawDepth - bridge) > 0.0005000000237487256526947021484375f;
     }
     else
     {
-        _422 = _414;
+        _420 = _412;
     }
-    return _422 ? bridge : rawDepth;
+    return _420 ? bridge : rawDepth;
 }
 
 float2 splitKey(float depth)
@@ -143,7 +143,7 @@ float2 splitKey(float depth)
 float closeWidePinholesDepth(int2 fullPx, float rawDepth, float scale, int2 limitPx)
 {
     int s1 = max(1, int(round(scale * 0.550000011920928955078125f)));
-    int s2 = max((s1 + 1), int(round(scale * 1.14999997615814208984375f)));
+    int s2 = max(s1, int(round(scale * 1.14999997615814208984375f)));
     float dL = min(depthMap.Load(int3(clamp(fullPx - int2(s1, 0), int2(0, 0), limitPx), 0)).x, depthMap.Load(int3(clamp(fullPx - int2(s2, 0), int2(0, 0), limitPx), 0)).x);
     float dR = min(depthMap.Load(int3(clamp(fullPx + int2(s1, 0), int2(0, 0), limitPx), 0)).x, depthMap.Load(int3(clamp(fullPx + int2(s2, 0), int2(0, 0), limitPx), 0)).x);
     float dU = min(depthMap.Load(int3(clamp(fullPx - int2(0, s1), int2(0, 0), limitPx), 0)).x, depthMap.Load(int3(clamp(fullPx - int2(0, s2), int2(0, 0), limitPx), 0)).x);
@@ -151,35 +151,35 @@ float closeWidePinholesDepth(int2 fullPx, float rawDepth, float scale, int2 limi
     float closed = rawDepth;
     if (rawDepth >= 1.0f)
     {
-        bool _541 = max(dL, dR) < 1.0f;
-        bool _548;
-        if (_541)
+        bool _538 = max(dL, dR) < 1.0f;
+        bool _545;
+        if (_538)
         {
-            _548 = max(dU, dD) < 1.0f;
+            _545 = max(dU, dD) < 1.0f;
         }
         else
         {
-            _548 = _541;
+            _545 = _538;
         }
-        bool _556;
-        if (_548)
+        bool _553;
+        if (_545)
         {
-            _556 = abs(dL - dR) < 0.00200000009499490261077880859375f;
+            _553 = abs(dL - dR) < 0.00200000009499490261077880859375f;
         }
         else
         {
-            _556 = _548;
+            _553 = _545;
         }
-        bool _564;
-        if (_556)
+        bool _561;
+        if (_553)
         {
-            _564 = abs(dU - dD) < 0.00200000009499490261077880859375f;
+            _561 = abs(dU - dD) < 0.00200000009499490261077880859375f;
         }
         else
         {
-            _564 = _556;
+            _561 = _553;
         }
-        if (_564)
+        if (_561)
         {
             closed = 0.25f * (((dL + dR) + dU) + dD);
         }
@@ -187,17 +187,17 @@ float closeWidePinholesDepth(int2 fullPx, float rawDepth, float scale, int2 limi
     else
     {
         float bridge = min(max(dL, dR), max(dU, dD));
-        bool _585 = bridge < 1.0f;
-        bool _592;
-        if (_585)
+        bool _582 = bridge < 1.0f;
+        bool _589;
+        if (_582)
         {
-            _592 = (rawDepth - bridge) > 0.0005000000237487256526947021484375f;
+            _589 = (rawDepth - bridge) > 0.0005000000237487256526947021484375f;
         }
         else
         {
-            _592 = _585;
+            _589 = _582;
         }
-        if (_592)
+        if (_589)
         {
             closed = bridge;
         }
@@ -260,9 +260,9 @@ void frag_main()
             float2 param_13 = ambient_frame.xy;
             float3 lot = lotPoint(param_10, param_11, param_12, param_13);
             float key = (lot.x + lot.y) + (0.800000011920928955078125f * lot.z);
-            float2 _749 = float2(floor(key), frac(key));
-            color.z = _749.x;
-            color.w = _749.y;
+            float2 _746 = float2(floor(key), frac(key));
+            color.z = _746.x;
+            color.w = _746.y;
         }
     }
 }

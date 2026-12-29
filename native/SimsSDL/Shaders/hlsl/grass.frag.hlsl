@@ -49,13 +49,14 @@ void frag_main()
     float width = _54;
     width *= inColor.w;
     float coverage = 1.0f - smoothstep(width - aa, width + aa, x);
+    coverage *= clamp((1.0f - t) * 32.0f, 0.0f, 1.0f);
     if (coverage <= 0.004999999888241291046142578125f)
     {
         discard;
     }
     float3 light = 1.0f.xxx;
-    uint _102_dummy_parameter;
-    int2 size = int2(spvTextureSize(lightMap, uint(0), _102_dummy_parameter));
+    uint _109_dummy_parameter;
+    int2 size = int2(spvTextureSize(lightMap, uint(0), _109_dummy_parameter));
     if (size.x > 1)
     {
         int2 root = clamp(int2(inRoot * float2(size)), int2(0, 0), size - int2(1, 1));

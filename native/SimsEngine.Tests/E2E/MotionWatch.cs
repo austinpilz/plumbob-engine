@@ -9,11 +9,12 @@ namespace SimsEngine.Tests.E2E;
 
 internal sealed class MotionWatch
 {
-    internal const float Jump = .5f, Speed = .9f, Slide = .05f, Sink = .15f, Press = 1.1f, Contact = .5f, Twitch = .12f, Settled = .12f, Frozen = 1.5f;
+    internal const float Jump = .5f, Speed = .9f, Slide = .05f, Sink = .15f, ToeRoll = .28f, Press = 1.1f, Contact = .5f, Twitch = .12f, Settled = .12f, Frozen = 1.5f, Salute = .35f;
     private const int Brief = 4;
     private const float Margin = 1.12f;
     private const string Turn = "-standing-turn-";
     private const float Unit = 3f;
+    private const string Posed = "posed-";
 
     internal sealed record Finding(string Kind, int Tick, string Sim, string Part, float Amount, float Limit, string Clip)
     {
@@ -33,6 +34,7 @@ internal sealed class MotionWatch
         public float Floor, Lowest;
         public string Clip = "", Handover = "", Held = "", HeldBefore = "";
         public int HeldSince = -Brief, StillSince;
+        public readonly Dictionary<string, int> Raised = [];
         public Dictionary<string, Vector3> Still = [];
         public readonly Queue<Dictionary<string, Vector3>> Trail = new();
     }
@@ -68,7 +70,10 @@ internal sealed class MotionWatch
     internal MotionWatch(string game, SimulationWorld world)
     {
         geometry = AvatarSceneGeometry.For(game, world.ObjectRegistry!);
-        recipes = PerformanceScenes.Recipes(PerformanceSceneTests.Recipe);
+        var directory = Path.GetDirectoryName(PerformanceSceneTests.Recipe)!;
+        recipes = new[] { PerformanceSceneTests.Recipe, Path.Combine(directory, "toddler.scenes"),
+            Path.Combine(directory, "pregnancy.scenes"), Path.Combine(directory, "expecting.scenes") }
+            .SelectMany(PerformanceScenes.Recipes).ToDictionary(StringComparer.OrdinalIgnoreCase);
     }
 
     internal float Between(XPerson first, string part, XPerson second, string other) =>
@@ -79,7 +84,7 @@ internal sealed class MotionWatch
         foreach (var sim in sims)
         {
             if (!tracks.TryGetValue(sim, out var track)) tracks[sim] = track = new();
-            var clip = sim.AnimationPlayback?.Clip.Name ?? "standing";
+            var clip = Playing(sim);
             if (clip != track.Clip) (track.Handover, track.Clip) = ($"{track.Clip} > {clip}", clip);
             var held = $"{sim[PersonData.HandGestureLeft]}/{sim[PersonData.HandGestureRight]} " + string.Join(",", sim.TransientExtraParts.Select(part => part.Appearance));
             if (held != track.Held)
@@ -99,15 +104,50 @@ internal sealed class MotionWatch
                             : new("speed", tick, Who(sim), joint, Vector3.Distance(track.Last[joint], track.Body[joint]), Limit(sim, clip, "speed", joint, Speed), clip));
                 track.Last = new(track.Body);
             }
-            if (track.Still.Count == 0 || !clip.Contains(AvatarAnimationClip.SceneMark) || clip.Contains("-sit-") ||
+            if (track.Still.Count == 0 || !clip.Contains(AvatarAnimationClip.SceneMark) || clip.Contains("-sit-") || clip.EndsWith("+toddler-feed") ||
                 Joints.Append(Face).Any(joint => Vector3.Distance(track.Still[joint], track.Body[joint]) > Settled))
                 (track.Still, track.StillSince) = (new(track.Body), tick);
-            else Note(new("frozen", tick, Who(sim), "whole body", (tick - track.StillSince) * .042f, Frozen, clip));
-            Note(new("floor", tick, Who(sim), "sole", track.Floor - track.Lowest, AsOriginal("floor", sim, "sole", clip, Limit(sim, clip, "floor", "sole", Sink)), clip));
+            else Note(new("frozen", tick, Who(sim), "whole body", (tick - track.StillSince) * .042f, Limit(sim, clip, "frozen", "whole body", Frozen), clip));
+            if (Held(clip)) continue;
+            Salutes(sim, track, tick, clip);
+            Note(new("floor", tick, Who(sim), "sole", track.Floor - track.Lowest, AsOriginal("floor", sim, "sole", clip, Limit(sim, clip, "floor", "sole", clip.Contains("+toddler-") || clip.Contains(Posed) ? ToeRoll : Sink)), clip));
         }
         for (var a = 0; a < sims.Count; a++)
         for (var b = a; b < sims.Count; b++)
             Overlaps(tick, sims[a], sims[b]);
+    }
+
+    private static bool Held(string clip) => clip.Contains(Posed + "held") || clip.Contains(Posed + "bed");
+
+    private static string Playing(XPerson sim)
+    {
+        var clip = sim.AnimationPlayback?.Clip.Name ?? "standing";
+        if (clip.Contains(PerformanceScenes.Mark)) return clip;
+        var pair = sim.ToddlerCarry;
+        var acted = sim.Story is { Frame: > 0 } ? "story"
+            : pair?.Child.Crib is { } bed && (bed.Moving || bed.Tending) ? "bed-" + bed.Kind
+            : pair is { Attached: true } or { ActionFrame: > 0 } ? pair.Action is { } action ? "held-" + action : "held"
+            : null;
+        return acted == null ? clip : PerformanceScenes.Name(clip, Posed + acted.ToLowerInvariant());
+    }
+
+    private void Salutes(XPerson sim, Track track, int tick, string clip)
+    {
+        var back = track.Body["NECK"] - track.Body["PELVIS"];
+        foreach (var side in new[] { "L", "R" })
+        {
+            if (back.Y < .7f * back.Length() || !Stretched(side, .9f) || Stretched(side == "L" ? "R" : "L", .6f)) { track.Raised.Remove(side); continue; }
+            track.Raised.TryAdd(side, tick);
+            Note(new("salute", tick, Who(sim), side == "L" ? "left arm" : "right arm", (tick - track.Raised[side]) * .042f, Salute, clip));
+        }
+
+        bool Stretched(string side, float straight)
+        {
+            var (shoulder, elbow, hand) = (track.Body[side + "_ARM1"], track.Body[side + "_ARM2"], track.Body[side + "_HAND"]);
+            var arm = hand - shoulder;
+            var length = Vector3.Distance(shoulder, elbow) + Vector3.Distance(elbow, hand);
+            return arm.Length() > straight * length && arm.Y > .1f * length && arm.Y < .9f * length;
+        }
     }
 
     private void Twitches(XPerson sim, Track track, int tick, string clip)
@@ -142,6 +182,7 @@ internal sealed class MotionWatch
             {
                 var last = new Dictionary<string, Vector3>();
                 var earlier = new Dictionary<string, Vector3>();
+                var (still, since) = (last, 0d);
                 for (var time = (double)offset; time < length * (beat.Loop ? 1.5 : 1); time += 42 * Math.Max(1, beat.Speed))
                 {
                     var body = new Dictionary<string, Vector3>();
@@ -149,6 +190,8 @@ internal sealed class MotionWatch
                     Peak("floor", "sole", track.Floor - lowest);
                     foreach (var joint in Joints) if (last.Count > 0) Peak("speed", joint, Vector3.Distance(last[joint], body[joint]));
                     foreach (var (part, share) in Pressed(track, body, track, body, true)) Peak("self", part, share);
+                    if (still.Count == 0 || Joints.Append(Face).Any(joint => Vector3.Distance(still[joint], body[joint]) > Settled)) (still, since) = (body, time);
+                    else Peak("frozen", "whole body", (float)((time - since) / 1000 / Math.Max(1, beat.Speed)));
                     if (earlier.Count > 0) foreach (var joint in Joints) Peak("twitch", joint, Jerk(earlier[joint], last[joint], body[joint]));
                     (earlier, last) = (last, body);
                 }
@@ -204,7 +247,7 @@ internal sealed class MotionWatch
     {
         var points = track.Thickness.Count == 0 ? new List<Vector3>() : null;
         track.Lowest = Pose(sim, track.Body, out var root, alpha, tick + 1, null, points);
-        if (alpha > 0 && sim.NativeRoute is null && track.Last.Count > 0)
+        if (alpha > 0 && sim.NativeRoute is null && track.Last.Count > 0 && !track.Clip.Contains(PerformanceScenes.Mark + Posed))
             Note(new("slide", tick, Who(sim), "whole body", Vector2.Distance(new(root.X, root.Z), new(track.Root.X, track.Root.Z)), Slide, track.Clip));
         track.Root = root;
         if (points is null) return;
@@ -220,7 +263,7 @@ internal sealed class MotionWatch
     {
         var (a, b) = (tracks[first], tracks[second]);
         var alone = first == second;
-        foreach (var (part, share) in Pressed(a, a.Body, b, b.Body, alone))
+        foreach (var (part, share) in Pressed(a, a.Body, b, b.Body, alone).Where(found => alone || !Held(a.Clip + b.Clip) || found.Part is "head in head" or "head in chest"))
             Note(new(alone ? "self" : "touch", tick, alone ? Who(first) : $"{Who(first)[0]}+{Who(second)[0]}", part, share,
                 alone ? Limit(first, a.Clip, "self", part, Press) : Contact, alone ? a.Clip : $"{a.Clip} & {b.Clip}"));
     }

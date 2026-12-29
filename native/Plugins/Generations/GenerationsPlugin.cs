@@ -15,7 +15,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
     private sealed record Looks(string[] Heads, string[] Bodies);
     private sealed record Configuration(Dictionary<string, Lifespan> Lifespans, int ReprieveDays, Dictionary<string, string> Captions,
         Dictionary<string, Words> Text, Looks ElderLooks, double ElderPace, string Candles);
-    private sealed record PendingBaby(short ObjectId, uint FirstParent, uint SecondParent);
+    private sealed record PendingBaby(short ObjectId, uint FirstParent, uint SecondParent, string? Name = null);
     private sealed record LotState(PendingBaby[] Babies, uint[] Dying, Dictionary<uint, short>? Hunger = null, Visit[]? Visits = null);
 
     internal const string SettingsPanel = "generations-settings";
@@ -132,6 +132,8 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
         ResetLot();
         if (context.Simulation.House <= 0) return;
         RegisterStoryIcons();
+        context.Simulation.EnablePregnancy();
+        RestoreMaternity(context.Simulation);
         RegisterNurseryIcons();
         RegisterFamilyIcons();
     }
@@ -140,6 +142,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
     {
         if (lastHouse != 0)
         {
+            babies.Clear();
             visits.Clear();
             FamilyReset();
         }
@@ -155,6 +158,8 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
         related.Clear();
         householdKnown = false;
         lastDay = null;
+        lastHomeMinute = null;
+        retryPlacement.Clear();
         lastHouse = 0;
         grownUpText = null;
         lastPublished = null;
@@ -172,7 +177,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
         hungerBefore.Clear();
         collapsed.Clear();
         ResetLot();
-        var state = JsonSerializer.Deserialize<LotState>(data, Json);
+        var state = data.Length == 0 ? null : JsonSerializer.Deserialize<LotState>(data, Json);
         if (state?.Visits is { } savedVisits) visits.AddRange(savedVisits);
         restoreGestures = visits.Count != 0;
         if (state?.Babies is { } savedBabies) babies.AddRange(savedBabies);
@@ -206,6 +211,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
     public void OnTick(long update)
     {
         lastUpdate = update;
+        if (babies.Count > 0 && lastHouse != 0 && RememberBabyNames(context.Simulation)) SaveCribs(lastHouse);
         if (context.Simulation.House > 0) ToySounds();
         if (update % EvaluationInterval != 0) return;
         var lot = context.Simulation;
@@ -225,8 +231,10 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
         var entering = lot.House != lastHouse;
         if (entering)
         {
-            ResetLot();
+            if (lastHouse != 0) ResetLot();
             lastHouse = lot.House;
+            lot.EnablePregnancy();
+            if (babies.Count == 0) RestoreCribs(lot);
         }
 
         var sims = lot.AllSims.Where(sim => sim.Household && !sim.Dog && !sim.Cat && sim.Guid != 0).ToList();
@@ -238,7 +246,9 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
         var elapsed = DaysPassed(lot);
         var passed = aging ? elapsed : 0;
         var previousCount = people.Count;
+        var cribCount = babies.Count;
         Enroll(lot, sims, people, span);
+        if (babies.Count != cribCount) SaveCribs(lot.House);
         if (previousCount != people.Count) related.Clear();
         familyTree = people;
         var present = sims.Select(sim => sim.Guid).ToHashSet();
@@ -319,6 +329,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
             GrowUp(sims, people, span, blowingCandles);
             GrowElder(sims, people, span, blowingCandles);
         }
+        PregnancyTick(lot, sims, people);
         FollowDying(sims, people, span);
         if (aging) GrowOld(sims, people, span);
         NeglectTick(lot, sims, people);
@@ -388,7 +399,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
                 person.FromCrib = babies.Count > 0 || leftLegacyCrib;
                 person.Clothes = sim.Guid % 2 == 0 ? 1 : person.Female ? 3 : 2;
                 leftLegacyCrib = false;
-                var (first, second) = ParentsOfNewborn(sims, people);
+                var (first, second) = ParentsOfNewborn(sims, people, lot.CribOfNewborn(sim.Guid));
                 person.FirstParent = first;
                 person.SecondParent = second;
             }
@@ -410,12 +421,12 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
         householdKnown = true;
     }
 
-    private (uint First, uint Second) ParentsOfNewborn(List<PluginSimProfile> sims, Dictionary<uint, Person> people)
+    private (uint First, uint Second) ParentsOfNewborn(List<PluginSimProfile> sims, Dictionary<uint, Person> people, short crib = 0)
     {
         if (householdKnown && babies.Count > 0)
         {
-            var baby = babies[0];
-            babies.RemoveAt(0);
+            var baby = babies.FirstOrDefault(baby => baby.ObjectId == crib) ?? babies[0];
+            babies.Remove(baby);
             return (baby.FirstParent, baby.SecondParent);
         }
         var eldest = sims.Where(sim => !sim.Child && people.ContainsKey(sim.Guid))
@@ -441,7 +452,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
         foreach (var sim in sims)
         {
             var person = people[sim.Guid];
-            if (sim.Child || person.Elder || sim.AtWorkOrSchool || dying.ContainsKey(sim.Guid) || person.Days < span.ElderStart ||
+            if (sim.Child || person.Elder || person.Pregnancy != null || sim.AtWorkOrSchool || dying.ContainsKey(sim.Guid) || person.Days < span.ElderStart ||
                 !context.TryChangeLook(sim.ObjectId, birthdayLook, blowingCandles.Contains(sim.ObjectId)))
                 continue;
             person.Elder = true;
@@ -515,7 +526,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
         if (sims.Any(member => !people.ContainsKey(member.Guid))) Enroll(lot, sims, people, span);
         var person = people[sim.Guid];
         if (args.Length == 0) return $"{sim.Name} is {person.Days} days old.";
-        if (sim.AtWorkOrSchool || dying.ContainsKey(sim.Guid)) throw new ArgumentException("This Sim can't change age right now.");
+        if (sim.AtWorkOrSchool || dying.ContainsKey(sim.Guid) || person.Pregnancy != null) throw new ArgumentException("This Sim can't change age right now.");
 
         var numeric = int.TryParse(args[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var days);
         var target = args[0].ToLowerInvariant() switch

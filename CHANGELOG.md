@@ -2,6 +2,27 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.11.0] - 2026-12-29
+
+### Family Recipes
+
+- **Family Recipes is on by default.** Click the fridge to cook a plate for §10 or serve six portions for §20. Start with Garden Chili and unlock another dish at each Cooking level, up to Caramel Apple Tart at level 10.
+- Serve dishes one at a time to fill a table. Click a serving dish and choose **Call Family to Dinner** to bring everyone over for food and conversation.
+- Use the stove for hot meals, the brick oven for roast turkey and either the brick oven or the toaster oven for baked desserts. Each dish has its own preparation, serving art and queue icon.
+- You can switch Family Recipes off under **Mods & Custom Content** on the neighborhood map.
+
+### Generations
+
+- With Generations enabled, choose **Try for Baby** on a partner or double bed. Watch for pacifiers over the pillows and listen for a baby's coo. Expecting Sims can take paid leave, share a kick with a partner and have twins.
+- Pregnancy continues across saves. Babies keep both parents in the family tree as they grow up.
+- Updated the wood, fabric, paint and metal on all eight nursery objects and the stone, cloth and gold on the Paradise Door.
+
+### Performance and fixes
+
+- Reduced repeated work when drawing shadows and uploading lighting maps. Improved contact shading, light through windows and snow cover around buildings.
+- Fixed gaps at roof seams and upper-floor corners, and reduced shimmer on grass and sprites as the camera moves.
+- Kept the lot visible while the neighborhood loads. Fixed playback of sounds with separate introductions and loops and improved support for installed character and bitmap files.
+
 ## [0.10.3] - 2026-12-29
 
 ### Lighting and weather

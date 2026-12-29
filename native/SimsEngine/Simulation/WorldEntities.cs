@@ -295,6 +295,7 @@ public class XObject(short id, short[] definition, int attributes = 0)
     public XObject? MultiTileMoveAssociatedObject { get; set; }
     public float MultiTileMoveValue1C0 { get; internal set; }
     public UInt128 Recolour { get; set; }
+    public uint ProductArt { get; internal set; }
     public short MultiTileMasterId { get; set; }
     public short InteractionScopeKey5CA { get; set; }
     public short MultiTileNextId { get; set; }
@@ -938,7 +939,8 @@ public sealed class XPerson(short id, short[] definition, int attributes = 0) : 
     public float WalkingPace { get; set; } = 1f;
     public YouthStage? PendingYouth { get; set; }
     public YouthStage Youth { get; set; }
-    internal short RouteWalkStyle => ToddlerCarry?.Actor == this || Youth == YouthStage.Toddler ? (short)0 : this[ObjectData.WalkStyle];
+    internal short RouteWalkStyle => ToddlerCarry?.Actor == this || Youth == YouthStage.Toddler ||
+        MaternityStage >= 2 && !AnimatorPoolTile && this[global::SimsEngine.Simulation.PersonData.IsSwimming] == 0 ? (short)0 : this[ObjectData.WalkStyle];
     public int? CribReleaseTime { get; internal set; }
     public ToddlerCarry? ToddlerCarry { get; set; }
     public Func<string, AvatarAnimationClip?>? ToddlerClips { get; set; }
@@ -970,6 +972,12 @@ public sealed class XPerson(short id, short[] definition, int attributes = 0) : 
     public ToddlerCrawl? Crawl { get; set; }
     internal bool Crawls => Youth == YouthStage.Toddler && Crawl is { Learned: false };
     public const float ToddlerStride = .79f * .77f;
+    public BedVisit? BedVisit { get; internal set; }
+    public int MaternityStage { get; set; }
+    public MaternityMotion MaternityMotion { get; internal set; }
+    public bool MaternityLeave { get; set; }
+    public bool BirthReady { get; set; }
+    public MaternityAction? MaternityAction { get; internal set; }
     public float StrideScale => Youth == YouthStage.Toddler && !Crawls ? ToddlerStride : 1f;
     public float AnimatorWalkingLean { get; set; }
     public bool? AnimatorHeadSeekRegistrationsAvailable { get; set; }

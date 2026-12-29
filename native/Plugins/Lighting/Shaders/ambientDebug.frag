@@ -16,7 +16,7 @@ layout(set = 2, binding = 0) uniform sampler2D depthMap;
 layout(set = 2, binding = 1) uniform sampler2D groundMap;
 layout(set = 2, binding = 2) uniform sampler2D heightMap;
 layout(set = 2, binding = 3) uniform sampler2D indoorMap;
-layout(set = 2, binding = 4) uniform sampler2D footMap;
+layout(set = 2, binding = 4) uniform sampler2D contactMap;
 layout(set = 2, binding = 6) uniform sampler2D overheadMap;
 layout(set = 2, binding = 5) uniform sampler2D seasonalSurface;
 layout(set = 2, binding = 7) uniform sampler2D worldDepthMap;
@@ -28,6 +28,7 @@ layout(set = 2, binding = 12) uniform sampler2D bounceMap;
 layout(set = 2, binding = 13) uniform sampler2D sunShadowMap;
 layout(set = 2, binding = 14) uniform sampler2D objectAoMap;
 layout(set = 2, binding = 15) uniform sampler2D builtSurfaceMap;
+#define AMBIENT_PASS
 #include "ambientUniforms.glsl"
 layout(location = 0) out vec4 color;
 #include "lotSurface.glsl"
@@ -125,16 +126,6 @@ vec2 hiddenAtSoft(vec3 q, float spreadPx, vec2 rayPerp, vec2 rayDirPx, float key
 }
 
 
-int effectiveRoomAt(ivec2 cell, int row, vec2 localU) {
-    int code = maskCatAt(cell, 0, row);
-    int room = code >> 1;
-    if (room == 0) return 0;
-    int part = maskCatAt(cell, 2, row) & 7;
-    if (part == 0) return room;
-    vec2 toward = part == 1 ? vec2(1.0, -1.0) : part == 2 ? vec2(-1.0, 1.0) : part == 3 ? vec2(-1.0) : vec2(1.0);
-    return dot(localU - 0.5, toward) >= 0.0 ? room : 0;
-}
-
 int storyRowAt(ivec2 cell, float z, float fallbackBase, float margin) {
     int stories = indoorStories();
     float base0 = floorAt(cell, 0, fallbackBase);
@@ -170,10 +161,7 @@ float sampleHullSlice(vec2 op, float key, int yOffset, ivec2 sliceMax, float pad
     return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
 }
 
-int voxelAoRows(ivec2 oSize) {
-    int aoSize = max(1, oSize.x / 4);
-    return max(1, (oSize.y - oSize.x - 256) / (512 + aoSize));
-}
+#include "objectHull.glsl"
 
 float dualViewHullAtPrecomp(vec3 q, ivec2 oSize, int halfH, float topMarginHalf, ivec2 sliceMax, vec2 lotSz, float spreadPx) {
     float pad = 0.18 + 0.02 * spreadPx;
@@ -266,494 +254,9 @@ float dynamicSimOccFast(vec3 q, float pad) {
     return smoothstep(-pad, 0.04, fKey - key) * smoothstep(-pad, 0.04, key - bKey);
 }
 
-float dynamicSimOccInterval(vec2 wp, vec2 wSize, float kMin, float kMax, float pad) {
-    if (any(lessThan(wp, vec2(0.5))) || any(greaterThanEqual(wp, wSize - 0.5))) return 0.0;
-    vec2 uv = wp / wSize;
-    vec4 wFront = textureGather(worldDepthMap, uv);
-    if (min(min(wFront.x, wFront.y), min(wFront.z, wFront.w)) >= 0.9999) return 0.0;
-    vec4 wBack = textureGather(worldBackDepthMap, uv);
-    vec4 valid = step(wFront, vec4(0.9999)) * step(vec4(0.0001), wBack);
-    vec4 fKey = (0.62 - wFront) / 0.003;
-    vec4 bKey = (0.62 - wBack) / 0.003;
-    vec4 inSim = valid * smoothstep(-pad, 0.05, fKey - kMin) * smoothstep(-pad, 0.05, kMax - bKey);
-    vec2 f = fract(wp - 0.5);
-    return mix(mix(inSim.w, inSim.z, f.x), mix(inSim.x, inSim.y, f.x), f.y);
-}
-
-void stepSimCone2(vec3 qMid, vec3 dQ, float pad, float rPx, vec2 sunPerp, float distFade, vec2 wSize, inout vec2 simLaneLit) {
-    if (ambient.shadowView.w <= 0.5) return;
-    vec2 sceneMid = vec2(32.0 * (qMid.x - qMid.y), 16.0 * (qMid.x + qMid.y) - 40.0 * qMid.z) + ambient.frame.xy;
-    vec2 wpMid = ambient.shadowView.xy + sceneMid * ambient.shadowView.z;
-    float rBound = 0.5 * rPx + 2.0;
-    if (wpMid.x < ambient.dynShadowBounds.x - rBound || wpMid.y < ambient.dynShadowBounds.y - rBound ||
-        wpMid.x > ambient.dynShadowBounds.z + rBound || wpMid.y > ambient.dynShadowBounds.w + rBound) return;
-    if (any(lessThan(wpMid, vec2(-3.0))) || any(greaterThanEqual(wpMid, wSize + 3.0))) return;
-    float kMid = qMid.x + qMid.y + 0.8 * qMid.z;
-    float dkHalf = 0.5 * abs(dQ.x + dQ.y + 0.8 * dQ.z);
-    float kMin = kMid - dkHalf;
-    float kMax = kMid + dkHalf;
-    if (rPx <= 1.25) {
-        if (max(simLaneLit.x, simLaneLit.y) > 0.006) {
-            float occ = dynamicSimOccInterval(wpMid, wSize, kMin, kMax, pad) * distFade;
-            simLaneLit = min(simLaneLit, vec2(1.0 - occ));
-        }
-        return;
-    }
-    vec2 off = sunPerp * (0.45 * rPx);
-    if (simLaneLit.x > 0.006) {
-        float occ0 = dynamicSimOccInterval(wpMid - off, wSize, kMin, kMax, pad) * distFade;
-        simLaneLit.x = min(simLaneLit.x, 1.0 - occ0);
-    }
-    if (simLaneLit.y > 0.006) {
-        float occ1 = dynamicSimOccInterval(wpMid + off, wSize, kMin, kMax, pad) * distFade;
-        simLaneLit.y = min(simLaneLit.y, 1.0 - occ1);
-    }
-}
-
-float sampleHullIntervalSlice(vec2 op, float kMin, float kMax, float pad, float kTop, int yOffset, ivec2 sliceMax, vec2 invVSize) {
-    vec2 p = op - 0.5;
-    ivec2 i0 = ivec2(floor(p));
-    ivec2 gi = clamp(i0, ivec2(0), max(sliceMax - 1, ivec2(0)));
-    vec2 gUv = (vec2(gi) + vec2(1.0, float(yOffset) + 1.0)) * invVSize;
-    vec4 gR = textureGather(voxelMap, gUv, 0) * 255.0;
-    float maxR = max(max(gR.x, gR.y), max(gR.z, gR.w));
-    if (maxR < 0.5 || (maxR - 14.9) < kMin - pad) return 0.0;
-    vec4 gB = textureGather(voxelMap, gUv, 2) * 255.0;
-    bvec4 cand = bvec4(
-        gR.x > 0.5 && (gR.x - 14.9) >= kMin - pad && (gB.x - 16.1) <= kMax + pad,
-        gR.y > 0.5 && (gR.y - 14.9) >= kMin - pad && (gB.y - 16.1) <= kMax + pad,
-        gR.z > 0.5 && (gR.z - 14.9) >= kMin - pad && (gB.z - 16.1) <= kMax + pad,
-        gR.w > 0.5 && (gR.w - 14.9) >= kMin - pad && (gB.w - 16.1) <= kMax + pad);
-    if (!any(cand)) return 0.0;
-
-    vec2 f = clamp(p - vec2(i0), 0.0, 1.0);
-    if (all(equal(gi, i0))) {
-        vec4 gG = textureGather(voxelMap, gUv, 1) * 255.0;
-        vec4 gA = textureGather(voxelMap, gUv, 3) * 255.0;
-        vec4 fCode = floor(gR + 0.5) * 256.0 + floor(gG + 0.5);
-        vec4 bCode = floor(gB + 0.5) * 256.0 + floor(gA + 0.5);
-        vec4 fk = fCode * (1.0 / 256.0) - 16.0;
-        vec4 bk = bCode * (1.0 / 256.0) - 16.0;
-        vec4 nz = step(vec4(0.5), fCode);
-        vec4 vv = nz * smoothstep(vec4(-pad), vec4(kTop), fk - kMin) * smoothstep(vec4(-pad), vec4(kTop), kMax - bk);
-        return mix(mix(vv.w, vv.z, f.x), mix(vv.x, vv.y, f.x), f.y);
-    }
-
-    ivec2 c00 = clamp(i0, ivec2(0), sliceMax);
-    ivec2 c10 = clamp(i0 + ivec2(1, 0), ivec2(0), sliceMax);
-    ivec2 c01 = clamp(i0 + ivec2(0, 1), ivec2(0), sliceMax);
-    ivec2 c11 = clamp(i0 + ivec2(1, 1), ivec2(0), sliceMax);
-
-    ivec4 r00 = ivec4(texelFetch(voxelMap, ivec2(c00.x, c00.y + yOffset), 0) * 255.0 + 0.5);
-    ivec4 r10 = ivec4(texelFetch(voxelMap, ivec2(c10.x, c10.y + yOffset), 0) * 255.0 + 0.5);
-    ivec4 r01 = ivec4(texelFetch(voxelMap, ivec2(c01.x, c01.y + yOffset), 0) * 255.0 + 0.5);
-    ivec4 r11 = ivec4(texelFetch(voxelMap, ivec2(c11.x, c11.y + yOffset), 0) * 255.0 + 0.5);
-
-    int f00 = r00.r * 256 + r00.g;
-    int f10 = r10.r * 256 + r10.g;
-    int f01 = r01.r * 256 + r01.g;
-    int f11 = r11.r * 256 + r11.g;
-    if ((f00 | f10 | f01 | f11) == 0) return 0.0;
-
-    float v00 = f00 == 0 ? 0.0 : smoothstep(-pad, kTop, (float(f00) / 256.0 - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - (float(r00.b * 256 + r00.a) / 256.0 - 16.0));
-    float v10 = f10 == 0 ? 0.0 : smoothstep(-pad, kTop, (float(f10) / 256.0 - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - (float(r10.b * 256 + r10.a) / 256.0 - 16.0));
-    float v01 = f01 == 0 ? 0.0 : smoothstep(-pad, kTop, (float(f01) / 256.0 - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - (float(r01.b * 256 + r01.a) / 256.0 - 16.0));
-    float v11 = f11 == 0 ? 0.0 : smoothstep(-pad, kTop, (float(f11) / 256.0 - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - (float(r11.b * 256 + r11.a) / 256.0 - 16.0));
-    return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
-}
-
-float evalHullInterval3D(vec3 qSub, vec3 halfStepQ, float pad, float kTop, ivec2 oSize, int halfH, float topMarginHalf, ivec2 sliceMax, vec2 lotSz, vec2 invVSize) {
-    vec2 op0 = vec2((qSub.x - qSub.y + lotSz.x) * 16.0, (qSub.x + qSub.y) * 8.0 - qSub.z * 20.0 + topMarginHalf);
-    if (any(lessThan(op0, vec2(0.0))) || op0.x >= float(oSize.x) || op0.y >= float(halfH)) return 0.0;
-    float k0Mid = qSub.x + qSub.y + 0.8 * qSub.z;
-    float dk0 = abs(halfStepQ.x + halfStepQ.y + 0.8 * halfStepQ.z);
-    float in0 = sampleHullIntervalSlice(op0, k0Mid - dk0, k0Mid + dk0, pad, kTop, 0, sliceMax, invVSize);
-    if (in0 <= 0.005) return 0.0;
-
-    vec3 qB = vec3(lotSz.y - qSub.y, qSub.x, qSub.z);
-    vec2 op1 = vec2((qB.x - qB.y + lotSz.x) * 16.0, (qB.x + qB.y) * 8.0 - qB.z * 20.0 + topMarginHalf);
-    if (any(lessThan(op1, vec2(0.0))) || op1.x >= float(oSize.x) || op1.y >= float(halfH)) return 0.0;
-    float k1Mid = qB.x + qB.y + 0.8 * qB.z;
-    float dk1 = abs(-halfStepQ.y + halfStepQ.x + 0.8 * halfStepQ.z);
-    float in1 = sampleHullIntervalSlice(op1, k1Mid - dk1, k1Mid + dk1, pad, kTop, halfH, sliceMax, invVSize);
-    return min(in0, in1);
-}
-
-bool voxelColumnOverlap(vec2 xy, float qMinZ, float qMaxZ, int vAoSize, int vAoYBase, vec2 lotSz) {
-    if (xy.x < -0.45 || xy.y < -0.45 || xy.x > lotSz.x + 0.45 || xy.y > lotSz.y + 0.45) return false;
-    ivec2 cg = clamp(ivec2(floor(xy * 8.0)), ivec2(0), ivec2(vAoSize - 1));
-    int y = vAoYBase + cg.y;
-    int allMaxB = int(texelFetch(voxelMap, ivec2(cg.x, y), 0).a * 255.0 + 0.5);
-    if (allMaxB == 0 || qMinZ > float(allMaxB - 1) * 0.125 - 3.62) return false;
-    int allMinB = int(texelFetch(voxelMap, ivec2(vAoSize + cg.x, y), 0).a * 255.0 + 0.5);
-    if (allMinB > 0 && qMaxZ < float(allMinB - 1) * 0.125 - 4.38) return false;
-    int s1MaxB = int(texelFetch(voxelMap, ivec2(2 * vAoSize + cg.x, y), 0).a * 255.0 + 0.5);
-    if (s1MaxB == 0 || qMinZ > float(s1MaxB - 1) * 0.125 - 3.62) {
-        int upMinB = int(texelFetch(voxelMap, ivec2(3 * vAoSize + cg.x, y), 0).a * 255.0 + 0.5);
-        if (upMinB == 0 || qMaxZ < float(upMinB - 1) * 0.125 - 4.38) return false;
-    }
-    return true;
-}
-
-void stepHullCone4(
-    vec3 qMid,
-    vec3 dQ,
-    vec3 coneU,
-    vec3 coneV,
-    float rTiles,
-    float pad,
-    float kTop,
-    float distFade,
-    ivec2 oSize,
-    int halfH,
-    float topMarginHalf,
-    ivec2 sliceMax,
-    vec2 lotSz,
-    vec2 invVSize,
-    inout vec4 laneLit
-) {
-    float marginPx = rTiles * 24.0 + 3.0;
-    vec2 op0Mid = vec2((qMid.x - qMid.y + lotSz.x) * 16.0, (qMid.x + qMid.y) * 8.0 - qMid.z * 20.0 + topMarginHalf);
-    if (any(lessThan(op0Mid, vec2(-marginPx))) || op0Mid.x >= float(oSize.x) + marginPx || op0Mid.y >= float(halfH) + marginPx) return;
-    vec3 qBMid = vec3(lotSz.y - qMid.y, qMid.x, qMid.z);
-    vec2 op1Mid = vec2((qBMid.x - qBMid.y + lotSz.x) * 16.0, (qBMid.x + qBMid.y) * 8.0 - qBMid.z * 20.0 + topMarginHalf);
-    if (any(lessThan(op1Mid, vec2(-marginPx))) || op1Mid.x >= float(oSize.x) + marginPx || op1Mid.y >= float(halfH) + marginPx) return;
-
-    vec3 halfStepQ = 0.5 * dQ;
-    if (rTiles <= 0.048) {
-        if (max(max(laneLit.x, laneLit.y), max(laneLit.z, laneLit.w)) > 0.006) {
-            float occC = evalHullInterval3D(qMid, halfStepQ, pad, kTop, oSize, halfH, topMarginHalf, sliceMax, lotSz, invVSize) * distFade;
-            laneLit = min(laneLit, vec4(1.0 - occC));
-        }
-        return;
-    }
-    vec3 uScaled = coneU * rTiles;
-    vec3 vScaled = coneV * rTiles;
-    vec3 offA = uScaled * 0.56 + vScaled * 0.24;
-    vec3 offB = -uScaled * 0.24 + vScaled * 0.56;
-    if (laneLit.x > 0.006) {
-        float occ0 = evalHullInterval3D(qMid - offA, halfStepQ, pad, kTop, oSize, halfH, topMarginHalf, sliceMax, lotSz, invVSize) * distFade;
-        laneLit.x = min(laneLit.x, 1.0 - occ0);
-    }
-    if (laneLit.y > 0.006) {
-        float occ1 = evalHullInterval3D(qMid - offB, halfStepQ, pad, kTop, oSize, halfH, topMarginHalf, sliceMax, lotSz, invVSize) * distFade;
-        laneLit.y = min(laneLit.y, 1.0 - occ1);
-    }
-    if (laneLit.z > 0.006) {
-        float occ2 = evalHullInterval3D(qMid + offB, halfStepQ, pad, kTop, oSize, halfH, topMarginHalf, sliceMax, lotSz, invVSize) * distFade;
-        laneLit.z = min(laneLit.z, 1.0 - occ2);
-    }
-    if (laneLit.w > 0.006) {
-        float occ3 = evalHullInterval3D(qMid + offA, halfStepQ, pad, kTop, oSize, halfH, topMarginHalf, sliceMax, lotSz, invVSize) * distFade;
-        laneLit.w = min(laneLit.w, 1.0 - occ3);
-    }
-}
-
-bool inCellPart(int part, vec2 localU) {
-    if (part == 0) return true;
-    vec2 toward = part == 1 ? vec2(1.0, -1.0) : part == 2 ? vec2(-1.0, 1.0) : part == 3 ? vec2(-1.0) : vec2(1.0);
-    return dot(localU - 0.5, toward) >= 0.0;
-}
-
+#define AMBIENT_DEBUG
+#include "lampShadow.glsl"
 #include "windowLight.glsl"
-
-bool hasFloorSlabAt(ivec2 cell, int row, vec2 localU) {
-    if (maskCatAt(cell, 1, row) == 0) return false;
-    return inCellPart(maskCatAt(cell, 2, row) & 7, localU);
-}
-
-float lampFoundationVis(vec3 here, vec3 lampLot) {
-    vec3 lo = here.z < lampLot.z ? here : lampLot;
-    vec3 hi = here.z < lampLot.z ? lampLot : here;
-    ivec2 hiCell = ivec2(floor(hi.xy + ambient.frame.w));
-    if (maskCatAt(hiCell, 1, 0) == 0) return 1.0;
-    float topZ = floorAt(hiCell, 0, lo.z);
-    float depth = topZ - lo.z;
-    if (depth < 0.06 || hi.z < topZ + 0.05) return 1.0;
-    float t = depth / (hi.z - lo.z);
-    vec2 dirXY = hi.xy - lo.xy;
-    float lenXY = length(dirXY);
-    vec2 p = lo.xy + dirXY * t + (lenXY > 1e-4 ? dirXY / lenXY * 0.04 : vec2(0.0)) + ambient.frame.w;
-    ivec2 c = ivec2(floor(p));
-    int bits = maskCatAt(c, 2, 0);
-    if ((bits & 8) == 0 || abs(floorAt(c, 0, topZ - 1.0) - topZ) > 0.2 || !inCellPart(bits & 7, p - vec2(c))) return 1.0;
-    return 1.0 - smoothstep(0.06, 0.14, depth);
-}
-
-float lampFloorVis(vec3 here, vec3 lampLot, float onFlatFloor) {
-    float foundationVis = lampFoundationVis(here, lampLot);
-    if (foundationVis <= 0.01) return 0.0;
-    int stories = indoorStories();
-    if (stories <= 1) return foundationVis;
-    ivec2 hCell = ivec2(floor(here.xy + ambient.frame.w));
-    ivec2 lCell = ivec2(floor(lampLot.xy + ambient.frame.w));
-    float zMin = min(here.z, lampLot.z);
-    float base0 = max(floorAt(hCell, 0, -1.0e4), floorAt(lCell, 0, -1.0e4));
-    if (base0 < -1.0e3) base0 = zMin;
-    float zMax = max(here.z, lampLot.z);
-    float dz = here.z - lampLot.z;
-    int sMin = max(1, int(floor((zMin - base0 - 0.30) / STORY_HEIGHT)));
-    int sMax = min(stories - 1, int(ceil((zMax - base0 + 0.30) / STORY_HEIGHT)));
-    for (int s = sMin; s <= sMax; s++) {
-        float nomZ = base0 + float(s) * STORY_HEIGHT;
-        bool between = nomZ > zMin + 0.05 && nomZ < zMax - 0.05;
-        bool underReceiverFloor = onFlatFloor > 0.5 && lampLot.z < here.z - 0.20 && abs(here.z - nomZ) < 0.24;
-        if (!between && !underReceiverFloor) continue;
-        float t = abs(dz) > 1e-4 ? clamp((nomZ - lampLot.z) / dz, 0.0, 1.0) : 1.0;
-        vec2 p = mix(lampLot.xy, here.xy, t) + ambient.frame.w;
-        ivec2 c = ivec2(floor(p));
-        float slabZ = floorAt(c, s, nomZ);
-        bool slabBetween = slabZ > zMin + 0.05 && slabZ < zMax - 0.05;
-        bool slabUnderFloor = onFlatFloor > 0.5 && lampLot.z < slabZ - 0.20 && abs(here.z - slabZ) < 0.24;
-        if ((slabBetween || slabUnderFloor) && hasFloorSlabAt(c, s, p - vec2(c))) {
-            return 0.0;
-        }
-    }
-    return foundationVis;
-}
-
-float lampWallVis(vec3 here, vec3 lampLot, float onFlatFloor, vec2 horizN) {
-    vec2 start = here.xy + ambient.frame.w + horizN * (0.14 * (1.0 - onFlatFloor));
-    vec2 end = lampLot.xy + ambient.frame.w;
-    vec2 deltaXY = end - start;
-    float distXY = length(deltaXY);
-    if (distXY < 0.08) return 1.0;
-    ivec2 maskTexSize = textureSize(indoorMap, 0);
-    int maskBandH = indoorBandH(maskTexSize);
-    int stories = max(1, maskTexSize.y / max(1, 5 * maskBandH));
-    vec2 direction = deltaXY / distXY;
-    float rise = (lampLot.z - here.z) / distXY;
-    float topGuard = mix(0.0, 0.12, onFlatFloor);
-    ivec2 cell = ivec2(floor(start));
-    ivec2 stepDir = ivec2(sign(direction));
-    vec2 safeDir = direction + vec2(equal(direction, vec2(0.0))) * 1e-5;
-    vec2 stepDelta = abs(1.0 / safeDir);
-    vec2 next = (vec2(cell) + max(vec2(stepDir), 0.0) - start) / safeDir;
-    float maxT = distXY - 0.05;
-    float vis = 1.0;
-    float tPrev = 0.0;
-    for (int i = 0; i < 28; i++) {
-        if ((cell.x < 0 && stepDir.x <= 0) || (cell.x >= maskTexSize.x && stepDir.x >= 0) ||
-            (cell.y < 0 && stepDir.y <= 0) || (cell.y >= maskBandH && stepDir.y >= 0)) break;
-        bool alongX = next.x < next.y;
-        float t = alongX ? next.x : next.y;
-        float segEnd = min(t, maxT);
-        int cellCode0 = maskCatAt(cell, 1, 0);
-        if (segEnd > tPrev && cellCode0 != 0) {
-            float zMid = here.z + 0.5 * (tPrev + segEnd) * rise;
-            float cellBase0 = ambient.contact.w + float(cellCode0 - 1) / 8.0;
-            int rowCell = clamp(int(floor((zMid - cellBase0 + 0.05) / STORY_HEIGHT)), 0, stories - 1);
-            int part = maskCatAt(cell, 2, rowCell) & 7;
-            if (part != 0) {
-                float denom = part <= 2 ? (direction.x - direction.y) : (direction.x + direction.y);
-                if (abs(denom) > 1e-4) {
-                    float tDiag = part <= 2
-                        ? ((start.y - float(cell.y)) - (start.x - float(cell.x))) / denom
-                        : (1.0 - (start.x - float(cell.x)) - (start.y - float(cell.y))) / denom;
-                    if (tDiag > max(tPrev, 0.03) && tDiag <= segEnd + 1e-4) {
-                        vec2 uDiag = start + direction * tDiag - vec2(cell);
-                        if (all(greaterThanEqual(uDiag, vec2(-0.01))) && all(lessThanEqual(uDiag, vec2(1.01)))) {
-                            float floorH = rowCell == 0 ? cellBase0 : floorAt(cell, rowCell, cellBase0 + float(rowCell) * STORY_HEIGHT);
-                            if (min(here.z, lampLot.z) < floorH + STORY_HEIGHT - topGuard) {
-                                float relH = here.z + tDiag * rise - floorH;
-                                float pen = 0.05 + 0.03 * tDiag;
-                                float wallV = smoothstep(-0.04, 0.04, relH) * (1.0 - smoothstep(STORY_HEIGHT - pen, STORY_HEIGHT + pen, relH));
-                                vis = min(vis, 1.0 - wallV);
-                                if (vis <= 0.01) return 0.0;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (t > maxT) break;
-        if (t > 0.03) {
-            ivec2 to = cell + (alongX ? ivec2(stepDir.x, 0) : ivec2(0, stepDir.y));
-            int toCode0 = maskCatAt(to, 1, 0);
-            if ((cellCode0 | toCode0) != 0) {
-                float zCross = here.z + t * rise;
-                float base0 = cellCode0 != 0
-                    ? ambient.contact.w + float(cellCode0 - 1) / 8.0
-                    : ambient.contact.w + float(toCode0 - 1) / 8.0;
-                int row = clamp(int(floor((zCross - base0 + 0.05) / STORY_HEIGHT)), 0, stories - 1);
-                vec2 crossing = start + direction * t;
-                vec2 edgeStep = alongX ? vec2(float(stepDir.x), 0.0) : vec2(0.0, float(stepDir.y));
-                int roomA = cellCode0 != 0 ? effectiveRoomAt(cell, row, crossing - vec2(cell) - edgeStep * 0.01) : 0;
-                int roomB = toCode0 != 0 ? effectiveRoomAt(to, row, crossing - vec2(to) + edgeStep * 0.01) : 0;
-                if (roomA != roomB && (roomA > 0 || roomB > 0)) {
-                    float floorH = row == 0 ? base0 : floorAt(cell, row, floorAt(to, row, base0 + float(row) * STORY_HEIGHT));
-                    if (min(here.z, lampLot.z) < floorH + STORY_HEIGHT - topGuard) {
-                        float relH = zCross - floorH;
-                        float pen = 0.05 + 0.03 * t;
-                        float wallV = smoothstep(-0.04, 0.04, relH) * (1.0 - smoothstep(STORY_HEIGHT - pen, STORY_HEIGHT + pen, relH));
-                        vis = min(vis, 1.0 - wallV);
-                        if (vis <= 0.01) return 0.0;
-                    }
-                }
-            }
-            cell = to;
-        } else {
-            cell += alongX ? ivec2(stepDir.x, 0) : ivec2(0, stepDir.y);
-        }
-        tPrev = t;
-        if (alongX) next.x += stepDelta.x; else next.y += stepDelta.y;
-    }
-    return vis;
-}
-
-int lampSampleMode(vec3 q, vec3 lampLot, bool isFire) {
-    float xy = length(q.xy - lampLot.xy);
-    if (isFire) return xy >= 0.45 ? 1 : 0;
-    if (xy >= 0.42) return 1;
-    return q.z > lampLot.z - 0.50 ? 0 : 2;
-}
-
-float lampMarch(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, float isVertical, float nUp, vec2 horizN, bool isFire, float onSim) {
-    vec3 origin = here + vec3(horizN * (0.16 * isVertical), 0.0);
-    vec3 toReceiver = origin - lampLot;
-    float dist3D = length(toReceiver);
-    float horizTop = smoothstep(0.75, 0.92, nUp) * step(origin.z + 0.20, lampLot.z);
-    float receiverClear = mix(mix(0.48, 0.14, max(isVertical, horizTop)), 0.08, onFlatFloor);
-    receiverClear = mix(receiverClear, 0.58, onSim);
-    float rStart = isFire ? 0.52 : 0.46;
-    float rEnd = dist3D - receiverClear;
-    if (rEnd <= rStart + 0.03) return 1.0;
-
-    vec3 outDir = toReceiver / dist3D;
-    vec3 simRay = (toReceiver - snowOffset) / dist3D;
-    vec2 gridSize = vec2(textureSize(heightMap, 0));
-    ivec2 hMax = ivec2(gridSize) - 1;
-    ivec2 vSize = textureSize(voxelMap, 0);
-    bool hasVoxels = vSize.x > 1;
-    vec2 invVSize = 1.0 / vec2(max(vSize, ivec2(1)));
-    vec2 wSize = vec2(textureSize(worldDepthMap, 0));
-    int vAoRows = hasVoxels ? voxelAoRows(vSize) : 1;
-    int vHalfH = vSize.x / 2 + 128 + 256 * vAoRows;
-    int vAoSize = vSize.x / 4;
-    int vAoYBase = vHalfH * 2;
-    bool hasColBounds = hasVoxels && vAoSize > 0 && vSize.y >= vAoYBase + vAoSize;
-    float vTopMarginHalf = float(64 + 256 * vAoRows);
-    ivec2 vSliceMax = ivec2(vSize.x - 1, vHalfH - 1);
-    vec2 lotSz = max(ambient.drift.zw, vec2(1.0));
-    vec2 rayProj = vec2(32.0 * (outDir.x - outDir.y), 16.0 * (outDir.x + outDir.y) - 40.0 * outDir.z);
-    float projLen = length(rayProj);
-    vec2 rayDirPx = projLen > 1e-3 ? rayProj / projLen : vec2(1.0, 0.0);
-    vec2 rayPerp = vec2(-rayDirPx.y, rayDirPx.x);
-    float wScale = max(ambient.shadowView.z, 0.5);
-    float drBase = clamp(1.50 / max(projLen, 20.0), 0.052, 0.072);
-    float spanR = rEnd - rStart;
-    float farAccel = max(0.0, (spanR - float(LAMP_MARCH_STEPS) * drBase) / (0.5 * float(LAMP_MARCH_STEPS * (LAMP_MARCH_STEPS - 1))));
-    float signedKeyRate = outDir.x + outDir.y + 0.8 * outDir.z;
-    float keyRate = abs(signedKeyRate);
-    float keyPerPx = signedKeyRate / max(projLen * wScale, 1.0);
-    float horizLen = length(outDir.xy);
-    vec2 lampAzimuth = horizLen > 1e-4 ? outDir.xy / horizLen : vec2(1.0, 0.0);
-    vec2 perpTexel = horizLen > 1e-4 ? vec2(-outDir.y, outDir.x) / horizLen * 1.45 : vec2(1.45, 0.0);
-    float lightRadiusScenePx = isFire ? 11.0 : 7.0;
-    vec2 diskJitter = vec2(0.0);
-
-    vec3 refAxis = abs(outDir.z) < 0.92 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-    vec3 coneU = normalize(cross(outDir, refAxis));
-    vec3 coneV = cross(outDir, coneU);
-
-    vec4 laneLit = vec4(1.0);
-    vec2 simLaneLit = vec2(1.0);
-
-    float r = rStart;
-    float solidRun = 0.0;
-    float lit = 1.0;
-    for (int i = 0; i < LAMP_MARCH_STEPS; i++) {
-        if (r >= rEnd) break;
-        float dr = drBase + farAccel * float(i);
-        float rNext = min(r + dr, rEnd);
-        float stepLen = rNext - r;
-        if (stepLen <= 1e-4) break;
-        float rMid = r + 0.5 * stepLen;
-        vec3 q = lampLot + outDir * rMid;
-        int sampleMode = lampSampleMode(q, lampLot, isFire);
-        if (sampleMode != 0) {
-            vec2 texel = (q.xy + ambient.frame.w) * ambient.frame.z;
-            if (all(greaterThanEqual(texel, vec2(1.0))) && all(lessThanEqual(texel, gridSize - 1.0))) {
-                float dToReceiver = max(rEnd - rMid, 0.0);
-                float coneFrac = clamp(dToReceiver / max(dist3D, 0.35), 0.0, 1.0);
-                float spreadPx = clamp(0.32 + lightRadiusScenePx * coneFrac, 0.32, 4.40) * wScale;
-                float sourceFade = smoothstep(0.0, 0.18, rMid - rStart);
-                if (!isFire) {
-                    float radial = length(q.xy - lampLot.xy);
-                    sourceFade *= sampleMode == 1 ? smoothstep(0.42, 0.72, radial)
-                        : (1.0 - smoothstep(0.26, 0.42, radial)) * smoothstep(0.50, 0.68, lampLot.z - q.z);
-                }
-                float receiverFade = smoothstep(0.0, max(0.16, stepLen * 1.50), rEnd - rMid);
-                float fade = sourceFade * receiverFade;
-                if (hasVoxels) {
-                    vec3 dQ = outDir * stepLen;
-                    float halfDz = 0.5 * abs(dQ.z);
-                    float rTiles = clamp(0.017 + (isFire ? 0.175 : 0.125) * coneFrac, 0.017, 0.195);
-                    float pad = 0.22 + 1.05 * rTiles;
-                    float kTop = 0.06 + 0.38 * rTiles;
-                    if (sampleMode == 1) {
-                        if (!hasColBounds || voxelColumnOverlap(q.xy, q.z - halfDz, q.z + halfDz, vAoSize, vAoYBase, lotSz)) {
-                            stepHullCone4(q, dQ, coneU, coneV, rTiles, pad, kTop, fade, vSize, vHalfH, vTopMarginHalf, vSliceMax, lotSz, invVSize, laneLit);
-                        }
-                    } else {
-                        vec3 qA = vec3(lampLot.xy + lampAzimuth * 0.42, q.z);
-                        vec3 qB = vec3(lampLot.xy - lampAzimuth * 0.42, q.z);
-                        if (!hasColBounds || (voxelColumnOverlap(qA.xy, q.z - halfDz, q.z + halfDz, vAoSize, vAoYBase, lotSz)
-                                              && voxelColumnOverlap(qB.xy, q.z - halfDz, q.z + halfDz, vAoSize, vAoYBase, lotSz))) {
-                            vec4 litA = laneLit;
-                            vec4 litB = laneLit;
-                            stepHullCone4(qA, dQ, coneU, coneV, rTiles, pad, kTop, fade, vSize, vHalfH, vTopMarginHalf, vSliceMax, lotSz, invVSize, litA);
-                            stepHullCone4(qB, dQ, coneU, coneV, rTiles, pad, kTop, fade, vSize, vHalfH, vTopMarginHalf, vSliceMax, lotSz, invVSize, litB);
-                            laneLit = max(litA, litB);
-                        }
-                    }
-                    float simLampGuard = sampleMode != 1 ? 0.0 : onSim > 0.5 ? smoothstep(0.40, 0.65, dToReceiver) : 1.0;
-                    if (simLampGuard > 0.01) {
-                        float rSimPx = clamp(0.35 + (isFire ? 2.40 : 1.75) * coneFrac, 0.35, 2.40) * wScale;
-                        stepSimCone2(lampLot + simRay * rMid, simRay * stepLen, 0.18, rSimPx, rayPerp, (onFlatFloor > 0.5 && onSim < 0.5 ? sourceFade : fade) * simLampGuard, wSize, simLaneLit);
-                    }
-                    float maxLane = max(max(laneLit.x, laneLit.y), max(laneLit.z, laneLit.w));
-                    float maxSim = max(simLaneLit.x, simLaneLit.y);
-                    if (min(maxLane, maxSim) <= 0.008) return 0.0;
-                } else if (sampleMode == 1 && (onSim < 0.5 || dToReceiver > 0.45)) {
-                    float penZ = 0.08 + 0.11 * dToReceiver;
-                    vec4 tops = (0.5 - textureGather(heightMap, texel / gridSize)) * HEIGHT_RANGE;
-                    vec4 blocked = clamp((tops - q.z - 0.05) / penZ, 0.0, 1.0);
-                    vec2 f = fract(texel - 0.5);
-                    float rawColumn = mix(mix(blocked.w, blocked.z, f.x), mix(blocked.x, blocked.y, f.x), f.y);
-                    float coreColumn = 0.0;
-                    if (rawColumn > 0.55) {
-                        float topL = (0.5 - texelFetch(heightMap, clamp(ivec2(floor(texel + perpTexel)), ivec2(0), hMax), 0).r) * HEIGHT_RANGE;
-                        float topR = (0.5 - texelFetch(heightMap, clamp(ivec2(floor(texel - perpTexel)), ivec2(0), hMax), 0).r) * HEIGHT_RANGE;
-                        float sideBlocked = min(clamp((topL - q.z - 0.05) / penZ, 0.0, 1.0),
-                                                clamp((topR - q.z - 0.05) / penZ, 0.0, 1.0));
-                        float eroded = min(rawColumn, sideBlocked);
-                        solidRun = eroded > 0.65 ? solidRun + stepLen : max(0.0, solidRun - 2.0 * stepLen);
-                        coreColumn = smoothstep(0.58, 0.92, eroded) * smoothstep(0.14, 0.28, solidRun);
-                    } else {
-                        solidRun = max(0.0, solidRun - 2.0 * stepLen);
-                    }
-                    float stepKey = keyRate * stepLen;
-                    float canopyLift = smoothstep(1.5, 3.0, max(0.0, q.z - origin.z));
-                    float frontSoft = 0.14 + 0.055 * dToReceiver;
-                    float shellDepth = max(0.18, stepKey * 1.60 + 0.12) + 0.16 * coreColumn + 0.20 * canopyLift;
-                    vec2 seen = hiddenAtSoft(q, spreadPx, rayPerp, rayDirPx, keyPerPx, shellDepth, frontSoft, diskJitter);
-                    float shell = seen.y * (0.94 / (1.0 + 0.04 * dToReceiver));
-                    float occ = max(coreColumn * seen.x, shell);
-                    lit = min(lit, 1.0 - occ * fade);
-                    if (lit <= 0.01) return 0.0;
-                }
-            }
-        }
-        r = rNext;
-    }
-    if (hasVoxels) {
-        float hullVis = dot(laneLit, vec4(0.25));
-        float simVis = 0.5 * (simLaneLit.x + simLaneLit.y);
-        return min(hullVis, simVis);
-    }
-    return lit;
-}
 
 // Planar roof classifier for rain darkening & sheen: matches continuous pitched or flat roof slopes
 // above Story 1 while strictly rejecting indoor-poking roof geometry, walls, windows, and covered fixtures.
@@ -880,672 +383,7 @@ void dayPalette(float p, out vec3 sunCol, out vec3 shadeCol, out vec3 winCol) {
     winCol = mix(winCol, vec3(1.20, 0.70, 0.36), t4);
 }
 
-float floorWallAO(vec3 here) {
-    vec2 at = here.xy + ambient.frame.w;
-    ivec2 cell = ivec2(floor(at));
-    vec2 u = fract(at);
-    int row = storyRowAt(cell, here.z, here.z, 0.15);
-    int wallEdges = maskCatAt(cell, 3, row);
-    int fenceEdges = maskCatAt(cell, 4, row);
-    int rHere = effectiveRoomAt(cell, row, u);
-    vec2 gridSize = vec2(textureSize(heightMap, 0));
-    const float REACH_WALL = 0.56;
-    const float REACH_FENCE = 0.30;
-    float occ = 0.0;
-
-    for (int d = 0; d < 4; d++) {
-        float dist = d == 0 ? u.x : d == 1 ? (1.0 - u.x) : d == 2 ? u.y : (1.0 - u.y);
-        if (dist >= REACH_WALL) continue;
-        int bit = 1 << d;
-        if ((wallEdges & bit) != 0) {
-            float crease = exp(-dist / 0.095) * (1.0 - smoothstep(0.28, REACH_WALL, dist));
-            float soft = 1.0 - dist / REACH_WALL;
-            soft *= soft;
-            occ += 0.58 * crease + 0.52 * soft;
-            continue;
-        }
-        if ((fenceEdges & bit) != 0) {
-            if (dist < REACH_FENCE) {
-                float crease = exp(-dist / 0.075) * (1.0 - smoothstep(0.16, REACH_FENCE, dist));
-                float soft = 1.0 - dist / REACH_FENCE;
-                soft *= soft;
-                occ += 0.68 * (0.60 * crease + 0.48 * soft);
-            }
-            continue;
-        }
-        if (wallEdges == 0 && fenceEdges == 0) {
-            ivec2 step = d == 0 ? ivec2(-1, 0) : d == 1 ? ivec2(1, 0) : d == 2 ? ivec2(0, -1) : ivec2(0, 1);
-            vec2 nbrU = d == 0 ? vec2(0.99, u.y) : d == 1 ? vec2(0.01, u.y) : d == 2 ? vec2(u.x, 0.99) : vec2(u.x, 0.01);
-            int rNbr = effectiveRoomAt(cell + step, row, nbrU);
-            if (rHere == rNbr || (rHere == 0 && rNbr == 0)) continue;
-            vec2 edgeLocal = d == 0 ? vec2(0.0, u.y) : d == 1 ? vec2(1.0, u.y) : d == 2 ? vec2(u.x, 0.0) : vec2(u.x, 1.0);
-            vec2 edgePos = vec2(cell) + edgeLocal;
-            vec2 dirF = vec2(step);
-            float hA = (0.5 - texture(heightMap, (edgePos + dirF * 0.05) * ambient.frame.z / gridSize).r) * HEIGHT_RANGE - here.z;
-            float hB = (0.5 - texture(heightMap, (edgePos - dirF * 0.05) * ambient.frame.z / gridSize).r) * HEIGHT_RANGE - here.z;
-            float wallPresent = smoothstep(0.08, 0.28, max(hA, hB));
-            float crease = exp(-dist / 0.095) * (1.0 - smoothstep(0.28, REACH_WALL, dist));
-            float soft = 1.0 - dist / REACH_WALL;
-            soft *= soft;
-            occ += (0.58 * crease + 0.52 * soft) * wallPresent;
-        }
-    }
-
-    if ((wallEdges & 0x30) != 0) {
-        if ((wallEdges & 0x10) != 0) {
-            float dist = abs(u.x - u.y) * 0.70710678;
-            if (dist < REACH_WALL) {
-                float crease = exp(-dist / 0.095) * (1.0 - smoothstep(0.28, REACH_WALL, dist));
-                float soft = 1.0 - dist / REACH_WALL;
-                occ += 0.58 * crease + 0.52 * soft * soft;
-            }
-        }
-        if ((wallEdges & 0x20) != 0) {
-            float dist = abs(u.x + u.y - 1.0) * 0.70710678;
-            if (dist < REACH_WALL) {
-                float crease = exp(-dist / 0.095) * (1.0 - smoothstep(0.28, REACH_WALL, dist));
-                float soft = 1.0 - dist / REACH_WALL;
-                occ += 0.58 * crease + 0.52 * soft * soft;
-            }
-        }
-    } else if ((fenceEdges & 0x30) != 0) {
-        if ((fenceEdges & 0x10) != 0) {
-            float dist = abs(u.x - u.y) * 0.70710678;
-            if (dist < REACH_FENCE) {
-                float crease = exp(-dist / 0.075) * (1.0 - smoothstep(0.16, REACH_FENCE, dist));
-                float soft = 1.0 - dist / REACH_FENCE;
-                occ += 0.68 * (0.60 * crease + 0.48 * soft * soft);
-            }
-        }
-        if ((fenceEdges & 0x20) != 0) {
-            float dist = abs(u.x + u.y - 1.0) * 0.70710678;
-            if (dist < REACH_FENCE) {
-                float crease = exp(-dist / 0.075) * (1.0 - smoothstep(0.16, REACH_FENCE, dist));
-                float soft = 1.0 - dist / REACH_FENCE;
-                occ += 0.68 * (0.60 * crease + 0.48 * soft * soft);
-            }
-        }
-    } else {
-        int part = maskCatAt(cell, 2, row) & 7;
-        if (part != 0) {
-            float dist = part <= 2 ? abs(u.x - u.y) * 0.70710678 : abs(u.x + u.y - 1.0) * 0.70710678;
-            if (dist < REACH_WALL) {
-                vec2 edgeLocal = part <= 2 ? vec2(0.5 * (u.x + u.y)) : vec2(0.5 * (u.x - u.y + 1.0), 0.5 * (u.y - u.x + 1.0));
-                vec2 edgePos = vec2(cell) + edgeLocal;
-                float hD = (0.5 - texture(heightMap, edgePos * ambient.frame.z / gridSize).r) * HEIGHT_RANGE - here.z;
-                float wallPresent = smoothstep(0.08, 0.28, hD);
-                float crease = exp(-dist / 0.095) * (1.0 - smoothstep(0.28, REACH_WALL, dist));
-                float soft = 1.0 - dist / REACH_WALL;
-                occ += (0.58 * crease + 0.52 * soft * soft) * wallPresent;
-            }
-        }
-    }
-    return clamp(occ, 0.0, 1.45);
-}
-
-float matchArchWall(vec3 rawHere, vec2 sceneXY, float rawKey, float nSurfX, out vec3 outWallPos, out vec2 outWallN) {
-    outWallPos = rawHere;
-    outWallN = vec2(0.0);
-    ivec2 mSize = textureSize(indoorMap, 0);
-    if (mSize.x <= 1) return 0.0;
-    int bandH = indoorBandH(mSize);
-    int stories = max(1, mSize.y / max(1, 5 * bandH));
-
-    vec3 shifted = lotPoint(sceneXY, rawKey + 0.14, false, ambient.frame.xy);
-    vec2 atS = shifted.xy + ambient.frame.w;
-    vec2 atR = rawHere.xy + ambient.frame.w;
-    ivec2 baseCell = ivec2(floor(atS - 0.5));
-
-    float bestW = 0.0;
-    float bestScore = -1.0e5;
-    vec2 bestN = vec2(0.70710678, 0.70710678);
-    vec2 snappedAt = atS;
-    bool bestOverhangs = false;
-    bool hasDiagonal = false;
-    vec2 diagonalAt = atS;
-    float hasNx = step(0.15, abs(nSurfX));
-    float clampedNx = clamp(nSurfX, -0.75, 0.75);
-
-    for (int cy = 0; cy <= 1; cy++) {
-        for (int cx = 0; cx <= 1; cx++) {
-            ivec2 cell = baseCell + ivec2(cx, cy);
-            if (cell.x < 0 || cell.y < 0 || cell.x >= mSize.x || cell.y >= bandH) continue;
-            int baseCode = maskCatFast(cell, 1, 0, mSize, bandH, stories);
-            float base0 = baseCode == 0 ? terrainBaseAt(vec2(cell) + 0.5 - ambient.frame.w, ambient.contact.w) : ambient.contact.w + float(baseCode - 1) / 8.0;
-            int rBase = clamp(int(floor((shifted.z - base0) / STORY_HEIGHT)), 0, stories - 1);
-            int wBits = 0;
-            for (int rOff = 0; rOff <= 2; rOff++) {
-                int r = rOff == 0 ? rBase : (rOff == 1 ? rBase - 1 : rBase + 1);
-                if (r < 0 || r >= stories) continue;
-                int rowCode = r == 0 ? baseCode : maskCatFast(cell, 1, r, mSize, bandH, stories);
-                float floorZ = rowCode == 0 ? base0 + float(r) * STORY_HEIGHT : ambient.contact.w + float(r) * STORY_HEIGHT + float(rowCode - 1) / 8.0;
-                if (shifted.z < floorZ - 0.16 || shifted.z > floorZ + STORY_HEIGHT + 0.08) continue;
-                int cellW = maskCatFast(cell, 3, r, mSize, bandH, stories);
-                if (shifted.z > floorZ + 0.32) {
-                    int upMask = ((cellW & 0x40) != 0 ? 0x03 : 0) | ((cellW & 0x80) != 0 ? 0x3C : 0);
-                    cellW &= upMask;
-                }
-                wBits |= (cellW & 0x3F);
-            }
-            if (wBits == 0) continue;
-
-            vec2 cMin = vec2(cell);
-            vec2 cMax = cMin + 1.0;
-
-            for (int d = 0; d < 4; d++) {
-                if ((wBits & (1 << d)) == 0) continue;
-                vec2 wn = d <= 1 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-                float pS = d <= 1 ? clamp(atS.y - cMin.y, -0.20, 1.0) : clamp(atS.x - cMin.x, -0.20, 1.0);
-                float pR = d <= 1 ? clamp(atR.y - cMin.y, -0.20, 1.0) : clamp(atR.x - cMin.x, -0.20, 1.0);
-                vec2 segA = d == 0 ? cMin : d == 1 ? vec2(cMax.x, cMin.y) : d == 2 ? cMin : vec2(cMin.x, cMax.y);
-                vec2 segB = d == 0 ? vec2(cMin.x, cMax.y) : d == 1 ? cMax : d == 2 ? vec2(cMax.x, cMin.y) : cMax;
-                vec2 clS = mix(segA, segB, pS);
-                vec2 clR = mix(segA, segB, pR);
-                float dS = length(atS - clS);
-                float dR = length(atR - clR);
-                bool useR = dot(atR - clR, wn) >= -0.02 && dR < dS;
-                float dist = useR ? dR : dS;
-                float w = 1.0 - smoothstep(0.08, 0.16, dist);
-                if (w > 0.0) {
-                    vec2 closest = useR ? clR : clS;
-                    float pSeg = useR ? pR : pS;
-                    vec2 segMid = 0.5 * (segA + segB);
-                    float camDelta = (segMid.x + segMid.y) - (closest.x + closest.y);
-                    float nearLowEnd = 1.0 - smoothstep(-0.19, -0.10, pSeg);
-                    float nearHighEnd = smoothstep(0.80, 0.96, pSeg);
-                    float endPen = nearLowEnd * 0.14 + nearHighEnd * (camDelta < -0.10 ? 0.45 : 0.14);
-                    float expNx = (wn.x - wn.y) * 0.48;
-                    float nxBonus = hasNx * 0.12 * (1.0 - abs(clampedNx - expNx));
-                    float score = (1.0 - dist / 0.16) - endPen + nxBonus;
-                    bestW = max(bestW, w);
-                    if (score > bestScore) {
-                        bestScore = score;
-                        bestN = wn;
-                        float column = atS.x - atS.y - (segA.x - segA.y);
-                        bestOverhangs = d <= 1 ? (column > 0.0 || column < -1.0) : (column < 0.0 || column > 1.0);
-                        snappedAt = closest + wn * 0.035;
-                    }
-                }
-            }
-            if ((wBits & 0x20) != 0) {
-                vec2 wn = vec2(0.70710678, 0.70710678);
-                vec2 segA = vec2(cMin.x, cMax.y);
-                vec2 segB = vec2(cMax.x, cMin.y);
-                float pS = clamp(0.5 * ((atS.x - cMin.x) - (atS.y - cMax.y)), 0.0, 1.0);
-                float pR = clamp(0.5 * ((atR.x - cMin.x) - (atR.y - cMax.y)), 0.0, 1.0);
-                vec2 clS = mix(segA, segB, pS);
-                vec2 clR = mix(segA, segB, pR);
-                float dS = length(atS - clS);
-                float dR = length(atR - clR);
-                bool useR = dot(atR - clR, wn) >= -0.02 && dR < dS;
-                float dist = useR ? dR : dS;
-                float w = 1.0 - smoothstep(0.08, 0.16, dist);
-                if (w > 0.0) {
-                    vec2 closest = useR ? clR : clS;
-                    if (pS > 0.0 && pS < 1.0) {
-                        hasDiagonal = true;
-                        diagonalAt = closest + wn * 0.035;
-                    }
-                    float pSeg = useR ? pR : pS;
-                    vec2 segMid = 0.5 * (segA + segB);
-                    float camDelta = (segMid.x + segMid.y) - (closest.x + closest.y);
-                    float endPen = (pSeg <= 0.002 || pSeg >= 0.998) ? (camDelta < -0.20 ? 0.45 : 0.14) : 0.0;
-                    float nxBonus = hasNx * 0.12 * (1.0 - abs(clampedNx));
-                    float score = (1.0 - dist / 0.16) - endPen + nxBonus;
-                    bestW = max(bestW, w);
-                    if (score > bestScore) {
-                        bestScore = score;
-                        bestN = wn;
-                        bestOverhangs = false;
-                        snappedAt = closest + wn * 0.035;
-                    }
-                }
-            }
-            if ((wBits & 0x10) != 0) {
-                float pS = clamp(0.5 * ((atS.x - cMin.x) + (atS.y - cMin.y)), 0.0, 1.0);
-                float pR = clamp(0.5 * ((atR.x - cMin.x) + (atR.y - cMin.y)), 0.0, 1.0);
-                vec2 clS = cMin + vec2(pS, pS);
-                vec2 clR = cMin + vec2(pR, pR);
-                float side = (atS.x - cMin.x) >= (atS.y - cMin.y) ? 1.0 : -1.0;
-                vec2 wn = vec2(0.70710678 * side, -0.70710678 * side);
-                float dS = length(atS - clS);
-                float dR = length(atR - clR);
-                bool useR = dot(atR - clR, wn) >= -0.02 && dR < dS;
-                float dist = useR ? dR : dS;
-                float w = 1.0 - smoothstep(0.08, 0.16, dist);
-                if (w > 0.0) {
-                    vec2 closest = useR ? clR : clS;
-                    float pSeg = useR ? pR : pS;
-                    vec2 segMid = cMin + vec2(0.5, 0.5);
-                    float camDelta = (segMid.x + segMid.y) - (closest.x + closest.y);
-                    float nearLowEnd = 1.0 - smoothstep(0.0, 0.08, pSeg);
-                    float nearHighEnd = smoothstep(0.84, 0.97, pSeg);
-                    float endPen = nearLowEnd * 0.14 + nearHighEnd * (camDelta < -0.10 ? 0.45 : 0.14);
-                    float score = (1.0 - dist / 0.16) - endPen;
-                    bestW = max(bestW, w);
-                    if (score > bestScore) {
-                        bestScore = score;
-                        bestN = wn;
-                        bestOverhangs = false;
-                        snappedAt = closest + wn * 0.035;
-                    }
-                }
-            }
-        }
-    }
-
-    if (bestW <= 0.001) return 0.0;
-    if (bestOverhangs && hasDiagonal) {
-        bestN = vec2(0.70710678);
-        snappedAt = diagonalAt;
-    }
-    outWallN = bestN;
-    outWallPos = vec3(snappedAt - ambient.frame.w, shifted.z);
-    return bestW;
-}
-
-float spriteWallProximityAO(vec3 here, int row, float storySpriteZ) {
-    vec2 at = here.xy + ambient.frame.w;
-    ivec2 cell = ivec2(floor(at));
-    vec2 u = fract(at);
-    int wEdges = maskCatAt(cell, 3, row);
-    if (storySpriteZ > 0.32) {
-        int upMask = ((wEdges & 0x40) != 0 ? 0x03 : 0) | ((wEdges & 0x80) != 0 ? 0x3C : 0);
-        wEdges &= upMask;
-    }
-    wEdges &= 0x3F;
-    if (wEdges == 0) return 0.0;
-    const float REACH = 0.44;
-    float occ = 0.0;
-    for (int d = 0; d < 4; d++) {
-        if ((wEdges & (1 << d)) == 0) continue;
-        float dist = d == 0 ? u.x : d == 1 ? (1.0 - u.x) : d == 2 ? u.y : (1.0 - u.y);
-        if (dist >= REACH) continue;
-        float t = 1.0 - dist / REACH;
-        occ += 0.52 * t * t;
-    }
-    if ((wEdges & 0x10) != 0) {
-        float dist = abs(u.x - u.y) * 0.70710678;
-        if (dist < REACH) {
-            float t = 1.0 - dist / REACH;
-            occ += 0.46 * t * t;
-        }
-    }
-    if ((wEdges & 0x20) != 0) {
-        float dist = abs(u.x + u.y - 1.0) * 0.70710678;
-        if (dist < REACH) {
-            float t = 1.0 - dist / REACH;
-            occ += 0.46 * t * t;
-        }
-    }
-    return clamp(occ, 0.0, 1.05);
-}
-
-float wallCornerAO(vec3 here, vec2 horizN) {
-    vec2 planePos = here.xy + ambient.frame.w;
-    vec2 at = planePos + horizN * 0.10;
-    ivec2 baseCell = ivec2(floor(at - 0.5));
-    const float REACH = 0.46;
-    float occ = 0.0;
-
-    for (int cy = 0; cy <= 1; cy++) {
-        for (int cx = 0; cx <= 1; cx++) {
-            ivec2 cell = baseCell + ivec2(cx, cy);
-            int row = storyRowAt(cell, here.z, here.z, 0.15);
-            int wallEdges = maskCatAt(cell, 3, row);
-            if (wallEdges == 0) continue;
-            vec2 cMin = vec2(cell);
-            vec2 cMax = cMin + 1.0;
-
-            for (int d = 0; d < 4; d++) {
-                if ((wallEdges & (1 << d)) == 0) continue;
-                ivec2 step = d == 0 ? ivec2(-1, 0) : d == 1 ? ivec2(1, 0) : d == 2 ? ivec2(0, -1) : ivec2(0, 1);
-                float perpWeight = 1.0 - smoothstep(0.76, 0.95, -dot(vec2(step), horizN));
-                if (perpWeight <= 0.001) continue;
-                vec2 segA = d == 0 ? cMin : d == 1 ? vec2(cMax.x, cMin.y) : d == 2 ? cMin : vec2(cMin.x, cMax.y);
-                vec2 segB = d == 0 ? vec2(cMin.x, cMax.y) : d == 1 ? cMax : d == 2 ? vec2(cMax.x, cMin.y) : cMax;
-                float frontHemi = smoothstep(0.14, 0.45, max(dot(segA - planePos, horizN), dot(segB - planePos, horizN)));
-                if (frontHemi <= 0.001) continue;
-                vec2 closest = d <= 1 ? vec2(segA.x, clamp(at.y, cMin.y, cMax.y))
-                                      : vec2(clamp(at.x, cMin.x, cMax.x), segA.y);
-                float dist = length(at - closest);
-                if (dist >= REACH) continue;
-                float t = 1.0 - dist / REACH;
-                float term = 0.55 * exp(-dist / 0.09) * (1.0 - smoothstep(0.24, REACH, dist)) + 0.45 * t * t;
-                occ = max(occ, perpWeight * frontHemi * term);
-            }
-            if ((wallEdges & 0x10) != 0) {
-                vec2 diagN = vec2(-0.70710678, 0.70710678);
-                float perpWeight = 1.0 - smoothstep(0.80, 0.97, abs(dot(diagN, horizN)));
-                float frontHemi = smoothstep(0.14, 0.45, max(dot(cMin - planePos, horizN), dot(cMax - planePos, horizN)));
-                if (perpWeight * frontHemi > 0.001) {
-                    float proj = clamp(0.5 * ((at.x - cMin.x) + (at.y - cMin.y)), 0.0, 1.0);
-                    float dist = length(at - (cMin + vec2(proj, proj)));
-                    if (dist < REACH) {
-                        float t = 1.0 - dist / REACH;
-                        float term = 0.50 * exp(-dist / 0.09) * (1.0 - smoothstep(0.24, REACH, dist)) + 0.40 * t * t;
-                        occ = max(occ, perpWeight * frontHemi * term);
-                    }
-                }
-            }
-            if ((wallEdges & 0x20) != 0) {
-                vec2 diagN = vec2(0.70710678, 0.70710678);
-                float perpWeight = 1.0 - smoothstep(0.80, 0.97, abs(dot(diagN, horizN)));
-                vec2 segA = vec2(cMin.x, cMax.y);
-                vec2 segB = vec2(cMax.x, cMin.y);
-                float frontHemi = smoothstep(0.14, 0.45, max(dot(segA - planePos, horizN), dot(segB - planePos, horizN)));
-                if (perpWeight * frontHemi > 0.001) {
-                    float proj = clamp(0.5 * ((at.x - cMin.x) - (at.y - cMax.y)), 0.0, 1.0);
-                    float dist = length(at - vec2(cMin.x + proj, cMax.y - proj));
-                    if (dist < REACH) {
-                        float t = 1.0 - dist / REACH;
-                        float term = 0.50 * exp(-dist / 0.09) * (1.0 - smoothstep(0.24, REACH, dist)) + 0.40 * t * t;
-                        occ = max(occ, perpWeight * frontHemi * term);
-                    }
-                }
-            }
-        }
-    }
-    return clamp(occ, 0.0, 1.0);
-}
-
-vec3 sampleBakedGroundAO(vec2 lotXY, int levelRow, ivec2 oSize) {
-    int aoSize = oSize.x / 4;
-    if (aoSize <= 0 || levelRow < 0) return vec3(0.0);
-    int aoRows = voxelAoRows(oSize);
-    if ((levelRow >> 2) >= aoRows) return vec3(0.0);
-    int halfH = oSize.x / 2 + 128 + 256 * aoRows;
-    int yBase = halfH * 2 + (levelRow >> 2) * aoSize;
-    if (oSize.y < yBase + aoSize) return vec3(0.0);
-    vec2 p = lotXY * 8.0 - 0.5;
-    if (p.x < -0.5 || p.y < -0.5 || p.x >= float(aoSize) || p.y >= float(aoSize)) return vec3(0.0);
-    ivec2 i0 = ivec2(floor(p));
-    vec2 f = clamp(p - vec2(i0), 0.0, 1.0);
-    ivec2 maxC = ivec2(aoSize - 1);
-    ivec2 c00 = clamp(i0, ivec2(0), maxC);
-    ivec2 c10 = clamp(i0 + ivec2(1, 0), ivec2(0), maxC);
-    ivec2 c01 = clamp(i0 + ivec2(0, 1), ivec2(0), maxC);
-    ivec2 c11 = clamp(i0 + ivec2(1, 1), ivec2(0), maxC);
-    int xOff = (levelRow & 3) * aoSize;
-    vec3 v00 = texelFetch(voxelMap, ivec2(xOff + c00.x, yBase + c00.y), 0).rgb;
-    vec3 v10 = texelFetch(voxelMap, ivec2(xOff + c10.x, yBase + c10.y), 0).rgb;
-    vec3 v01 = texelFetch(voxelMap, ivec2(xOff + c01.x, yBase + c01.y), 0).rgb;
-    vec3 v11 = texelFetch(voxelMap, ivec2(xOff + c11.x, yBase + c11.y), 0).rgb;
-    return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
-}
-
-float simFootAO(vec3 here) {
-    if (ambient.shadowView.w <= 0.5) return 0.0;
-    vec3 qC = vec3(here.xy, here.z + 0.055);
-    vec2 sceneC = vec2(32.0 * (qC.x - qC.y), 16.0 * (qC.x + qC.y) - 40.0 * qC.z) + ambient.frame.xy;
-    vec2 wpC = ambient.shadowView.xy + sceneC * ambient.shadowView.z;
-    if (wpC.x < ambient.dynShadowBounds.x - 8.0 || wpC.y < ambient.dynShadowBounds.y - 8.0 ||
-        wpC.x > ambient.dynShadowBounds.z + 8.0 || wpC.y > ambient.dynShadowBounds.w + 8.0) return 0.0;
-    vec2 wSize = vec2(textureSize(worldDepthMap, 0));
-    if (any(lessThan(wpC, vec2(8.0))) || any(greaterThanEqual(wpC, wSize - 8.0))) return 0.0;
-    ivec2 ic = ivec2(floor(wpC));
-    float dMin = texelFetch(worldDepthMap, ic, 0).r;
-    dMin = min(dMin, texelFetch(worldDepthMap, ic + ivec2(-6, -4), 0).r);
-    dMin = min(dMin, texelFetch(worldDepthMap, ic + ivec2( 6, -4), 0).r);
-    dMin = min(dMin, texelFetch(worldDepthMap, ic + ivec2(-6,  4), 0).r);
-    dMin = min(dMin, texelFetch(worldDepthMap, ic + ivec2( 6,  4), 0).r);
-    if (dMin >= 0.9999) return 0.0;
-
-    const float KW[5] = float[5](0.0625, 0.25, 0.375, 0.25, 0.0625);
-    float acc = 0.0;
-    for (int iy = -2; iy <= 2; iy++) {
-        float wy = KW[iy + 2];
-        for (int ix = -2; ix <= 2; ix++) {
-            vec3 q = vec3(here.xy + vec2(float(ix), float(iy)) * 0.050, here.z + 0.055);
-            acc += dynamicSimOccAt(q, 0.10) * (KW[ix + 2] * wy);
-        }
-    }
-    return clamp(1.0 - exp(-acc * 2.6), 0.0, 1.0);
-}
-
-float offLotGroundAO(vec3 here, float scale, out float outContact) {
-    ivec2 limit = ivec2(ambient.extent.xy) - 1;
-    vec2 snapScene = floor(sceneOf(here) * 0.5) * 2.0 + 1.0;
-    const float DY[3] = float[3](-8.5, -3.5, 2.0);
-    float bestC = 0.0, sumC = 0.0;
-    float bestH = 0.0, sumH = 0.0;
-    for (int r = 0; r < 3; r++) {
-        float sy = ambient.view.y + (snapScene.y + DY[r]) * scale;
-        if (sy < 0.0 || sy > float(limit.y)) continue;
-        int iy = int(floor(sy));
-        for (int c = -6; c <= 6; c++) {
-            float sx = ambient.view.x + (snapScene.x + float(c) * 2.5) * scale;
-            if (sx < 0.0 || sx > float(limit.x)) continue;
-            ivec2 sp = ivec2(int(floor(sx)), iy);
-            float qDepth = texelFetch(depthMap, sp, 0).r;
-            if (qDepth >= 1.0) continue;
-            vec2 qScene = (vec2(sp) + 0.5 - ambient.view.xy) / scale;
-            vec3 qLot = lotPoint(qScene, (0.62 - qDepth) / 0.003, false, ambient.frame.xy);
-            float dz = qLot.z - here.z;
-            if (dz < -0.10 || dz > 0.72) continue;
-            float dxy = length(qLot.xy - here.xy);
-            if (dxy > 0.48) continue;
-            float zW = smoothstep(-0.10, 0.01, dz) * (1.0 - smoothstep(0.42, 0.72, dz));
-            float cHit = (1.0 - smoothstep(0.04, 0.34, dxy)) * zW;
-            float hHit = (1.0 - smoothstep(0.06, 0.48, dxy)) * zW;
-            bestC = max(bestC, cHit);
-            sumC += cHit;
-            bestH = max(bestH, hHit);
-            sumH += hHit;
-        }
-    }
-    outContact = clamp(bestC * 0.62 + min(sumC * 0.025, 0.16), 0.0, 0.76);
-    return clamp(bestH * 0.38 + min(sumH * 0.022, 0.18), 0.0, 0.56);
-}
-
-vec3 multiBounceAO(float ao, vec3 alb) {
-    vec3 a = 2.0404 * alb - 0.3324;
-    vec3 b = -4.7951 * alb + 0.6417;
-    vec3 c = 2.7552 * alb + 0.6903;
-    return max(vec3(ao), ((ao * a + b) * ao + c) * ao);
-}
-
-float voxelGroundAO(vec3 here, float simContact, int levelRow, ivec2 vSize, out float outContact) {
-    vec3 baked = sampleBakedGroundAO(here.xy, levelRow, vSize);
-    const float MOVER_SCALE = 0.52;
-    float staticContact = clamp(baked.r * 0.78, 0.0, 1.0);
-    float combinedContact = max(staticContact, simContact);
-    outContact = staticContact + (combinedContact - staticContact) * mix(1.0, MOVER_SCALE, staticContact);
-    float staticHemi = clamp(baked.b, 0.0, 1.0);
-    float combinedHemi = max(staticHemi, clamp(staticHemi + simContact * 0.28, 0.0, 1.0));
-    return staticHemi + (combinedHemi - staticHemi) * MOVER_SCALE;
-}
-
-float voxelWallAO(vec3 here, vec2 horizN, float floorZ, ivec2 vSize, int vHalfH, float vTopMarginHalf, ivec2 vSliceMax, vec2 lotSz) {
-    vec2 tang = vec2(-horizN.y, horizN.x);
-    vec2 faceAt = here.xy + ambient.frame.w + horizN * 0.22;
-    ivec2 faceCell = ivec2(floor(faceAt));
-    int wallRow = storyRowAt(faceCell, here.z, here.z, 0.15);
-    int faceRoom = effectiveRoomAt(faceCell, wallRow, fract(faceAt));
-    const vec3 OFF[8] = vec3[8](
-        vec3(0.22, -0.10,  0.04),
-        vec3(0.23,  0.10,  0.04),
-        vec3(0.25,  0.00,  0.14),
-        vec3(0.32,  0.00,  0.08),
-        vec3(0.28,  0.00,  0.34),
-        vec3(0.45,  0.00,  0.50),
-        vec3(0.30, -0.14, -0.22),
-        vec3(0.30,  0.14, -0.22)
-    );
-    const float W[8] = float[8](1.0, 1.0, 0.85, 0.60, 0.72, 0.50, 0.62, 0.62);
-    float ceilLim = floorZ + STORY_HEIGHT - 0.14;
-    float floorLim = floorZ + 0.12;
-    float sum = 0.0;
-    float wSum = 0.0;
-    for (int i = 0; i < 8; i++) {
-        vec3 o = OFF[i];
-        float qz = here.z + o.z;
-        if (i >= 4 && i <= 5 && qz > ceilLim) continue;
-        if (i >= 6 && qz < floorLim) continue;
-        vec3 q = vec3(here.xy + horizN * o.x + tang * o.y, qz);
-        vec2 qAt = q.xy + ambient.frame.w;
-        ivec2 qCell = ivec2(floor(qAt));
-        float sameRoom = effectiveRoomAt(qCell, wallRow, fract(qAt)) == faceRoom ? 1.0 : 0.0;
-        float occ = sameRoom > 0.5 ? dualViewHullAtPrecomp(q, vSize, vHalfH, vTopMarginHalf, vSliceMax, lotSz, 0.75) : 0.0;
-        sum += occ * W[i];
-        wSum += W[i];
-    }
-    float raw = sum / max(wSum, 1e-4);
-    return clamp((raw - 0.035) * 1.32, 0.0, 1.0);
-}
-
-float simWallProximityAO(vec3 here, vec2 horizN) {
-    if (ambient.shadowView.w <= 0.5) return 0.0;
-    vec3 probe = vec3(here.xy + horizN * 0.22, here.z);
-    vec2 sc = sceneOf(probe);
-    vec2 wp = ambient.shadowView.xy + sc * ambient.shadowView.z;
-    if (wp.x < ambient.dynShadowBounds.x - 8.0 || wp.y < ambient.dynShadowBounds.y - 8.0 ||
-        wp.x > ambient.dynShadowBounds.z + 8.0 || wp.y > ambient.dynShadowBounds.w + 8.0) return 0.0;
-    vec2 wSize = vec2(textureSize(worldDepthMap, 0));
-    if (any(lessThan(wp, vec2(6.0))) || any(greaterThanEqual(wp, wSize - 6.0))) return 0.0;
-    ivec2 ic = ivec2(floor(wp));
-    float dMin = texelFetch(worldDepthMap, ic, 0).r;
-    dMin = min(dMin, texelFetch(worldDepthMap, ic + ivec2(-5, 0), 0).r);
-    dMin = min(dMin, texelFetch(worldDepthMap, ic + ivec2( 5, 0), 0).r);
-    if (dMin >= 0.9999) return 0.0;
-
-    vec2 tang = vec2(-horizN.y, horizN.x);
-    float o0 = dynamicSimOccAt(vec3(here.xy + horizN * 0.14, here.z), 0.14);
-    float o1 = dynamicSimOccAt(vec3(here.xy + horizN * 0.25 + tang * 0.10, here.z + 0.04), 0.15);
-    float o2 = dynamicSimOccAt(vec3(here.xy + horizN * 0.25 - tang * 0.10, here.z + 0.04), 0.15);
-    float o3 = dynamicSimOccAt(vec3(here.xy + horizN * 0.38, here.z - 0.06), 0.16);
-    return clamp(0.38 * o0 + 0.24 * o1 + 0.24 * o2 + 0.14 * o3, 0.0, 1.0);
-}
-
-vec3 sampleStoryBounce(vec2 lotXY, int levelRow, int stories, vec2 camLotSz, ivec2 bSize) {
-    if (bSize.x <= 1 || levelRow < 0 || levelRow >= stories) return vec3(0.0);
-    int cols = min(stories, 4);
-    int rows = max(1, (stories + 3) / 4);
-    float sliceW = float(bSize.x) / float(cols);
-    float sliceH = float(bSize.y) / float(rows);
-    int colIdx = levelRow & 3;
-    int rowIdx = levelRow >> 2;
-    vec2 localPx = clamp((lotXY / camLotSz) * vec2(sliceW, sliceH), vec2(0.5), vec2(sliceW - 0.5, sliceH - 0.5));
-    vec2 uv = (vec2(float(colIdx) * sliceW, float(rowIdx) * sliceH) + localPx) / vec2(bSize);
-    vec4 tap = texture(bounceMap, uv);
-    return tap.a > 0.02 ? tap.rgb / max(tap.a, 0.05) : vec3(0.0);
-}
-
-vec3 gatherRoomBounceGI(vec3 here, vec2 horizN, vec2 nLotXY, float isVertical, float onFlatFloor, float onDynamicSim, int storiesCount) {
-    ivec2 bSize = textureSize(bounceMap, 0);
-    if (bSize.x <= 1 || ambient.skyExtra.w <= 0.001) return vec3(0.0);
-    int orient = int(ambient.clouds.z + 0.5);
-    vec2 camLotSz = max((orient & 1) == 0 ? ambient.drift.zw : ambient.drift.wz, vec2(1.0));
-    vec2 surfFwd = normalize(mix(vec2(0.70710678, 0.70710678), length(horizN) > 0.15 ? horizN : vec2(0.70710678, 0.70710678), isVertical));
-    float frontPush = mix(0.30, 0.0, max(onFlatFloor, onDynamicSim));
-    vec2 probeXY = here.xy + surfFwd * frontPush;
-    vec2 atHere = probeXY + ambient.frame.w;
-    ivec2 cellHere = ivec2(floor(atHere));
-    int levelRow = storyRowAt(cellHere, here.z, here.z, 0.18);
-    int roomHere = effectiveRoomAt(cellHere, levelRow, atHere - vec2(cellHere));
-
-    vec2 tang = vec2(-surfFwd.y, surfFwd.x);
-    vec2 off0, off1, off2, off3, off4;
-    vec4 w14;
-    float w0;
-    if (onFlatFloor < 0.5 && onDynamicSim < 0.5 && isVertical > 0.35) {
-        off0 = surfFwd * 0.35;
-        off1 = surfFwd * 0.92 + tang * 0.52;
-        off2 = surfFwd * 0.92 - tang * 0.52;
-        off3 = surfFwd * 1.62 + tang * 0.82;
-        off4 = surfFwd * 1.62 - tang * 0.82;
-        w0 = 0.28; w14 = vec4(0.22, 0.22, 0.14, 0.14);
-    } else if (onFlatFloor > 0.5) {
-        off0 = vec2(0.0);
-        off1 = vec2( 0.85,  0.35);
-        off2 = vec2(-0.85, -0.35);
-        off3 = vec2(-0.35,  0.85);
-        off4 = vec2( 0.35, -0.85);
-        w0 = 0.24; w14 = vec4(0.19);
-    } else {
-        off0 = surfFwd * 0.28;
-        off1 = surfFwd * 0.88 + tang * 0.48;
-        off2 = surfFwd * 0.88 - tang * 0.48;
-        off3 = -surfFwd * 0.55 + tang * 0.55;
-        off4 = -surfFwd * 0.55 - tang * 0.55;
-        w0 = 0.30; w14 = vec4(0.22, 0.22, 0.13, 0.13);
-    }
-
-    vec3 acc = vec3(0.0);
-    float wSum = 0.0;
-    for (int k = 0; k < 5; k++) {
-        vec2 offK = k == 0 ? off0 : (k == 1 ? off1 : (k == 2 ? off2 : (k == 3 ? off3 : off4)));
-        float wK = k == 0 ? w0 : (k == 1 ? w14.x : (k == 2 ? w14.y : (k == 3 ? w14.z : w14.w)));
-        vec2 qXY = probeXY + offK;
-        if (any(lessThan(qXY, vec2(0.0))) || any(greaterThanEqual(qXY, camLotSz))) continue;
-        vec2 qAt = qXY + ambient.frame.w;
-        ivec2 qCell = ivec2(floor(qAt));
-        int qRoom = effectiveRoomAt(qCell, levelRow, qAt - vec2(qCell));
-        if (qRoom != roomHere) continue;
-        vec3 b = sampleStoryBounce(qXY, levelRow, storiesCount, camLotSz, bSize);
-        acc += b * wK;
-        wSum += wK;
-    }
-    return wSum > 0.01 ? (acc / wSum) : vec3(0.0);
-}
-
-float closeSpritePinholesDepth(ivec2 fullPx, float rawDepth, float scale, ivec2 limitPx) {
-    int s1 = max(1, int(round(scale * 0.55)));
-    int s2 = max(2, int(round(scale * 1.15)));
-    float dL2 = min(
-        texelFetch(depthMap, clamp(fullPx - ivec2(s1, 0), ivec2(0), limitPx), 0).r,
-        texelFetch(depthMap, clamp(fullPx - ivec2(s2, 0), ivec2(0), limitPx), 0).r);
-    float dR2 = min(
-        texelFetch(depthMap, clamp(fullPx + ivec2(s1, 0), ivec2(0), limitPx), 0).r,
-        texelFetch(depthMap, clamp(fullPx + ivec2(s2, 0), ivec2(0), limitPx), 0).r);
-    float dU2 = min(
-        texelFetch(depthMap, clamp(fullPx - ivec2(0, s1), ivec2(0), limitPx), 0).r,
-        texelFetch(depthMap, clamp(fullPx - ivec2(0, s2), ivec2(0), limitPx), 0).r);
-    float dD2 = min(
-        texelFetch(depthMap, clamp(fullPx + ivec2(0, s1), ivec2(0), limitPx), 0).r,
-        texelFetch(depthMap, clamp(fullPx + ivec2(0, s2), ivec2(0), limitPx), 0).r);
-    if (rawDepth >= 1.0) {
-        float hMax = max(dL2, dR2);
-        float vMax = max(dU2, dD2);
-        if (hMax < 1.0 && vMax < 1.0 && abs(dL2 - dR2) < 0.0018 && abs(dU2 - dD2) < 0.0018) {
-            return 0.25 * (dL2 + dR2 + dU2 + dD2);
-        }
-        return rawDepth;
-    }
-    float dNW = texelFetch(depthMap, clamp(fullPx + ivec2(-s1, -s1), ivec2(0), limitPx), 0).r;
-    float dSE = texelFetch(depthMap, clamp(fullPx + ivec2( s1,  s1), ivec2(0), limitPx), 0).r;
-    float dNE = texelFetch(depthMap, clamp(fullPx + ivec2( s1, -s1), ivec2(0), limitPx), 0).r;
-    float dSW = texelFetch(depthMap, clamp(fullPx + ivec2(-s1,  s1), ivec2(0), limitPx), 0).r;
-    float bridge = min(
-        min(max(dL2, dR2), max(dU2, dD2)),
-        min(max(dNW, dSE), max(dNE, dSW)));
-    return (bridge < 1.0 && rawDepth - bridge > 0.00035) ? bridge : rawDepth;
-}
-
-float spriteFlatness(vec2 pixel, float hereZ, float scale) {
-    float sxz = 0.0, sxx = 0.0;
-    float hxz = 0.0, hxx = 0.0;
-    for (int i = -3; i <= 3; i++) {
-        if (i == 0) continue;
-        float off = 2.0 * float(i);
-        vec4 v = positionAt(pixel + vec2(0.0, off * scale));
-        if (v.w < 0.25) {
-            float dz = lotPoint(v.xy, v.z / DEPTH_UNIT, false, ambient.frame.xy).z - hereZ;
-            float w = 1.0 - smoothstep(0.10, 0.18, abs(dz));
-            sxz += w * off * dz;
-            sxx += w * off * off;
-        }
-        vec4 h = positionAt(pixel + vec2(off * scale, 0.0));
-        if (h.w < 0.25) {
-            float dz = lotPoint(h.xy, h.z / DEPTH_UNIT, false, ambient.frame.xy).z - hereZ;
-            float w = 1.0 - smoothstep(0.10, 0.18, abs(dz));
-            hxz += w * off * dz;
-            hxx += w * off * off;
-        }
-    }
-    float slope = 40.0 * max(abs(sxz) / max(sxx, 8.0), abs(hxz) / max(hxx, 8.0));
-    return 1.0 - smoothstep(0.35, 0.70, slope);
-}
+#include "ambientOcclusion.glsl"
 
 void main() {
     float ambScale = ambient.extent.w > 0.5 ? ambient.extent.w : 1.0;
@@ -1555,20 +393,15 @@ void main() {
     ivec2 fullPx = clamp(ivec2(floor(rawPx)), ivec2(0), limitPx);
     vec2 pixel = vec2(fullPx) + 0.5;
     vec4 centre = positionAt(pixel);
-    bool builtMeshFace = centre.w > 0.25 && centre.w < 0.75 && int(texelFetch(builtSurfaceMap, ivec2(pixel), 0).a * 4.0 + 0.5) == 2;
     if (centre.w > 0.75) { color = vec4(0.5, 0.5, 0.5, 1.0); return; }
     float scale = ambient.view.z;
     vec4 lift = ambient.drift.y <= 0.0 && textureSize(seasonalSurface, 0).x > 1
         ? texelFetch(seasonalSurface, fullPx, 0) : vec4(0.0);
     bool onSnow = lift.z > 0.5;
-    float closedCentreDepth = builtMeshFace
-        ? texelFetch(groundMap, fullPx, 0).r - 0.003 * ambient.view.w
-        : onSnow ? texelFetch(depthMap, fullPx, 0).r
-        : closeSpritePinholesDepth(fullPx, texelFetch(depthMap, fullPx, 0).r, scale, limitPx);
-    if (closedCentreDepth < 1.0) {
-        centre.z = (0.62 - closedCentreDepth) / 0.003 * DEPTH_UNIT;
-        centre.w = 0.0;
-    }
+    vec4 built = texelFetch(builtSurfaceMap, fullPx, 0);
+    int kind = int(built.a * 4.0 + 0.5);
+    float closedCentreDepth = receiverDepth(fullPx, limitPx, kind, onSnow, centre);
+    int builtKind = centre.w < 0.25 && !onSnow ? kind : 0;
     vec3 p = centre.xyz;
 
     vec3 normal;
@@ -1576,7 +409,11 @@ void main() {
     vec3 pSmooth = p;
     float gradJump;
     bool hasVertGrad = true;
-    {
+    if (builtKind == 1) {
+        nSurf = WORLD_UP;
+        normal = wrappedNormal(nSurf);
+        gradJump = 0.0;
+    } else {
         bool isSprite = centre.w < 0.25;
         float step = isSprite
             ? clamp(2.6 * scale, max(2.6, ambScale * 1.35), max(5.5, 2.6 * scale))
@@ -1665,16 +502,13 @@ void main() {
         if (n.z < 0.0) n = -n;
         nSurf = n;
         gradJump = max(abs(dx.z) / max(dxSpan / scale, 0.5), abs(dy.z) / max(dySpan / scale, 0.5));
-        normal = centre.w > 0.25 ? n : normalize(mix(n, vec3(0, 0, 1), 0.25));
+        normal = centre.w > 0.25 ? n : wrappedNormal(n);
     }
 
     ivec2 vSize = textureSize(voxelMap, 0);
     bool hasVoxels = vSize.x > 1;
     int vAoRows = hasVoxels ? voxelAoRows(vSize) : 1;
     int vHalfH = vSize.x / 2 + 128 + 256 * vAoRows;
-    int vAoSize = vSize.x / 4;
-    int vAoYBase = vHalfH * 2;
-    bool hasColBounds = hasVoxels && vAoSize > 0 && vSize.y >= vAoYBase + vAoSize;
     float vTopMarginHalf = float(64 + 256 * vAoRows);
     ivec2 vSliceMax = ivec2(vSize.x - 1, vHalfH - 1);
     vec2 lotSz = max(ambient.drift.zw, vec2(1.0));
@@ -1748,8 +582,6 @@ void main() {
     float multiBounceVis = pow(clamp(visibility * (visibility * (mbA * visibility + mbB) + mbC), 0.0, 1.0), 1.30);
     float occlusion = clamp(mix(1.0, multiBounceVis, ambient.params.y), 0.20, 1.0);
 
-    const vec3 WORLD_UP = vec3(0.0, -0.8660254, 0.5);
-    const vec3 WORLD_TOWARD = vec3(0.0, 0.5, 0.8660254);
 
     float key = centre.w < 0.25 ? (0.62 - closedCentreDepth) / 0.003
                                 : (0.62 - texelFetch(groundMap, fullPx, 0).r) / 0.003 + ambient.view.w;
@@ -1788,8 +620,6 @@ void main() {
         : 0.0;
     float seamZ = floor2Z > -50.0 ? floor2Z : (candUpperRow < storiesCount ? hereBase0 + float(candUpperRow) * STORY_HEIGHT : -100.0);
     float rimKeyShift = smoothstep(0.45, 0.75, dot(nSurf, WORLD_UP)) * 0.10;
-    vec4 built = texelFetch(builtSurfaceMap, ivec2(pixel), 0);
-    int builtKind = centre.w < 0.25 && !onSnow ? int(built.a * 4.0 + 0.5) : 0;
     float onRaisedFloor = builtKind == 1 && maskCatAt(hereCell, 1, 0) != 0 && abs(here.z - hereBase0) < 0.15
         ? smoothstep(0.55, 0.82, dot(nSurf, WORLD_UP))
         : 0.0;
@@ -1909,7 +739,7 @@ void main() {
             } else if (ambient.contact.y > 0.0) {
                 const float FOOT_REACH = 0.22;
                 float detail = ambient.frame.z;
-                ivec2 footSize = textureSize(footMap, 0);
+                ivec2 footSize = textureSize(contactMap, 0);
                 vec2 invFootSize = 1.0 / vec2(footSize);
                 vec2 at = (here.xy + ambient.frame.w) * detail;
                 float best = 0.0, sum = 0.0;
@@ -1918,7 +748,7 @@ void main() {
                     for (int qx = 0; qx < 4; qx += 2) {
                         ivec2 qb = base + ivec2(qx, qy);
                         if (qb.x + 1 < 0 || qb.y + 1 < 0 || qb.x >= footSize.x || qb.y >= footSize.y) continue;
-                        vec4 g = textureGather(footMap, (vec2(qb) + 1.0) * invFootSize);
+                        vec4 g = textureGather(contactMap, (vec2(qb) + 1.0) * invFootSize);
                         if (min(min(g.x, g.y), min(g.z, g.w)) >= 1.0) continue;
                         for (int k = 0; k < 4; k++) {
                             float stored = k == 0 ? g.x : (k == 1 ? g.y : (k == 2 ? g.z : g.w));
@@ -1998,7 +828,7 @@ void main() {
             vec3 wallViewN = normalize(WORLD_TOWARD * ((matchedWallN.x + matchedWallN.y) * 0.70710678)
                                      + vec3((matchedWallN.x - matchedWallN.y) * 0.70710678, 0.0, 0.0));
             nSurf = normalize(mix(nSurf, wallViewN, archWallMatch));
-            normal = normalize(mix(normal, normalize(mix(wallViewN, vec3(0.0, 0.0, 1.0), 0.25)), archWallMatch));
+            normal = normalize(mix(normal, wrappedNormal(wallViewN), archWallMatch));
             nUp = dot(nSurf, WORLD_UP);
             nLot = vec3(matchedWallN, 0.0);
         }
@@ -2116,12 +946,13 @@ void main() {
     vec3 pLamp = vec3(p.xy, (here.x + here.y + 0.8 * here.z) * DEPTH_UNIT);
     vec3 spriteLampNormal = normalize(mix(nSurf, vec3(0.0, 0.0, 1.0), max(mix(0.36, 0.85, onDynamicSim), 0.78 * isObjectSprite)));
     vec3 lampNormal = centre.w > 0.25 ? nSurf : normalize(mix(spriteLampNormal, nSurf, onLevel2Floor));
-    if (lampCount > 0 && centre.w > 0.25 && !builtMeshFace && onGround > 0.5)
+    if (lampCount > 0 && centre.w > 0.25 && kind != 2 && onGround > 0.5)
         lampNormal = groundLampNormal(pixel, lampNormal);
     float fireGainEst = ambient.lamp.z * mix(2.35, 1.15, smoothstep(0.35, 1.35, ambient.lamp.z));
     if (lampCount > 0 && (ambient.lamp.z > 0.001 || ambient.extent.z > 5.5)) {
-        for (int index = 0; index < MAX_LAMPS; index++) {
-            if (index >= lampCount) break;
+        uvec2 candidates = lampsAt(pixel);
+        while ((candidates.x | candidates.y) != 0u) {
+            int index = nextLamp(candidates);
             vec4 lamp = ambient.lamps[index];
             bool isFire = lamp.w < 0.0;
             float strength = abs(lamp.w);
@@ -2155,7 +986,7 @@ void main() {
             float sameSide = 1.0;
             if (sides) {
                 lampLot = lotPoint(lamp.xy, lamp.z, false, ambient.frame.xy);
-                if (indoors(lampLot) > 0.25 && (roofCalm > 0.20 || (inside < 0.25 && hereSurf.z > lampLot.z + 1.0))) continue;
+                if ((roofCalm > 0.20 || (inside < 0.25 && hereSurf.z > lampLot.z + 1.0)) && indoors(lampLot) > 0.25) continue;
                 sameSide = lampFloorVis(hereSurf, lampLot, onFlatFloor);
                 if (sameSide <= 0.01) continue;
                 sameSide *= lampWallVis(hereSurf, lampLot, onFlatFloor, horizN);
@@ -2391,7 +1222,6 @@ void main() {
 
     float mode = ambient.extent.z;
     if (mode > 16.5) {
-        vec4 built = texelFetch(builtSurfaceMap, ivec2(pixel), 0);
         color = built.a > 0.1 ? vec4(built.rgb, 1.0) : vec4(0.12, 0.12, 0.12, 1.0);
         return;
     }

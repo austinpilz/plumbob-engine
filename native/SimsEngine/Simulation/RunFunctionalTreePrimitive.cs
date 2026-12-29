@@ -20,6 +20,8 @@ public static class RunFunctionalTreePrimitive
         }
         else function = FunctionNumbers[selector];
         var treeId = SimulationWorld.FunctionTreeId(stackObject, function);
+        if (selector == 1 && stackObject.TypeRecord?.Key == ProductBaking.Oven && me is XPerson cook)
+            return ProductBaking.Start(context, cook, stackObject);
         if (treeId == 0) return PrimitiveResult.False;
         var stack = context.Stack ?? throw new InvalidOperationException("Run Functional Tree needs the tree stack it runs on.");
         var table = stackObject.TypeRecord?.BehaviorScope;

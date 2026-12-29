@@ -453,6 +453,7 @@ internal sealed partial class PluginWorld(
             RatingRoom = DefWord(root, 0x58),
             PrepValue = Math.Max(item[ObjectData.PrepValue], root[ObjectData.PrepValue]),
             CookValue = Math.Max(item[ObjectData.CookValue], root[ObjectData.CookValue]),
+            ProductArt = item.ProductArt,
             SurfaceValue = Math.Max(item[ObjectData.SurfaceValue], root[ObjectData.SurfaceValue]),
             DisposeValue = Math.Max(item[ObjectData.DisposeValue], root[ObjectData.DisposeValue]),
             WashDishValue = Math.Max(item[ObjectData.WashDishValue], root[ObjectData.WashDishValue]),
@@ -659,6 +660,9 @@ internal sealed partial class PluginWorld(
         current.DisplayRefreshRequested = true;
         return true;
     }
+
+    public bool TryDinnerTopic(short speaker, short listener, int turn) =>
+        GroupConversation.DinnerTopic(World, HouseholdSim(speaker), HouseholdSim(listener), turn);
 
     public bool TryShowSimBalloon(
         short simId,

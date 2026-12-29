@@ -8,6 +8,24 @@ namespace SimsEngine.Tests.Client;
 
 public sealed class LotSurroundingsTests
 {
+    [Fact]
+    public void ShadowMapReplacementChecksTheCurrentPixelsAndLayout()
+    {
+        var scene = new LotScene.OverheadMapData(4, 2, 8, new byte[32]);
+        var animation = scene with { Pixels = scene.Pixels.ToArray() };
+        animation.Pixels[^1] = 45;
+        var reloaded = scene with { Pixels = scene.Pixels.ToArray() };
+
+        Assert.True(SimsSDL.LotRenderer.SameEnvironmentMap(null, null));
+        Assert.False(SimsSDL.LotRenderer.SameEnvironmentMap(null, scene));
+        Assert.True(SimsSDL.LotRenderer.SameEnvironmentMap(scene, reloaded));
+        Assert.False(SimsSDL.LotRenderer.SameEnvironmentMap(scene, animation));
+        Assert.False(SimsSDL.LotRenderer.SameEnvironmentMap(animation, reloaded));
+        Assert.False(SimsSDL.LotRenderer.SameEnvironmentMap(animation, null));
+        Assert.False(SimsSDL.LotRenderer.SameEnvironmentMap(scene, scene with { Width = 2, Height = 4 }));
+        Assert.False(SimsSDL.LotRenderer.SameEnvironmentMap(scene, scene with { SamplesPerTile = 4 }));
+    }
+
     [Theory]
     [InlineData(44, 48, 255)]
     [InlineData(44, 41, 0)]

@@ -38,6 +38,9 @@ public static class PlaySoundEventPrimitive
                 var reader = file.Reader(chunk);
                 var name = reader.CString();
                 if (world.ResolveObjectSound is { } resolve) name = resolve(file, name);
+                if (name is "bed_getin_vox" or "bed_wakeup_vox" &&
+                    world.ObjectById(ownerId) is XPerson { BedVisit: { } visit } partner && visit.IsActive(partner))
+                    return PrimitiveResult.True;
                 if (name.StartsWith("vox_", StringComparison.OrdinalIgnoreCase) && world.ObjectById(ownerId) is XPerson speaker &&
                     PairedAnimation.ReplacesVoice(speaker, name)) return PrimitiveResult.True;
                 var pan = flags == AnyOwnerFlags || (flags & 8) == 0;

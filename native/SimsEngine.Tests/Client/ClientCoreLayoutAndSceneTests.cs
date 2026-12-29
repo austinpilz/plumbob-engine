@@ -383,6 +383,24 @@ public sealed class ClientCoreLayoutAndSceneTests
     }
 
     [InstalledFact]
+    public void NeighborhoodReturnKeepsTheLotBehindTheBusyCursorUntilTheMapIsReady()
+    {
+        var ui = new LiveUI(new GameContent(E2E.E2EHarness.RequireGameDir()));
+        var canvas = new Vector2(1024, 768);
+        ui.BeginNeighborhoodReturn();
+        Assert.True(ui.Loading);
+        Assert.False(ui.ShowsLot);
+        Assert.True(ui.DrawsLot);
+        Assert.Empty(ui.Draws(canvas, 1, speed: 0));
+
+        ui.Loading = false;
+        Assert.False(ui.ReturningToNeighborhood);
+        ui.Loading = true;
+        Assert.False(ui.DrawsLot);
+        Assert.NotEmpty(ui.Draws(canvas, 1, speed: 0));
+    }
+
+    [InstalledFact]
     public void LiveUI_LiveModeLocked_DisablesLiveControlWhileKeepingBuyAndBuildEnabled()
     {
         var gameDir = SimsEngine.Tests.E2E.E2EHarness.RequireGameDir();

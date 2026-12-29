@@ -165,7 +165,9 @@ void main() {
     float rise = height * t;
     float extent = (seasonal ? 0.53 : 0.66) * widthScale + 0.40 * abs(offset) + 0.65 / lawn.rect.z;
     float side = corner == 0u ? -extent : corner == 1u ? extent : 0.0;
-    vec2 screen = lawn.rect.xy + (root + vec2(side + offset * t, (bend.y * 0.5 - 1.0) * rise)) * lawn.rect.z;
+    vec2 local = (root + vec2(side + offset * t, (bend.y * 0.5 - 1.0) * rise)) * lawn.rect.z;
+    // Keep subpixel rounding independent of the camera offset.
+    vec2 screen = lawn.rect.xy + roundEven(local * 256.0) / 256.0;
     float depth = dark.a + 0.00018 - rise * (0.003 * 0.81649658 / 40.0 + bend.y * 0.003 / 32.0);
     gl_Position = vec4((screen / lawn.canvas.xy * 2.0 - 1.0) * vec2(1.0, -1.0), depth, 1.0);
     outProfile = vec4(side, t, offset, seasonal ? lawn.rect.z : -lawn.rect.z);

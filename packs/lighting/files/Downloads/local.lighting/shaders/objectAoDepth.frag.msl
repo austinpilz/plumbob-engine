@@ -48,8 +48,8 @@ static inline __attribute__((always_inline))
 float closePinholesDepth(thread const int2& fullPx, thread const float& rawDepth, thread const float& scale, thread const int2& limitPx, texture2d<float> depthMap, sampler depthMapSmplr)
 {
     int s1 = max(1, int(round(scale * 0.449999988079071044921875)));
-    int s2 = max((s1 + 1), int(round(scale * 0.85000002384185791015625)));
-    int s3 = max((s2 + 1), int(round(scale * 1.25)));
+    int s2 = max(s1, int(round(scale * 0.85000002384185791015625)));
+    int s3 = max(s2, int(round(scale * 1.25)));
     int2 param = fullPx;
     int2 param_1 = int2(-1, 0);
     int param_2 = s1;
@@ -82,26 +82,26 @@ float closePinholesDepth(thread const int2& fullPx, thread const float& rawDepth
     {
         float hMax = fast::max(dL, dR);
         float vMax = fast::max(dU, dD);
-        bool _263 = (hMax < 1.0) && (vMax < 1.0);
-        bool _272;
-        if (_263)
+        bool _261 = (hMax < 1.0) && (vMax < 1.0);
+        bool _270;
+        if (_261)
         {
-            _272 = abs(dL - dR) < 0.00200000009499490261077880859375;
+            _270 = abs(dL - dR) < 0.00200000009499490261077880859375;
         }
         else
         {
-            _272 = _263;
+            _270 = _261;
         }
-        bool _280;
-        if (_272)
+        bool _278;
+        if (_270)
         {
-            _280 = abs(dU - dD) < 0.00200000009499490261077880859375;
+            _278 = abs(dU - dD) < 0.00200000009499490261077880859375;
         }
         else
         {
-            _280 = _272;
+            _278 = _270;
         }
-        if (_280)
+        if (_278)
         {
             return 0.25 * (((dL + dR) + dU) + dD);
         }
@@ -112,17 +112,17 @@ float closePinholesDepth(thread const int2& fullPx, thread const float& rawDepth
     float dNE = fast::min(depthMap.read(uint2(clamp(fullPx + int2(s1, -s1), int2(0), limitPx)), 0).x, depthMap.read(uint2(clamp(fullPx + int2(s2, -s2), int2(0), limitPx)), 0).x);
     float dSW = fast::min(depthMap.read(uint2(clamp(fullPx + int2(-s1, s1), int2(0), limitPx)), 0).x, depthMap.read(uint2(clamp(fullPx + int2(-s2, s2), int2(0), limitPx)), 0).x);
     float bridge = fast::min(fast::min(fast::max(dL, dR), fast::max(dU, dD)), fast::min(fast::max(dNW, dSE), fast::max(dNE, dSW)));
-    bool _414 = bridge < 1.0;
-    bool _422;
-    if (_414)
+    bool _412 = bridge < 1.0;
+    bool _420;
+    if (_412)
     {
-        _422 = (rawDepth - bridge) > 0.0005000000237487256526947021484375;
+        _420 = (rawDepth - bridge) > 0.0005000000237487256526947021484375;
     }
     else
     {
-        _422 = _414;
+        _420 = _412;
     }
-    return _422 ? bridge : rawDepth;
+    return _420 ? bridge : rawDepth;
 }
 
 static inline __attribute__((always_inline))
@@ -141,7 +141,7 @@ static inline __attribute__((always_inline))
 float closeWidePinholesDepth(thread const int2& fullPx, thread const float& rawDepth, thread const float& scale, thread const int2& limitPx, texture2d<float> depthMap, sampler depthMapSmplr)
 {
     int s1 = max(1, int(round(scale * 0.550000011920928955078125)));
-    int s2 = max((s1 + 1), int(round(scale * 1.14999997615814208984375)));
+    int s2 = max(s1, int(round(scale * 1.14999997615814208984375)));
     float dL = fast::min(depthMap.read(uint2(clamp(fullPx - int2(s1, 0), int2(0), limitPx)), 0).x, depthMap.read(uint2(clamp(fullPx - int2(s2, 0), int2(0), limitPx)), 0).x);
     float dR = fast::min(depthMap.read(uint2(clamp(fullPx + int2(s1, 0), int2(0), limitPx)), 0).x, depthMap.read(uint2(clamp(fullPx + int2(s2, 0), int2(0), limitPx)), 0).x);
     float dU = fast::min(depthMap.read(uint2(clamp(fullPx - int2(0, s1), int2(0), limitPx)), 0).x, depthMap.read(uint2(clamp(fullPx - int2(0, s2), int2(0), limitPx)), 0).x);
@@ -149,35 +149,35 @@ float closeWidePinholesDepth(thread const int2& fullPx, thread const float& rawD
     float closed = rawDepth;
     if (rawDepth >= 1.0)
     {
-        bool _541 = fast::max(dL, dR) < 1.0;
-        bool _548;
-        if (_541)
+        bool _538 = fast::max(dL, dR) < 1.0;
+        bool _545;
+        if (_538)
         {
-            _548 = fast::max(dU, dD) < 1.0;
+            _545 = fast::max(dU, dD) < 1.0;
         }
         else
         {
-            _548 = _541;
+            _545 = _538;
         }
-        bool _556;
-        if (_548)
+        bool _553;
+        if (_545)
         {
-            _556 = abs(dL - dR) < 0.00200000009499490261077880859375;
+            _553 = abs(dL - dR) < 0.00200000009499490261077880859375;
         }
         else
         {
-            _556 = _548;
+            _553 = _545;
         }
-        bool _564;
-        if (_556)
+        bool _561;
+        if (_553)
         {
-            _564 = abs(dU - dD) < 0.00200000009499490261077880859375;
+            _561 = abs(dU - dD) < 0.00200000009499490261077880859375;
         }
         else
         {
-            _564 = _556;
+            _561 = _553;
         }
-        if (_564)
+        if (_561)
         {
             closed = 0.25 * (((dL + dR) + dU) + dD);
         }
@@ -185,17 +185,17 @@ float closeWidePinholesDepth(thread const int2& fullPx, thread const float& rawD
     else
     {
         float bridge = fast::min(fast::max(dL, dR), fast::max(dU, dD));
-        bool _585 = bridge < 1.0;
-        bool _592;
-        if (_585)
+        bool _582 = bridge < 1.0;
+        bool _589;
+        if (_582)
         {
-            _592 = (rawDepth - bridge) > 0.0005000000237487256526947021484375;
+            _589 = (rawDepth - bridge) > 0.0005000000237487256526947021484375;
         }
         else
         {
-            _592 = _585;
+            _589 = _582;
         }
-        if (_592)
+        if (_589)
         {
             closed = bridge;
         }
@@ -260,9 +260,9 @@ fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<floa
             float2 param_13 = ambient.frame.xy;
             float3 lot = lotPoint(param_10, param_11, param_12, param_13);
             float key = (lot.x + lot.y) + (0.800000011920928955078125 * lot.z);
-            float2 _749 = float2(floor(key), fract(key));
-            out.color.z = _749.x;
-            out.color.w = _749.y;
+            float2 _746 = float2(floor(key), fract(key));
+            out.color.z = _746.x;
+            out.color.w = _746.y;
         }
     }
     return out;

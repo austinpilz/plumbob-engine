@@ -53,7 +53,7 @@ internal sealed class ParadiseGarden(IPluginContext context)
 
     private static Vector3 Sand(uint x,uint y)
     {
-        int shade=(x+y)%2==0?0:(x%4==1 || x%4==2?-8:-6);
+        int shade = (int)(Grain(x, y, 0) % 9) - 5;
         for(uint i=0;i<4;i++)
         {
             if ((Grain(x,y+i,1)&0xffffff)>=16777216*(1-Math.Exp(-1200d/4096))) continue;
@@ -109,7 +109,6 @@ internal sealed class ParadiseGarden(IPluginContext context)
             }
         }
 
-        var paving=Tile(context,19);
         var water=Tile(context,0x80f);
         float Shore(float x) => 1.38f+.082f*MathF.Sin(5*x)+.028f*MathF.Sin(21*x);
 
@@ -117,7 +116,7 @@ internal sealed class ParadiseGarden(IPluginContext context)
         for(int i=0;i<width;i++)
         {
             float x=((i+.5f)/width-.5f)*Across,d=(j+.5f)/rows*Deep;
-            float wave=d-Shore(x),edge=Math.Abs(x)-.82f;
+            float wave = d - Shore(x);
             var color=Sand((uint)i,(uint)j);
             if(wave>-.16f)
             {
@@ -128,19 +127,18 @@ internal sealed class ParadiseGarden(IPluginContext context)
                 var foam=Math.Clamp(1-Math.Abs(wave+.012f*MathF.Sin(x*74))/.06f,0,1);
                 color=Vector3.Lerp(color,new(252,252,239),foam*(.45f+.55f*R()));
             }
-            if(edge<0 && d<.82f)
-            {
-                float u=(x+.82f)/.41f,v=d/.41f;
-                color=paving(.06f+.88f*(u%1),.06f+.88f*(v%1))*(.97f+.06f*MathF.Sin(3*MathF.Floor(u)+7*MathF.Floor(v)));
-            }
-            color*=1-.38f*MathF.Exp(-5*d);
+            float jamb = MathF.Max(0, ParadiseDoor.OpeningRadius - MathF.Abs(x));
+            color += new Vector3(22, 12, 12) * MathF.Exp(-6 * d);
+            color *= 1 - .20f * MathF.Exp(-64 * (jamb * jamb + d * d));
             int at=(j*width+i)*4;
             for(int c=0;c<3;c++)texture[at+c]=(byte)Math.Clamp(color[c]+.5f,0,255);
             texture[at+3]=255;
         }
         Patch(112,72,(u,v)=>{
             float x=(u-.5f)*Across,d=Deep*v;
-            float y=Math.Clamp((d-Shore(x))*6,0,1)*(.014f*MathF.Sin(41*d+3*x)-.012f);
+            const float stepHeight = .05f, seamOverlap = 1f / 80f;
+            float slope = MathF.Max(0, 1 - d / .45f);
+            float y = (stepHeight - seamOverlap) * slope * slope + Math.Clamp((d-Shore(x))*6,0,1)*(.014f*MathF.Sin(41*d+3*x)-.012f);
             return new PluginVertex(new(x,y,-d),new(u,.002f+.996f*v),Vector3.UnitY);
         });
         return new(new(width,rows,texture),triangles.ToArray());

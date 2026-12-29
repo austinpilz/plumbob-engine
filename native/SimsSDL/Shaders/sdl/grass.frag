@@ -14,6 +14,7 @@ void main() {
     float width = inProfile.w > 0.0 ? mix(0.34, 0.10, t * t) : 0.25;
     width *= inColor.a;
     float coverage = 1.0 - smoothstep(width - aa, width + aa, x);
+    coverage *= clamp((1.0 - t) * 32.0, 0.0, 1.0);
     if (coverage <= 0.005) discard;
     vec3 light = vec3(1.0);
     ivec2 size = textureSize(lightMap, 0);

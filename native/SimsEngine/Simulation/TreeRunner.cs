@@ -209,6 +209,19 @@ public static class TreeRunner
         {
             var opcode = unchecked((ushort)treeId);
             world.NotePlacementMutation();
+            if (world.PlannedBirths && opcode is 4262 or 8258 or 4211 &&
+                caller.Table is Content.BehaviorScope family &&
+                family.FileFor(treeId)?.Find(ResourceType.Bhav, opcode)?.Label is "should have baby?" or "make baby")
+            {
+                result = opcode == 4211;
+                return true;
+            }
+            if ((caller.TreeId, opcode) is (4112, 4114 or 4117) or (4106, 4153) or (4111, 4143) &&
+                me is XPerson { BedVisit: { } visit } partner && visit.IsActive(partner))
+            {
+                result = opcode != 4143;
+                return true;
+            }
             if (opcode == 8238 && (world.WeekendHolidays || world.FanSeasons is not null) && world.NeighborHasDayOff(caller))
             {
                 result = false;

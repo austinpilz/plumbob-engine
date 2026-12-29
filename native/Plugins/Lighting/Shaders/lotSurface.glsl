@@ -3,6 +3,8 @@
 // ambientUniforms.glsl.
 
 const float DEPTH_UNIT = 27.712813;  // 32 cos 30°: scene pixels along the view axis per unit of x + y
+const vec3 WORLD_UP = vec3(0.0, -0.8660254, 0.5);
+const vec3 WORLD_TOWARD = vec3(0.0, 0.5, 0.8660254);
 
 vec4 positionAt(vec2 pixel) {
     ivec2 ip = clamp(ivec2(floor(pixel)), ivec2(0), max(ivec2(ambient.extent.xy) - 1, ivec2(0)));
@@ -12,6 +14,81 @@ vec4 positionAt(vec2 pixel) {
     float ground = texelFetch(groundMap, ip, 0).r;
     if (ground < 1.0) return vec4(scene, ((0.62 - ground) / 0.003 + ambient.view.w) * DEPTH_UNIT, 0.5);
     return vec4(scene, -1.0e5, 1.0);
+}
+
+float closeSpritePinholesDepth(ivec2 fullPx, float rawDepth, float scale, ivec2 limitPx) {
+    int s1 = max(1, int(round(scale * 0.55)));
+    int s2 = max(2, int(round(scale * 1.15)));
+    float dL2 = min(
+        texelFetch(depthMap, clamp(fullPx - ivec2(s1, 0), ivec2(0), limitPx), 0).r,
+        texelFetch(depthMap, clamp(fullPx - ivec2(s2, 0), ivec2(0), limitPx), 0).r);
+    if (rawDepth >= 1.0 && dL2 >= 1.0) return rawDepth;
+    float dR2 = min(
+        texelFetch(depthMap, clamp(fullPx + ivec2(s1, 0), ivec2(0), limitPx), 0).r,
+        texelFetch(depthMap, clamp(fullPx + ivec2(s2, 0), ivec2(0), limitPx), 0).r);
+    if (rawDepth >= 1.0 && (dR2 >= 1.0 || abs(dL2 - dR2) >= 0.0018)) return rawDepth;
+    float dU2 = min(
+        texelFetch(depthMap, clamp(fullPx - ivec2(0, s1), ivec2(0), limitPx), 0).r,
+        texelFetch(depthMap, clamp(fullPx - ivec2(0, s2), ivec2(0), limitPx), 0).r);
+    float dD2 = min(
+        texelFetch(depthMap, clamp(fullPx + ivec2(0, s1), ivec2(0), limitPx), 0).r,
+        texelFetch(depthMap, clamp(fullPx + ivec2(0, s2), ivec2(0), limitPx), 0).r);
+    if (rawDepth >= 1.0) {
+        if (max(dU2, dD2) < 1.0 && abs(dU2 - dD2) < 0.0018) {
+            return 0.25 * (dL2 + dR2 + dU2 + dD2);
+        }
+        return rawDepth;
+    }
+    float dNW = texelFetch(depthMap, clamp(fullPx + ivec2(-s1, -s1), ivec2(0), limitPx), 0).r;
+    float dSE = texelFetch(depthMap, clamp(fullPx + ivec2( s1,  s1), ivec2(0), limitPx), 0).r;
+    float dNE = texelFetch(depthMap, clamp(fullPx + ivec2( s1, -s1), ivec2(0), limitPx), 0).r;
+    float dSW = texelFetch(depthMap, clamp(fullPx + ivec2(-s1,  s1), ivec2(0), limitPx), 0).r;
+    float bridge = min(
+        min(max(dL2, dR2), max(dU2, dD2)),
+        min(max(dNW, dSE), max(dNE, dSW)));
+    return (bridge < 1.0 && rawDepth - bridge > 0.00035) ? bridge : rawDepth;
+}
+
+float receiverDepth(ivec2 pixel, ivec2 limit, int kind, bool onSnow, inout vec4 centre) {
+    float depth = texelFetch(depthMap, pixel, 0).r;
+    if (centre.w > 0.25 && kind == 2)
+        depth = texelFetch(groundMap, pixel, 0).r - 0.003 * ambient.view.w;
+    else if (!onSnow && kind != 1)
+        depth = closeSpritePinholesDepth(pixel, depth, ambient.view.z, limit);
+    if (depth < 1.0) {
+        centre.z = (0.62 - depth) / 0.003 * DEPTH_UNIT;
+        centre.w = 0.0;
+    }
+    return depth;
+}
+
+vec3 wrappedNormal(vec3 n) {
+    return normalize(mix(n, vec3(0.0, 0.0, 1.0), 0.25));
+}
+
+float spriteFlatness(vec2 pixel, float hereZ, float scale) {
+    float sxz = 0.0, sxx = 0.0;
+    float hxz = 0.0, hxx = 0.0;
+    for (int i = -3; i <= 3; i++) {
+        if (i == 0) continue;
+        float off = 2.0 * float(i);
+        vec4 v = positionAt(pixel + vec2(0.0, off * scale));
+        if (v.w < 0.25) {
+            float dz = lotPoint(v.xy, v.z / DEPTH_UNIT, false, ambient.frame.xy).z - hereZ;
+            float w = 1.0 - smoothstep(0.10, 0.18, abs(dz));
+            sxz += w * off * dz;
+            sxx += w * off * off;
+        }
+        vec4 h = positionAt(pixel + vec2(off * scale, 0.0));
+        if (h.w < 0.25) {
+            float dz = lotPoint(h.xy, h.z / DEPTH_UNIT, false, ambient.frame.xy).z - hereZ;
+            float w = 1.0 - smoothstep(0.10, 0.18, abs(dz));
+            hxz += w * off * dz;
+            hxx += w * off * off;
+        }
+    }
+    float slope = 40.0 * max(abs(sxz) / max(sxx, 8.0), abs(hxz) / max(hxx, 8.0));
+    return 1.0 - smoothstep(0.35, 0.70, slope);
 }
 
 vec3 builtWallPoint(vec2 sceneXY, float key, vec2 n) {
@@ -56,31 +133,69 @@ vec3 groundLampNormal(vec2 pixel, vec3 fallback) {
 }
 
 int indoorBandH(ivec2 size) {
-    if (size.x <= 1) return max(1, size.y / 10);
+    if (size.x <= 1) return 1;
     int orient = int(ambient.clouds.z + 0.5);
     int hTiles = (orient & 1) == 0 ? int(ambient.drift.w + 0.5) : int(ambient.drift.z + 0.5);
     int margin = int(ambient.frame.w + 0.5);
     return hTiles > 0 ? hTiles + 2 * margin : size.x;
 }
 
-int indoorStories() {
-    ivec2 size = textureSize(indoorMap, 0);
-    int bandH = indoorBandH(size);
-    return max(1, size.y / max(1, 5 * bandH));
+int indoorStories(ivec2 size, int bandH) {
+    return size.x <= 1 ? 2 : max(1, size.y / (2 * bandH));
 }
 
-int maskAt(ivec2 at, int band) {
+int indoorStories() {
+    ivec2 size = textureSize(indoorMap, 0);
+    return indoorStories(size, indoorBandH(size));
+}
+
+// PackIndoorCells stores rooms, elevations, floor parts and column flags, then walls, fences and window masks.
+const int HAS_DIAGONAL_ROOM = 1;
+const int HAS_ROOM = 2;
+const int HAS_WINDOW_EDGE = 4;
+const int HAS_WALL = 8;
+
+int structureDistance(ivec4 ground) {
+    return ground.a >> 4;
+}
+
+bool clearSegment(ivec4 ground, vec2 delta) {
+    return max(abs(delta.x), abs(delta.y)) + 1.01 < float(structureDistance(ground));
+}
+
+ivec4 indoorData(ivec2 at, int row, int width, int bandH) {
+    if (width <= 1 || at.x < 0 || at.y < 0 || at.x >= width || at.y >= bandH) return ivec4(0);
+    return ivec4(texelFetch(indoorMap, ivec2(at.x, at.y + row * bandH), 0) * 255.0 + 0.5);
+}
+
+ivec4 indoorCell(ivec2 at, int row) {
     ivec2 size = textureSize(indoorMap, 0);
     int bandH = indoorBandH(size);
-    if (at.x < 0 || at.y < 0 || at.x >= size.x || at.y >= bandH || band < 0 || (band + 1) * bandH > size.y) return 0;
-    return int(texelFetch(indoorMap, ivec2(at.x, at.y + band * bandH), 0).r * 255.0 + 0.5);
+    if (row < 0 || row >= indoorStories(size, bandH)) return ivec4(0);
+    return indoorData(at, row, size.x, bandH);
 }
 
 int maskCatFast(ivec2 at, int cat, int row, ivec2 size, int bandH, int stories) {
-    if (row < 0 || row >= stories || at.x < 0 || at.y < 0 || at.x >= size.x || at.y >= bandH) return 0;
-    int band = cat * stories + row;
-    if (band < 0 || (band + 1) * bandH > size.y) return 0;
-    return int(texelFetch(indoorMap, ivec2(at.x, at.y + band * bandH), 0).r * 255.0 + 0.5);
+    if (row < 0 || row >= stories) return 0;
+    if (cat >= 3) return indoorData(at, stories + row, size.x, bandH)[cat - 3];
+    return indoorData(at, row, size.x, bandH)[cat];
+}
+
+int cellRoom(ivec4 data, vec2 localU) {
+    int room = data.r >> 1;
+    int part = data.b & 7;
+    if (room == 0 || part == 0) return room;
+    vec2 toward = part == 1 ? vec2(1.0, -1.0) : part == 2 ? vec2(-1.0, 1.0) : part == 3 ? vec2(-1.0) : vec2(1.0);
+    return dot(localU - 0.5, toward) >= 0.0 ? room : 0;
+}
+
+int rayRoom(ivec2 cell, ivec4 ground, int row, vec2 localU) {
+    if (ground.g == 0 || (ground.a & HAS_ROOM) == 0) return 0;
+    return cellRoom(row == 0 ? ground : indoorCell(cell, row), localU);
+}
+
+int effectiveRoomAt(ivec2 cell, int row, vec2 localU) {
+    return cellRoom(indoorCell(cell, row), localU);
 }
 
 // Category 4 marks windows on a cell's low-x (0x40) and low-y (0x80) edges; category 0 bit 0 is a window in a diagonal wall.
@@ -103,13 +218,16 @@ bool nearWindow(ivec2 at, vec2 u, int row, ivec2 size, int bandH, int stories) {
 int maskCatAt(ivec2 at, int cat, int row) {
     ivec2 size = textureSize(indoorMap, 0);
     int bandH = indoorBandH(size);
-    int stories = max(1, size.y / max(1, 5 * bandH));
+    int stories = indoorStories(size, bandH);
     return maskCatFast(at, cat, row, size, bandH, stories);
 }
 
-float floorAt(ivec2 at, int row, float fallback) {
-    int code = maskCatAt(at, 1, row);
+float floorHeight(int code, int row, float fallback) {
     return code == 0 ? fallback : ambient.contact.w + float(row) * STORY_HEIGHT + float(code - 1) / 8.0;
+}
+
+float floorAt(ivec2 at, int row, float fallback) {
+    return floorHeight(maskCatAt(at, 1, row), row, fallback);
 }
 
 float foundationFenceAO(vec3 here, vec2 normal, float groundZ) {
@@ -141,7 +259,7 @@ float foundationFenceAO(vec3 here, vec2 normal, float groundZ) {
 float indoors(vec3 lot) {
     ivec2 mSize = textureSize(indoorMap, 0);
     int bandH = indoorBandH(mSize);
-    int stories = max(1, mSize.y / max(1, 5 * bandH));
+    int stories = indoorStories(mSize, bandH);
     vec2 cell = lot.xy + ambient.frame.w - 0.5;
     ivec2 base = ivec2(floor(cell));
     vec2 f = clamp((fract(cell) - 0.5) / 0.2 + 0.5, 0.0, 1.0);
@@ -149,14 +267,17 @@ float indoors(vec3 lot) {
     for (int i = 0; i < 4; i++) {
         float weight = ((i & 1) == 1 ? f.x : 1.0 - f.x) * ((i >> 1) == 1 ? f.y : 1.0 - f.y);
         ivec2 at = base + ivec2(i & 1, i >> 1);
-        int baseCode = maskCatFast(at, 1, 0, mSize, bandH, stories);
-        if (baseCode == 0) continue;
+        ivec4 data = indoorData(at, 0, mSize.x, bandH);
+        if (i == 0 && structureDistance(data) >= 2) return 0.0;
+        int baseCode = data.g;
+        if (baseCode == 0 || (data.a & HAS_ROOM) == 0) continue;
         float ground = ambient.contact.w + float(baseCode - 1) / 8.0;
         if (lot.z > ground + float(stories) * STORY_HEIGHT - 0.1) continue;
         if (lot.z < ground - 0.12) continue;
         int row = clamp(int(floor((lot.z - ground + 0.0999) / STORY_HEIGHT)), 0, stories - 1);
-        if (maskCatFast(at, 0, row, mSize, bandH, stories) < 2) continue;
-        int part = maskCatFast(at, 2, row, mSize, bandH, stories) & 7;
+        if (row > 0) data = indoorData(at, row, mSize.x, bandH);
+        if (data.r < 2) continue;
+        int part = data.b & 7;
         if (part == 0) { sum += weight; continue; }
         vec2 toward = part == 1 ? vec2(1.0, -1.0) : part == 2 ? vec2(-1.0, 1.0) : part == 3 ? vec2(-1.0) : vec2(1.0);
         sum += weight * smoothstep(-0.06, 0.06, dot(lot.xy + ambient.frame.w - vec2(at) - 0.5, toward));

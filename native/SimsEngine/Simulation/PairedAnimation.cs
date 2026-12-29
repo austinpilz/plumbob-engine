@@ -18,8 +18,11 @@ public static class PairedAnimation
         string followSource, AvatarAnimationClip follow, string? leadVoice = null, string? followVoice = null) =>
         Add(new(actor, partner, sequence, leadSource, lead, followSource, follow, leadVoice, followVoice));
 
-    public static bool BindScene(XPerson actor, XPerson partner, int sequence, IReadOnlyDictionary<string, AvatarAnimationClip> scene) =>
-        scene.Values.FirstOrDefault() is { } any && Add(new(actor, partner, sequence, "", any, "", any, null, null, scene));
+    public static bool BindScene(XPerson actor, XPerson partner, int sequence, IReadOnlyDictionary<string, AvatarAnimationClip> scene)
+    {
+        var voice = scene.ContainsKey("a2a-hugger-tent") && scene.ContainsKey("a2a-huggee-tent") ? "vox_hug_tent" : null;
+        return scene.Values.FirstOrDefault() is { } any && Add(new(actor, partner, sequence, "", any, "", any, voice, voice, scene));
+    }
 
     private static bool Add(Binding binding)
     {
@@ -48,6 +51,9 @@ public static class PairedAnimation
         }
         return null;
     }
+
+    public static XPerson? PartnerOf(XPerson actor) =>
+        Active(actor) is { } pair && pair.Actor == actor ? pair.Partner : null;
 
     internal static bool ReplacesVoice(XPerson person, string cue) =>
         Active(person) is { } pair && string.Equals(cue, person == pair.Actor ? pair.LeadVoice : pair.FollowVoice,

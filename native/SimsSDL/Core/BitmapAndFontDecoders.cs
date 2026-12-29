@@ -93,7 +93,7 @@ public sealed class SimsBitmap
             int offset = pixelOffset;
             int x = 0;
             int y = 0;
-            bool ended = false;
+            bool warned = false;
 
             for (int row = 0; row < height; row++)
             {
@@ -108,46 +108,43 @@ public sealed class SimsBitmap
                 return data[offset++];
             }
 
-            while (!ended)
+            while (true)
             {
                 int count = Next();
                 byte value = Next();
-                if (count > 0)
+                if (count == 0 && value <= 2)
                 {
-                    for (int i = 0; i < count; i++)
+                    if (value == 1)
+                        break;
+                    if (value == 0)
                     {
-                        IndexedPixel(x, y, value);
-                        x++;
+                        x = 0;
+                        y++;
                     }
+                    else
+                    {
+                        x += Next();
+                        y += Next();
+                        if (x > width || y >= height)
+                            throw new ContentError("BMP delta exceeds image bounds");
+                    }
+                    continue;
                 }
-                else
+
+                bool literal = count == 0;
+                int length = literal ? value : count;
+                int visible = y < height ? Math.Min(length, width - x) : 0;
+                int payload = literal ? length + (length & 1) : 0;
+                if (payload > data.Length - offset)
+                    throw new ContentError("Truncated BMP RLE stream");
+                if (visible < length && !warned)
                 {
-                    switch (value)
-                    {
-                        case 0:
-                            x = 0;
-                            y++;
-                            break;
-                        case 1:
-                            ended = true;
-                            break;
-                        case 2:
-                            x += Next();
-                            y += Next();
-                            if (x > width || y >= height)
-                                throw new ContentError("BMP delta exceeds image bounds");
-                            break;
-                        default:
-                            for (int i = 0; i < value; i++)
-                            {
-                                IndexedPixel(x, y, Next());
-                                x++;
-                            }
-                            if ((value & 1) != 0)
-                                _ = Next();
-                            break;
-                    }
+                    Client.AppLog.Warn($"Clipped BMP run outside {width}x{height} at byte {offset - 2} (x={x}, y={y}, length={length}).");
+                    warned = true;
                 }
+                for (int i = 0; i < visible; i++)
+                    IndexedPixel(x++, y, literal ? data[offset + i] : value);
+                offset += payload;
             }
         }
         else

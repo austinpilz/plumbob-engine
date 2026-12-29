@@ -78,6 +78,8 @@ public sealed record BehaviorScope(IffFile Global, IffFile Private, IffFile? Sem
 
     public Bhav? Find(short id)
     {
+        if (id == Simulation.ProductBaking.TreeId && ObjectKey == Simulation.ProductBaking.Oven)
+            return Simulation.ProductBaking.Cook;
         var file = FileFor(id);
         if (file is null) return null;
         var uid = (ushort)id;

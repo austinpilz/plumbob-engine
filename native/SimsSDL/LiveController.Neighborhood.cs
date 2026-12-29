@@ -95,7 +95,7 @@ internal sealed partial class LiveController
             includeWebScenes: includeWebScenes).ConfigureAwait(false);
     }
 
-    public void LoadBaseNeighborhood(int mode = 1, bool reopenFamilyPicker = false)
+    public void LoadBaseNeighborhood(int mode = 1, bool reopenFamilyPicker = false, bool returningFromLot = false)
     {
         if (_loadingNeighborhood || _editingNeighborhood)
         {
@@ -106,9 +106,12 @@ internal sealed partial class LiveController
         ulong requestGen = _neighborhoodLoadGeneration;
         int targetNeighborhood = _currentNeighborhood;
         _loadingNeighborhood = true;
-        Renderer.LiveMode = false;
-        Renderer.DrawsLot = false;
-        if (Ui.Neighborhood is null && Ui.HouseholdCreation is null)
+        if (returningFromLot && Ui.ShowsLot && Renderer.Scene is not null)
+        {
+            _splashProgressQueue.Clear();
+            Ui.BeginNeighborhoodReturn();
+        }
+        else if (Ui.Neighborhood is null && Ui.HouseholdCreation is null)
         {
             if (!Ui.Loading || Ui.TravelLoadScreen is not null)
                 BeginStartupSplash(startingAt: 3);
@@ -130,6 +133,12 @@ internal sealed partial class LiveController
         else
         {
             Ui.Loading = false;
+        }
+
+        if (!Ui.ReturningToNeighborhood)
+        {
+            Renderer.LiveMode = false;
+            Renderer.DrawsLot = false;
         }
 
         LotThumbnailGenerator? lotThumbnails = EnsureLotThumbnailGenerator();
@@ -298,6 +307,11 @@ internal sealed partial class LiveController
                     }
 
                     var neighborhood = self.InstallPreparedNeighborhoodOverlay(prepared, exported);
+                    if (self.Ui.ReturningToNeighborhood)
+                    {
+                        self.Renderer.Pan = Vector2.Zero;
+                        self.Renderer.LiveMode = false;
+                    }
                     self.Ui.Neighborhood = neighborhood;
                     self.Ui.Loading = false;
                     self._hasCompletedInitialLoad = true;
@@ -464,8 +478,7 @@ internal sealed partial class LiveController
             _openingNeighborhoodLot = false;
             _switchingLot = false;
             _awaitingLotSwitchChange = false;
-            Renderer.Pan = Vector2.Zero;
-            LoadBaseNeighborhood(mode: targetMode);
+            LoadBaseNeighborhood(mode: targetMode, returningFromLot: true);
         }
         finally
         {

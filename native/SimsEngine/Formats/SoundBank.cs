@@ -710,6 +710,7 @@ public sealed class SoundBank : IDisposable
                 bank.Tracks[pending.TrackId] = trackInfo;
                 tracks[pending.TrackId] = trackInfo;
 
+                var hasIntroPatch = patchId > 1 && loopPatchId.HasValue && loopPatchId != patchId;
                 var hotTrack = new HotTrackDef(
                     pending.TrackId,
                     pending.Symbol,
@@ -720,7 +721,7 @@ public sealed class SoundBank : IDisposable
                     patchId,
                     pending.Tkd,
                     resolvedOffset,
-                    isLooped,
+                    isLooped && !hasIntroPatch,
                     pending.IsPositionalObjectTrack,
                     module);
                 module.Tracks[pending.TrackId] = hotTrack;

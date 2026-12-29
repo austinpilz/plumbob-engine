@@ -71,6 +71,8 @@ public sealed partial class SimulationWorld
                 if (item.TypeRecord?.Key == unchecked((int)0x3F79F92C) && ActivePersonIndex(0) == -1)
                     return true;
                 if (item is XPerson { NaturalDeathCaption: not null } dying) StepNaturalDeath(dying);
+                if (item is XPerson { BedVisit: { } visit } partner) visit.Check(this, partner);
+                if (item is XPerson { MaternityAction: { } action } mother) action.Tick(this, mother);
                 var outfitTransition = item is XPerson { NativeOutfitTransitionActive: true };
                 if (item is XPerson { Notices.Count: > 0 } announced) ShowNotice(announced);
                 if (item is XPerson { Crib: { } bed, ToddlerCarry: null }) bed.RestTick(this);
@@ -81,7 +83,7 @@ public sealed partial class SimulationWorld
                     item is XPerson { ToddlerCarry: { } carry } participant && carry.Suspends(participant) ||
                     item is XPerson collected && ToddlerRemoval?.Suspends(collected) == true ||
                     item.SceneMember?.Holds == true);
-                var completed = outfitTransition || carrying || !SavedExecutionStacks.ContainsKey(item.Id) ||
+                var completed = outfitTransition || carrying || item is XPerson { MaternityAction: not null } || !SavedExecutionStacks.ContainsKey(item.Id) ||
                     TreeRunner.RunRestoredObjectStack(this, item);
                 if (item is XPerson scalingPerson) UpdateAnimatorBodyScale(scalingPerson, tickCounter);
                 if (completed) FinishObjectSimulation(item);
@@ -163,6 +165,8 @@ public sealed partial class SimulationWorld
         UpdateCarryPractice(person);
         UpdateBackgroundPractice(person);
         UpdateAnimatorWalkingScale(person);
+        if (person.MaternityStage >= 2 || person.MaternityMotion != default)
+            person.MaternityMotion = person.MaternityMotion.Advance(person);
         person.Crawl?.Tick(person, cue =>
         {
             if (cue.Length > 0) AnimationSound?.Invoke(person.Id, new(0, "", "sound", cue, false, false));
@@ -190,7 +194,7 @@ public sealed partial class SimulationWorld
             switch (person.AnimatorControlState)
             {
                 case 0 when person.AnimatorPracticeScaleEnabled && person.AnimationPlayback is { } primaryPractice:
-                    var practiceScale = person.AnimatorWalkingScale;
+                    var practiceScale = person.MaternityMotion.Landing > 0 ? 0f : person.AnimatorWalkingScale;
                     primaryPractice.SetPracticeScale(primaryPractice.PracticeScale < 0f ? -practiceScale : practiceScale);
                     break;
                 case 1:
@@ -727,7 +731,8 @@ public sealed partial class SimulationWorld
             var expiryRootY = person.AnimatorRootY ?? route.MotionY;
             var dx = route.MotionTargetX - expiryRootX;
             var dy = route.MotionTargetY - expiryRootY;
-            var careful = route.DirectPositionRequest && route.MotionTargetIsDestination;
+            var careful = route.MotionTargetIsDestination &&
+                (route.DirectPositionRequest || person.MaternityStage >= 2 && !person.AnimatorPoolTile);
             var atDestination = route.MotionTargetIsDestination && dx * dx + dy * dy < (careful ? 1e-6f : 4f);
             if (person.RouteWalkStyle != 1 && !atDestination &&
                 (careful || person.AnimatorMilliseconds < route.LocomotionFadeEndMils)) return;
@@ -745,6 +750,8 @@ public sealed partial class SimulationWorld
             if (route.LookTowardsFollow)
                 person.AnimatorRootDirection = route.ArrivalFacing;
             person.AnimatorControlState = 3;
+            if (person.MaternityStage >= 2 && playback.Clip.Name == "a2o-walking-loop")
+                playback.SetPracticeScale(0f);
             StopCurrentAnimation(person);
             person.NativeRoute = route with
             {
@@ -965,6 +972,8 @@ public sealed partial class SimulationWorld
                 scaleSelector = person.AnimatorBodyStringMode <= 1 ? 8f : 0f;
         }
         var pace = person.Manner is { } manner && RegularWalk(person) ? manner.Pace : person.WalkingPace;
+        if (person.MaternityStage >= 2 && !person.AnimatorPoolTile && person[PersonData.IsSwimming] == 0)
+            pace *= MaternityMotion.Pace(person);
         if (person.ToddlerCarry?.Actor == person) pace *= .77f;
         var target = (1.2f + scaleSelector * (scaleSelector < 0.5f ? 0.2f : 0.4f)) * pace;
         const float step = 0.2f;
@@ -987,8 +996,10 @@ public sealed partial class SimulationWorld
         var desiredState = -1;
         if (!person.ReachAnimationActive)
         {
-            person.CarryPracticeMode = person.FootprintSlots.Count > 0 &&
-                person.FootprintSlots[0].OccupantObjectId != 0 ? 1 : 0;
+            var held = person.FootprintSlots.Count > 0 ? person.FootprintSlots[0].OccupantObjectId : (short)0;
+            person.CarryPracticeMode = held != 0 &&
+                !(person.CurrentActionRecord?.Owner is { ProductArt: > 0 } food && food.Id == held &&
+                  (food[ObjectData.Hidden] != 0 || LoadingBakingTin(person) || RetrievingBakingTin(person))) ? 1 : 0;
             if (person.CarryPracticeMode is > 0 and < 6)
                 desiredState = 0;
         }

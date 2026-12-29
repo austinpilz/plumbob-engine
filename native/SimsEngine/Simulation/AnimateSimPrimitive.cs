@@ -16,6 +16,8 @@ public static class AnimateSimPrimitive
         if (person.AnimatorControlState is < 0 or > 3) return PrimitiveResult.Stop;
         if (operand.Length < 8) throw new ArgumentException("Animate Sim requires its eight-byte operand.", nameof(operand));
         var id = BinaryPrimitives.ReadInt16LittleEndian(operand);
+        if (id is 3 or 4 && context.Frame.TreeId == 4112 && person.BedVisit is { } visit && visit.IsActive(person))
+            return visit.Together(context.World, person);
         var localEventIndex = operand[2];
         var source = operand[4];
         var flags = operand[5];
@@ -149,11 +151,11 @@ public static class AnimateSimPrimitive
                     primaryClip = PairedAnimation.Resolve(person, primaryClip);
                     if (person.Manner is { } manner) primaryClip = manner.Perform(person, primaryClip);
                 }
-                var primaryPlayback = new AvatarAnimationPlayback(primaryClip, backwards, loop: false,
-                    startedAtMils: person.AnimatorMilliseconds)
-                {
-                    Interruptible = (flags & HurryFlag) != 0,
-                };
+                var primaryPlayback = targetGuid == ProductBaking.Oven && id == ProductBaking.Load &&
+                    ReferenceEquals(context.Frame.Tree, ProductBaking.Cook)
+                    ? ProductBaking.LoadTray(primaryClip, person.AnimatorMilliseconds)
+                    : new AvatarAnimationPlayback(primaryClip, backwards, loop: false, startedAtMils: person.AnimatorMilliseconds);
+                primaryPlayback.Interruptible = (flags & HurryFlag) != 0;
                 if (clearCarryWhenPrimaryStarts && !backwards &&
                     context.World.ReachAvatarAnimationTable.TryGetValue((PersonAgeCategory.IsChild(person), 1), out var floor) &&
                     string.Equals(primaryClip.Name, floor.Name, StringComparison.OrdinalIgnoreCase) &&
@@ -162,6 +164,9 @@ public static class AnimateSimPrimitive
                     primaryPlayback.TargetFloorObject(item);
                 context.World.BeginPrimaryAnimation(person, primaryPlayback);
                 person.AnimatorPracticeScaleEnabled = (flags & 0x40) != 0;
+                if (!backwards && person.MaternityStage >= 2 && person.AnimatorPracticeScaleEnabled &&
+                    primaryClip.Name == "a2o-stairs-spiral-up")
+                    person.MaternityMotion = person.MaternityMotion with { Landing = MaternityMotion.LandingTicks };
                 person.AnimatorControlState = 0;
                 person.PrimaryAnimationWaiting = true;
                 person.PrimaryAnimationEventsRun = 0;

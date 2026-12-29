@@ -1120,6 +1120,8 @@ internal sealed partial class SimulationServer
             queued.Add(DescribeAction(current, person, true));
         if (person.Conversation is { } chat && person.CurrentActionRecord?.Owner == null)
             AddCare(chat.Partner(person), ConversationLabel(false), chat.Token(person), person.NativeRoute == null, false);
+        if (person.MaternityAction is { } maternity)
+            AddCare(person, maternity.Title, "maternity", true, false, false);
         if (person.ToddlerCarry is { ShowingCare: true, Title: { } title } care)
             AddCare(person == care.Actor ? care.Child : care.Actor, title, care.Token, care.Frame > 0, care.Cancelling, !care.Finishing);
         if (person.Huggle is { } hug)
@@ -1165,8 +1167,16 @@ internal sealed partial class SimulationServer
         cancelRequested = (action.Flags & 0x100) != 0 ||
             world!.InteractionLifecycle.ExitRequested(person, action.Sequence) ||
             (active && person.ActiveActionCancelRequested),
-        icon = images?.Icon(world!, action.Secondary) ?? images?.Icon(world!, action.Owner) ?? images?.SharpPortrait(world!, person),
+        icon = ProductActionIcon(person, action) ?? images?.Icon(world!, action.Secondary)
+            ?? images?.Icon(world!, action.Owner) ?? images?.SharpPortrait(world!, person),
     };
+
+    private object? ProductActionIcon(XPerson actor, ActionQueueSlot action)
+    {
+        if (images == null || plugins == null || action.Owner is not { } target) return null;
+        var icon = plugins.ProductActionIcon(actor.Id, action.Sequence, (uint)(target.TypeRecord?.Key ?? 0), target.ProductArt);
+        return icon.Art == 0 ? null : images.ProductIcon(icon.Art, icon.Group);
+    }
 
     private int BuiltStories => lot is null ? 1 : LotTiles.BuiltStories(lot, world?.WalkOrder);
 

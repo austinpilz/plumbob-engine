@@ -11,6 +11,9 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
     private const string Assets = "Downloads/local.lighting/shaders/";
     private const int MaxLamps = 64;
     private const int UniformVec4Count = 20 + MaxLamps;
+    private const int CasterRows = 64;
+    private const int CasterColumns = 128;
+    private const int LampGridSize = 32;
     private const int CacheSlots = 2;
     private const int SunBands = 12;
     private const int SunFilterPad = 10;
@@ -616,6 +619,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         bool highResolution = sceneColor.Width > 1280 || sceneColor.Height > 900;
         int baseScale = highResolution ? 2 : 1;
         int scaleBoost = highResolution && scene.IsZoomInterpolating ? 1 : _adaptiveScaleBoost;
+        if (scene.ViewportScale < baseScale + 1) scaleBoost = 0;
         int scaleFactor = scene.DebugViewMode > 0 ? 1 : baseScale + scaleBoost;
         float ambScale = scaleFactor;
         int termW = (sceneColor.Width + scaleFactor - 1) / scaleFactor;
@@ -962,6 +966,8 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 {
                     ViewportOrigin = previous.Key.ViewportOrigin,
                     ViewportScale = previous.Key.ViewportScale,
+                    Width = previous.Key.Width,
+                    Height = previous.Key.Height,
                     UniformHash = previous.Key.UniformHash
                 }))
             {
@@ -1674,6 +1680,58 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             }
         }
 
+        static void SetCasterCoverage(Span<Vector4> grid, PluginTextureHandle depth, ReadOnlySpan<Vector4> casters, Vector2 sweep = default, float pad = 4)
+        {
+            Span<uint> rows = MemoryMarshal.Cast<Vector4, uint>(grid);
+            if (casters.IsEmpty)
+            {
+                rows.Fill(uint.MaxValue);
+                return;
+            }
+            rows.Clear();
+            // Four pixels cover stepSimCone2 gathers. Ambient contact probes reach six pixels before rounding.
+            float sx = (float)CasterColumns / depth.Width, sy = (float)CasterRows / depth.Height;
+            var expand = new Vector4(MathF.Min(sweep.X, 0), MathF.Min(sweep.Y, 0), MathF.Max(sweep.X, 0), MathF.Max(sweep.Y, 0));
+            foreach (Vector4 caster in casters)
+            {
+                Vector4 box = caster + expand;
+                int left = Math.Clamp((int)((box.X - pad) * sx), 0, CasterColumns - 1);
+                int right = Math.Clamp((int)((box.Z + pad) * sx), 0, CasterColumns - 1);
+                int top = Math.Clamp((int)((box.Y - pad) * sy), 0, CasterRows - 1);
+                int bottom = Math.Clamp((int)((box.W + pad) * sy), 0, CasterRows - 1);
+                for (int word = left >> 5; word <= right >> 5; word++)
+                {
+                    uint bits = uint.MaxValue;
+                    if (word == (left >> 5)) bits &= uint.MaxValue << (left & 31);
+                    if (word == (right >> 5)) bits &= uint.MaxValue >> (31 - (right & 31));
+                    for (int y = top; y <= bottom; y++)
+                        rows[y * 4 + word] |= bits;
+                }
+            }
+        }
+
+        static void SetLampCoverage(Span<Vector4> mask, ReadOnlySpan<Vector4> lamps, Vector4 view, Vector2 extent, float reach)
+        {
+            Span<uint> axes = MemoryMarshal.Cast<Vector4, uint>(mask);
+            axes.Clear();
+            var step = new Vector2(LampGridSize) / Vector2.Max(extent, Vector2.One);
+            for (int i = 0; i < lamps.Length; i++)
+            {
+                Vector4 light = lamps[i];
+                float radius = reach * (light.W < 0 ? 1.50f : 1.35f) * view.Z + 1f;
+                var center = new Vector2(light.X * view.Z + view.X, light.Y * view.Z + view.Y);
+                Vector2 lo = (center - new Vector2(radius)) * step;
+                Vector2 hi = (center + new Vector2(radius)) * step;
+                if (lo.X >= LampGridSize || lo.Y >= LampGridSize || hi.X < 0 || hi.Y < 0) continue;
+                uint bit = 1u << (i & 31);
+                int word = i >> 5;
+                for (int x = Math.Max(0, (int)lo.X); x <= Math.Min(LampGridSize - 1, (int)hi.X); x++)
+                    axes[x * 4 + word] |= bit;
+                for (int y = Math.Max(0, (int)lo.Y); y <= Math.Min(LampGridSize - 1, (int)hi.Y); y++)
+                    axes[y * 4 + word + 2] |= bit;
+            }
+        }
+
         void DrawSun(
             PluginTextureHandle raw,
             PluginTextureHandle target,
@@ -1685,7 +1743,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             [
                 sceneDepth,
                 groundDepth,
-                render.AcquireSceneBuffer(SceneBufferKind.IndoorArchitectureMask),
+                render.AcquireSceneBuffer(SceneBufferKind.IndoorArchitectureCells),
                 liftMap,
                 render.AcquireSceneBuffer(SceneBufferKind.OverheadMap),
                 render.AcquireSceneBuffer(SceneBufferKind.WorldShadowDepth),
@@ -1694,14 +1752,25 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 simMask,
                 render.AcquireSceneBuffer(SceneBufferKind.WorldSceneryShadowDepth),
                 render.AcquireSceneBuffer(SceneBufferKind.BuiltSurface),
+                render.AcquireSceneBuffer(SceneBufferKind.WorldSceneryShadowCoverage),
+                render.AcquireSceneBuffer(SceneBufferKind.VoxelShadowColumns),
             ];
+            Span<Vector4> rawUniforms = stackalloc Vector4[UniformVec4Count + CasterRows];
+            MemoryMarshal.Cast<byte, Vector4>(sunUniforms).CopyTo(rawUniforms);
+            var casters = render.WorldShadowCasterBounds;
+            // The raw sun pass uses the lamp slots for its unswept mask (ambientUniforms.glsl).
+            SetCasterCoverage(rawUniforms.Slice(12, CasterRows), sunInputs[5], casters);
+            Vector4 sun = rawUniforms[7];
+            var projected = new Vector2(32 * (sun.X - sun.Y), 16 * (sun.X + sun.Y) - 40 * sun.Z);
+            var sweep = -projected * (rawUniforms[12 + MaxLamps + 1].Z * (sun.W + 0.2f));
+            SetCasterCoverage(rawUniforms[UniformVec4Count..], sunInputs[5], casters, sweep);
             render.DrawFullscreenPass(
                 Assets + "sunShadow.frag",
                 raw,
                 PluginBlendMode.Opaque,
                 loadTarget: false,
                 sunInputs,
-                sunUniforms,
+                MemoryMarshal.AsBytes(rawUniforms),
                 linearSamplerMask: 1u << 8,
                 scissors: rawScissors);
 
@@ -1724,12 +1793,13 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 _view.InvalidateLighting();
 
             var heightMap = render.AcquireSceneBuffer(SceneBufferKind.LotHeightMap);
-            var footMap = render.AcquireSceneBuffer(SceneBufferKind.LotFootHeightMap);
             var worldDepth = render.AcquireSceneBuffer(SceneBufferKind.WorldShadowDepth);
             var worldBackDepth = render.AcquireSceneBuffer(SceneBufferKind.WorldShadowBackDepth);
-            var indoorMask = render.AcquireSceneBuffer(SceneBufferKind.IndoorArchitectureMask);
+            var indoorMask = render.AcquireSceneBuffer(SceneBufferKind.IndoorArchitectureCells);
             var overheadMap = render.AcquireSceneBuffer(SceneBufferKind.OverheadMap);
             var voxelMap = render.AcquireSceneBuffer(SceneBufferKind.VoxelMap);
+            var contactMap = render.AcquireSceneBuffer(voxelMap.Width > 1
+                ? SceneBufferKind.VoxelShadowColumns : SceneBufferKind.LotFootHeightMap);
             var sceneryDepth = render.AcquireSceneBuffer(SceneBufferKind.WorldSceneryShadowDepth);
             var emptyColor = render.AcquireSceneBuffer(SceneBufferKind.EmptyTransparent);
             var builtSurface = render.AcquireSceneBuffer(SceneBufferKind.BuiltSurface);
@@ -1742,7 +1812,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 int camTilesY = (scene.CameraOrientation & 1) == 0 ? scene.LotHeight : scene.LotWidth;
                 int margin = scene.LotHeightFrame.HasValue ? (int)MathF.Round(scene.LotHeightFrame.Value.W) : 0;
                 int bandH = camTilesY > 0 ? camTilesY + 2 * margin : indoorMask.Width;
-                int stories = indoorMask.Width > 1 ? Math.Clamp(indoorMask.Height / Math.Max(1, 5 * bandH), 1, 16) : 1;
+                int stories = indoorMask.Width > 1 ? Math.Clamp(indoorMask.Height / Math.Max(1, 2 * bandH), 1, 16) : 1;
                 int cols = Math.Min(stories, 4);
                 int rows = Math.Max(1, (stories + 3) / 4);
                 int sliceW = Math.Clamp(camTilesX * 4, 16, 512);
@@ -2065,7 +2135,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 groundDepth,
                 heightMap,
                 indoorMask,
-                footMap,
+                contactMap,
                 pavingMargin > 0 ? render.AcquireSceneBuffer(SceneBufferKind.SurroundingsSurfaceMask) : liftMap,
                 overheadMap,
                 worldDepth,
@@ -2081,13 +2151,17 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             string ambientShader = scene.DebugViewMode == 0 && hasHeightFrame
                 ? Assets + "ambient.frag"
                 : Assets + "ambientDebug.frag";
+            Span<Vector4> ambientUniforms = stackalloc Vector4[UniformVec4Count + CasterRows + LampGridSize];
+            uniforms.CopyTo(ambientUniforms);
+            SetCasterCoverage(ambientUniforms.Slice(UniformVec4Count, CasterRows), worldDepth, render.WorldShadowCasterBounds, pad: 8);
+            SetLampCoverage(ambientUniforms[^LampGridSize..], uniforms.Slice(12, boundLamps), uniforms[0], scene.CanvasSize, baseLampReach);
             render.DrawFullscreenPass(
                 ambientShader,
                 term,
                 PluginBlendMode.Opaque,
                 loadTarget: (scene.DebugViewMode > 1) || !ambScissors.IsEmpty,
                 ambientInputs,
-                uniformBytes,
+                MemoryMarshal.AsBytes(ambientUniforms),
                 linearSamplerMask: (1u << 10) | (1u << 12) | (1u << 13),
                 scissors: ambScissors);
             _view.TermVersion[_view.ActiveAmbSlot] = ++_termWriteClock;

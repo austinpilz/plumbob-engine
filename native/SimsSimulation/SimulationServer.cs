@@ -395,6 +395,10 @@ internal sealed partial class SimulationServer
             if (target.ObjectById(parameters[0]) is XPerson first && target.ObjectById(parameters[1]) is XPerson second)
                 plugins.NotifyBabyParents(callee.Id, first.Id, second.Id);
         };
+        target.AllowsCookingAppliance = (art, appliance) =>
+            ReferenceEquals(world, target) ? plugins?.AllowsCookingAppliance(art, appliance) : null;
+        target.SelectProductArt = (actor, source, art, product) =>
+            ReferenceEquals(world, target) ? plugins?.SelectProductArt(actor, source, art, product) ?? 0 : 0;
         target.GlobalSubroutineInterceptor = (subroutineId, caller, stackObjectId, _) =>
         {
             if (!ReferenceEquals(world, target) || plugins is null || pluginWorld is null || !plugins.InterceptsGlobalCall(subroutineId))

@@ -2001,7 +2001,7 @@ internal sealed partial class LiveController
             && (Ui.Build.TerrainMode is not null
                 || (Ui.Build.Kind == BuildCatalogPage.CatalogKind.WallStyle && !IsFoundationTool)
                 || Ui.Build.Kind == BuildCatalogPage.CatalogKind.Wall);
-        Renderer.DrawsLot = Ui.ShowsLot;
+        Renderer.DrawsLot = Ui.DrawsLot;
         UpdateFinishPreview();
         UpdateHoverHighlight();
         SyncFamilyPortraits();

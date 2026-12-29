@@ -74,23 +74,24 @@ internal sealed partial class AvatarSceneGeometry
             Matrix4x4.CreateTranslation(PaperGripCenter(grip));
     }
 
-    private static void LeanIntoReach(Skeleton skeleton, BonePose[] pose, int upper, int lower, int wrist, Vector3 goal)
+    private static void LeanIntoReach(Skeleton skeleton, BonePose[] pose, int upper, int lower, int wrist, Vector3 goal,
+        string joint = "SPINE")
     {
         var index = GetSkeletonInfo(skeleton).IndexByNameIgnoreCase;
-        if (!index.TryGetValue("SPINE", out var spine) || !index.TryGetValue(pose[spine].Parent, out var parent)) return;
+        if (!index.TryGetValue(joint, out var pivotBone) || !index.TryGetValue(pose[pivotBone].Parent, out var parent)) return;
         var shoulder = pose[upper].WorldTranslation;
         var elbow = pose[lower].WorldTranslation;
         var length = Vector3.Distance(shoulder, elbow) + Vector3.Distance(elbow, pose[wrist].WorldTranslation);
         var reach = goal - shoulder;
         var gap = reach.Length() - length + .018f;
         if (gap <= 0) return;
-        var pivot = shoulder - pose[spine].WorldTranslation;
+        var pivot = shoulder - pose[pivotBone].WorldTranslation;
         var axis = Vector3.Cross(pivot, Vector3.Normalize(reach));
         var radius = axis.Length();
         if (radius < .01f) return;
         var bend = Quaternion.CreateFromAxisAngle(axis / radius, MathF.Min(.21f, gap / radius));
-        var world = bend * pose[spine].WorldRotation;
-        pose[spine] = pose[spine] with { LocalRotation = Quaternion.Conjugate(world) * pose[parent].WorldRotation };
+        var world = bend * pose[pivotBone].WorldRotation;
+        pose[pivotBone] = pose[pivotBone] with { LocalRotation = Quaternion.Conjugate(world) * pose[parent].WorldRotation };
         Pose.ApplyHeadAdjustment(skeleton, pose, 0, pose);
     }
 

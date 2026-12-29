@@ -35,6 +35,9 @@ public static class FindBestObjectForFunctionPrimitive
         }
         var matchRoom = (flags & FlagSameRoom) != 0 ? (owner ?? me)[ObjectData.Room] : (short)0;
 
+        var product = selector is 1 or 10 && me is XPerson cook ? cook.CurrentActionRecord?.Owner : null;
+        var recipe = product?.ProductArt ?? 0;
+        var serving = selector == 10 && recipe != 0 && product?.TypeRecord?.Key == 0x15866694;
         XObject? best = null;
         var bestScore = 0f;
         // Snapshots the candidate set before evaluation because running a candidate's check script can add
@@ -48,6 +51,11 @@ public static class FindBestObjectForFunctionPrimitive
             if (selector == ClassSelector)
             {
                 if (candidate[ObjectData.Category] != ClassSearchValue) continue;
+                me[ObjectData.FunctionScore] = ClassScore;
+            }
+            else if (selector == 1 && recipe != 0 && candidate.TypeRecord?.Key == ProductBaking.Oven)
+            {
+                if (!ProductBaking.Available(world, me, candidate, recipe)) continue;
                 me[ObjectData.FunctionScore] = ClassScore;
             }
             else
@@ -64,10 +72,22 @@ public static class FindBestObjectForFunctionPrimitive
                     me[ObjectData.FunctionScore] = basePoints;
                     if (basePoints == 0) continue;
                 }
+                if (selector == 1 && recipe != 0 &&
+                    (candidate.Position.Height != me.Position.Height || candidate[ObjectData.RepairState] != 0 ||
+                     world.AllowsCookingAppliance?.Invoke(recipe, unchecked((uint)(candidate.TypeRecord?.Key ?? 0))) == false)) continue;
                 if (check != 0 && (!RunCheck(context, candidate, check) || me[ObjectData.FunctionScore] == 0)) continue;
             }
             var points = me[ObjectData.FunctionScore];
             var score = Score(me, candidate, points, selector);
+            if (serving && candidate[ObjectData.EatingSurfaceValue] > 0 &&
+                candidate[ObjectData.PrepValue] == 0 && candidate.Position.Height == me.Position.Height)
+            {
+                if (candidate.Slots.Count <= 1 || candidate.Slots[1] != 0) continue;
+                score += ClassScore + Math.Max(0, ClassScore - candidate[ObjectData.EatingSurfaceValue]);
+                if (world.MultiTileMembers(candidate).Any(part => part.Slots.Count > 1 && part.Slots[1] != 0 &&
+                    world.ObjectByStackObject(part, part.Slots[1]) is { ProductArt: > 0, TypeRecord.Key: 0x15866694 }))
+                    score += ClassScore;
+            }
             if (bestScore < score)
             {
                 bestScore = (float)score;

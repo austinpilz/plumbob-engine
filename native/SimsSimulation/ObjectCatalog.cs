@@ -619,6 +619,16 @@ internal static class ObjectCatalog
             }
         }
         if (chosen is not { } result) return null;
+        return FitIcon(result, maxWidth, maxHeight, twoStateCatalogSheet);
+    }
+
+    internal static byte[]? ProductIcon(ObjectEntry item, ushort group) =>
+        item.File.Find(ResourceType.Dgrp, group) is { } drawing &&
+        RenderGroups(item.File, [(drawing, 0, 0)], 4, 3, false) is { } bitmap
+            ? FitIcon(bitmap, 40, 40, false) : null;
+
+    private static byte[] FitIcon((int Width, int Height, byte[] Canvas) result, int maxWidth, int maxHeight, bool twoStateCatalogSheet)
+    {
         var (widthOut, heightOut, canvas) = result;
         var scale = Math.Min(1f, Math.Min(maxWidth / (float)widthOut, maxHeight / (float)heightOut));
         var outWidth = Math.Max(1, (int)Math.Round(widthOut * scale));

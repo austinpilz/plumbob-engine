@@ -23,7 +23,10 @@ void main() {
 
     float ambScale = ambient.extent.w > 0.5 ? ambient.extent.w : 1.0;
     float scale = max(ambient.view.z, 0.25);
-    float strideAo = max(1.0, scale / ambScale);
+    float density = scale / ambScale;
+    float strideAo = max(1.0, density);
+    float radius = clamp(density, 0.5, 1.0);
+    float falloff = 1.0 / (4.2 * radius * radius);
     vec2 checkSpan = vec2(2.5 * strideAo) * invAoSize;
     float c0 = texture(aoRawMap, uv).r;
     float c1 = texture(aoRawMap, uv + vec2(-checkSpan.x, -checkSpan.y)).r;
@@ -62,7 +65,7 @@ void main() {
             vec2 sceneOff = vec2(float(ox), float(oy));
             float r2 = dot(sceneOff, sceneOff);
             if (r2 > 10.5) continue;
-            float gW = exp(-r2 / 4.2);
+            float gW = exp(-r2 * falloff);
             if (ox == 0 && oy == 0) {
                 sum += c0 * gW;
                 wSum += gW;

@@ -107,6 +107,9 @@ internal sealed partial class AvatarSceneGeometry
         public readonly int[]? BoneIndices = boneIndices;
         public readonly string? MissingBoneName = missingBoneName;
         public readonly Vector3[]? Normals = normals;
+        public Mesh? Rounded;
+        public MeshVertex[]? Maternity;
+        public float? WaistDepth;
     }
 
     private sealed class MeshBindingLayout
@@ -416,7 +419,9 @@ internal sealed partial class AvatarSceneGeometry
             if (normalizedExtra.Length > 0 && !normalizedExtra.Equals("NONE", StringComparison.OrdinalIgnoreCase) &&
                 seenExtraParts.Add(normalizedExtra))
             {
-                AddPair(extraPart, RoleExtra);
+                var replacement = portrait || headMeshes is not null ? null : SocialGestures.ObjectAccessory(registry, person, normalizedExtra);
+                if (replacement == "NONE") continue;
+                AddPair(replacement != null && appearances.ContainsKey(replacement) ? (replacement, string.Empty) : extraPart, RoleExtra);
             }
         }
         if (extraPartStart == 0 && appearances.Count > 0)
@@ -663,9 +668,12 @@ internal sealed partial class AvatarSceneGeometry
             ? bodyStrings[4]
             : "Top";
         var headAttachmentBone = FindBoneIgnoreCase(headAttachmentBoneName) ?? head;
+        var underQuilt = headMeshes is null && UnderQuilt(person, subTickAlpha);
         if (headAttachmentBone is { } attachmentBone)
         {
-            var headAttachmentRoot = Vector3.Transform(Pose.RegistrationTranslation(attachmentBone, headAttachmentSuffix), rootTransform);
+            var anchor = Pose.RegistrationTranslation(attachmentBone, headAttachmentSuffix);
+            if (underQuilt) anchor.Z = .45f;
+            var headAttachmentRoot = Vector3.Transform(anchor, rootTransform);
             activePersonState.HeadAttachmentPosition = AvatarCoordinates.ToLot(headAttachmentRoot);
         }
         var handBoneName = bodyStrings is { Count: > 5 } && !string.IsNullOrWhiteSpace(bodyStrings[5])
@@ -677,14 +685,20 @@ internal sealed partial class AvatarSceneGeometry
         var hand = FindBoneIgnoreCase(handBoneName) ?? FindBoneIgnoreCase("R_HAND");
         if (hand is { } handBone)
         {
-            var handRoot = Vector3.Transform(Pose.RegistrationTranslation(handBone, handSuffix), rootTransform);
+            var grip = Pose.RegistrationTranslation(handBone, handSuffix);
+            if (SimulationWorld.RetrievingBakingTin(person)) grip = BakingTinGrip(person, handBone.WorldTranslation, grip);
+            var handRoot = Vector3.Transform(grip, rootTransform);
             activePersonState.HandPosition = AvatarCoordinates.ToLot(handRoot);
         }
         var leftHand = FindBoneIgnoreCase("L_HAND");
         if (leftHand is { } leftHandBone)
         {
-            var leftHandRoot = Vector3.Transform(Pose.RegistrationTranslation(leftHandBone, handSuffix), rootTransform);
+            var grip = Pose.RegistrationTranslation(leftHandBone, handSuffix);
+            var leftHandRoot = Vector3.Transform(grip, rootTransform);
             activePersonState.LeftHandPosition = AvatarCoordinates.ToLot(leftHandRoot);
+            if (SimulationWorld.LoadingBakingTin(person))
+                activePersonState.HandPosition = AvatarCoordinates.ToLot(Vector3.Transform(
+                    BakingTinGrip(person, leftHandBone.WorldTranslation, grip), rootTransform));
         }
         else
         {
@@ -718,9 +732,12 @@ internal sealed partial class AvatarSceneGeometry
         var censorMaxY = float.MinValue;
         var censorMinDepth = float.MaxValue;
 
+        var maternitySize = person.MaternityStage >= 2 && headMeshes is null ? MaternitySize(person, subTickAlpha) : 0f;
+        if (!worldSpace && underQuilt) resolved.Clear();
         foreach (var (appearance, _, bindings, isExtraPart) in resolved)
-        foreach (var (outfitBinding, mesh, texture) in bindings)
+        foreach (var (outfitBinding, original, texture) in bindings)
         {
+            var mesh = original;
             var censorThisBinding = rawCensorFlags != 0 &&
                 (fullBodyCensor || (needsSource is null && outfitBinding.Integers.Length > 0 && (outfitBinding.Integers[0] & censorMask) != 0));
             if (mesh.Faces.Count * 3 > 250_000) throw new InvalidDataException($"Sim {person.Id} avatar mesh exceeds the scene vertex limit");
@@ -733,11 +750,19 @@ internal sealed partial class AvatarSceneGeometry
                 throw new InvalidDataException($"Sim {person.Id} skeleton {skeleton.Name} has no mesh bone {skeletonMap.MissingBoneName}");
             }
 
+            if (maternitySize > 0 && !isExtraPart && mesh.Faces.Count < 20_000)
+            {
+                mesh = skeletonMap.Rounded ??= RoundTorso(mesh, skeleton, meshLayout, meshBoneToSkeleton);
+                meshLayout = GetMeshLayout(mesh);
+                skeletonMap = meshLayout.ResolveSkeleton(mesh, skeleton);
+            }
             var boneForVertex = meshLayout.BoneForVertex;
             var blendBoneForVertex = meshLayout.BlendBoneForVertex;
             var blendWeightForVertex = meshLayout.BlendWeightForVertex;
             var blendVertexForVertex = meshLayout.BlendVertexForVertex;
             var skinNormals = isExtraPart || headMeshes is not null ? null : skeletonMap.Normals;
+            var maternity = maternitySize > 0 && skinNormals != null
+                ? skeletonMap.Maternity ??= MaternityShape(mesh, skeleton, meshLayout, meshBoneToSkeleton, skinNormals) : null;
             var vertexCount = mesh.TextureCoordinates.Count;
             var needHeadPose = headBindings is not null && headBindings.Contains(mesh);
             var projected = s_projectedScratch;
@@ -776,19 +801,30 @@ internal sealed partial class AvatarSceneGeometry
             {
                 var matrix = boneMatrices[meshBoneToSkeleton[boneForVertex[vertexIndex]]];
                 var source = mesh.Vertices[vertexIndex];
-                var position = Vector3.Transform(source.Position, matrix);
-                var normal = Vector3.TransformNormal(skinNormals?[vertexIndex] ?? source.Normal, matrix);
+                var localPosition = source.Position;
+                var localNormal = skinNormals?[vertexIndex] ?? source.Normal;
+                if (maternity != null)
+                {
+                    localPosition += maternity[vertexIndex].Position * maternitySize;
+                    localNormal += maternity[vertexIndex].Normal * maternitySize;
+                }
+                var position = Vector3.Transform(localPosition, matrix);
+                var normal = Vector3.TransformNormal(localNormal, matrix);
                 var blendBone = blendBoneForVertex[vertexIndex];
                 if (blendBone >= 0)
                 {
                     var blendMatrix = boneMatrices[meshBoneToSkeleton[blendBone]];
-                    var blendSource = mesh.Vertices[blendVertexForVertex[vertexIndex]];
-                    var blendPosition = Vector3.Transform(blendSource.Position, blendMatrix);
+                    var blendIndex = blendVertexForVertex[vertexIndex];
+                    var blendSource = mesh.Vertices[blendIndex].Position;
+                    if (maternity != null) blendSource += maternity[blendIndex].Position * maternitySize;
+                    var blendPosition = Vector3.Transform(blendSource, blendMatrix);
                     var blendWeight = blendWeightForVertex[vertexIndex];
                     position = Vector3.Lerp(position, blendPosition, blendWeight);
                     if (skinNormals is not null)
                     {
-                        var blendNormal = Vector3.TransformNormal(skinNormals[blendVertexForVertex[vertexIndex]], blendMatrix);
+                        var blendLocal = skinNormals[blendIndex];
+                        if (maternity != null) blendLocal += maternity[blendIndex].Normal * maternitySize;
+                        var blendNormal = Vector3.TransformNormal(blendLocal, blendMatrix);
                         normal = Vector3.Lerp(normal, blendNormal, blendWeight);
                     }
                 }
@@ -1786,6 +1822,16 @@ internal sealed partial class AvatarSceneGeometry
 
     internal Vector3? HeadAttachmentPosition(XPerson person) => TryStateFor(person)?.HeadAttachmentPosition;
 
+    private static Vector3 BakingTinGrip(XPerson person, Vector3 wrist, Vector3 palm)
+    {
+        // The installed baker grips the rim off center. The pan runs straight on the rack.
+        var rack = new Vector3(0, 3.8f, 2.4f);
+        if (SimulationWorld.BakingTinOnRack(person)) return rack;
+        var reach = Math.Clamp((wrist.Z - 1.05f) / 1.28f, 0f, 1f);
+        rack.Z = Math.Min(wrist.Z, rack.Z);
+        return Vector3.Lerp(palm, rack, reach * reach * (3 - 2 * reach));
+    }
+
     internal Vector3? HandPosition(XPerson person) => TryStateFor(person)?.HandPosition;
 
     internal Vector3? LeftHandPosition(XPerson person) => TryStateFor(person)?.LeftHandPosition;
@@ -1985,7 +2031,7 @@ internal sealed partial class AvatarSceneGeometry
             var weight = playback.EvaluatePracticeWeight(person.AnimatorMilliseconds, subTickAlpha);
             var scratch = PoseScratch(skeleton.Bones.Count);
             var sampled = source.SampleBase(skeleton, playback, sampleFrame, basis, weight, scratch);
-            return SocialGestures.Apply(person, playback, source, sampleFrame, weight, skeleton, sampled, scratch, subTickAlpha);
+            return SocialGestures.Apply(person, playback, source, sampleFrame, weight, skeleton, sampled, scratch, subTickAlpha, registry);
         }
     }
 
@@ -2051,7 +2097,7 @@ internal sealed partial class AvatarSceneGeometry
                     continue;
                 var weight = practice.EvaluatePracticeWeight(person.AnimatorMilliseconds);
                 pose = animSource.SampleBase(skeleton, practice, practice.Frame, pose, weight);
-                pose = SocialGestures.Apply(person, practice, animSource, practice.Frame, weight, skeleton, pose, null);
+                pose = SocialGestures.Apply(person, practice, animSource, practice.Frame, weight, skeleton, pose, null, registry: registry);
             }
             return pose[boneIndex].WorldTranslation;
         }

@@ -278,6 +278,7 @@ public sealed partial class SimulationWorld
             var bytes = types.Write(typesBody[0] != 0, System.Text.Encoding.ASCII.GetString(typesBody[8..12]), SavedObjectTypes.Values.ToArray());
             updated = updated.WithChunkDataResized(typesChunk.Type, typesChunk.Id, bytes);
         }
+        updated = WriteProductArt(updated, overrides.Keys);
         return (WriteRecolours(updated, overrides.Keys), overrides.Count);
     }
 

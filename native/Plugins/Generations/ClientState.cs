@@ -36,7 +36,7 @@ public sealed partial class GenerationsPlugin
             grownUpText is null ? null : new GrownUp(grownUpSequence, grownUpText),
             shown is null
                 ? null
-                : $"{shown.Name}\n{AgeLabel(people[shown.Guid])}{(aging ? "\n" + NextBirthday(people[shown.Guid], shown.StageEnd - shown.Days) : "")}", neglectSequence);
+                : $"{shown.Name}\n{AgeLabel(people[shown.Guid])}{(aging ? "\n" + NextBirthday(people[shown.Guid], shown.StageEnd - shown.Days) : "")}" + MaternityStatus(people[shown.Guid]), neglectSequence);
         var json = JsonSerializer.Serialize(state);
         if (json == lastPublished) return;
         lastPublished = json;

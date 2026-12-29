@@ -199,6 +199,13 @@ internal static partial class RouteExecutor
             slot.Flags = (slot.Flags & ~255u) | alternate;
             goal = SelectDestination(world, person, anchor, slot, stack);
         }
+        if (goal is null && person.CurrentActionRecord?.Owner is { ProductArt: > 0, TypeRecord.Key: 0x15866694 } platter &&
+            world.ReachAcrossTable(anchor, platter, slot) is { } reach &&
+            SelectDestination(world, person, anchor, reach, stack) is { } across)
+        {
+            slot = reach;
+            goal = across;
+        }
         if (goal is null && person[PersonData.Sitting] == 1 &&
             ResolveSeatedContainer(world, person) is { } currentSeat &&
             SimulationWorld.HasFunction(currentSeat, 0x1a))

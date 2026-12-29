@@ -5,7 +5,9 @@ namespace SimsSDL;
 
 public sealed partial class LotRenderer
 {
-    private byte[]? _boundsVoxelPixels;
+    private GPUTexture? _voxelBoundsSource;
+    private GPUTexture? _voxelShadowColumns;
+    private readonly List<Vector4> _worldShadowCasterBounds = [];
     private Vector4 _cachedVoxelBounds = new(1e6f, 1e6f, -1e6f, -1e6f);
     private Vector2 _cachedVoxelZBounds = new(1e6f, -1e6f);
     private byte[]? _boundsOverheadPixels;
@@ -16,8 +18,7 @@ public sealed partial class LotRenderer
 
     public void InvalidateShaderCaches()
     {
-        _worldShadowKey = string.Empty;
-        _worldShadowStaticKey = string.Empty;
+        _worldShadowStaticKey = null;
         _groundDepthCacheKey = default;
         _simMaskCacheKey = default;
         _depthSpriteColorCacheKey = default;
@@ -66,16 +67,20 @@ public sealed partial class LotRenderer
         return hash == 0 ? 1UL : hash;
     }
 
-    private void UpdateSceneEnvironmentMaps(LotScene scene)
+    private void UpdateIndoorMask(LotScene scene)
     {
         if (BuildIndoorMaskBytes(scene) is var (imCols, imRows, imBytes))
         {
             ulong imHash = ComputeFastByteHash(imBytes);
             if (_indoorMask is null || _uploadedIndoorWidth != imCols || _uploadedIndoorHeight != imRows || _uploadedIndoorHash != imHash)
             {
+                int stories = IndoorStories(scene);
+                int rows = imRows / (5 * stories);
+                byte[] cells = PackIndoorCells(imCols, rows, imBytes);
                 Retire(_indoorMask);
-                IReadOnlyList<GPUTexture> uploaded = GPU.UploadTextures([(imCols, imRows, true, imBytes)]);
-                _indoorMask = uploaded.Count > 0 ? uploaded[0] : null;
+                Retire(_indoorCells);
+                _indoorMask = GPU.UploadTextures([(imCols, imRows, true, imBytes)])[0];
+                _indoorCells = GPU.UploadDataTexture(imCols, 2 * stories * rows, cells);
                 _uploadedIndoorWidth = imCols;
                 _uploadedIndoorHeight = imRows;
                 _uploadedIndoorHash = imHash;
@@ -84,75 +89,37 @@ public sealed partial class LotRenderer
         else if (_indoorMask is not null)
         {
             Retire(_indoorMask);
+            Retire(_indoorCells);
             _indoorMask = null;
+            _indoorCells = null;
             _uploadedIndoorWidth = 0;
             _uploadedIndoorHeight = 0;
             _uploadedIndoorHash = 0;
         }
-
-        if (scene.OverheadMap is { } ohMap)
-        {
-            ulong ohHash = ComputeFastByteHash(ohMap.Pixels);
-            if (_overheadMap is null || _uploadedOverheadWidth != ohMap.Width || _uploadedOverheadHeight != ohMap.Height || _uploadedOverheadHash != ohHash)
-            {
-                Retire(_overheadMap);
-                _overheadMap = GPU.UploadDataTexture(ohMap.Width, ohMap.Height, ohMap.Pixels);
-                _uploadedOverheadWidth = ohMap.Width;
-                _uploadedOverheadHeight = ohMap.Height;
-                _uploadedOverheadHash = ohHash;
-            }
-        }
-        else if (_overheadMap is not null)
-        {
-            Retire(_overheadMap);
-            _overheadMap = null;
-            _uploadedOverheadWidth = 0;
-            _uploadedOverheadHeight = 0;
-            _uploadedOverheadHash = 0;
-        }
-
-        if (scene.VoxelMap is { } vxMap)
-        {
-            bool sameRef = ReferenceEquals(_uploadedVoxelPixels, vxMap.Pixels)
-                && _voxelMap is not null
-                && _uploadedVoxelWidth == vxMap.Width
-                && _uploadedVoxelHeight == vxMap.Height;
-            if (!sameRef)
-            {
-                ulong vxHash = ComputeFastByteHash(vxMap.Pixels);
-                if (_voxelMap is null || _uploadedVoxelWidth != vxMap.Width || _uploadedVoxelHeight != vxMap.Height || _uploadedVoxelHash != vxHash)
-                {
-                    Retire(_voxelMap);
-                    _voxelMap = GPU.UploadDataTexture(vxMap.Width, vxMap.Height, vxMap.Pixels);
-                    _uploadedVoxelWidth = vxMap.Width;
-                    _uploadedVoxelHeight = vxMap.Height;
-                    _uploadedVoxelHash = vxHash;
-                }
-            }
-        }
-        else if (_voxelMap is not null)
-        {
-            Retire(_voxelMap);
-            _voxelMap = null;
-            _uploadedVoxelWidth = 0;
-            _uploadedVoxelHeight = 0;
-            _uploadedVoxelHash = 0;
-        }
     }
 
-    private GPUTexture? MakeOverheadMap(LotScene scene) =>
-        scene.OverheadMap is { } map ? GPU.UploadDataTexture(map.Width, map.Height, map.Pixels) : null;
-
-    private GPUTexture? MakeIndoorMask(LotScene scene)
+    private void UpdateSceneEnvironmentMaps(LotScene scene)
     {
-        if (BuildIndoorMaskBytes(scene) is not var (cols, rows, bytes))
-            return null;
-        IReadOnlyList<GPUTexture> uploaded = GPU.UploadTextures([(cols, rows, true, bytes)]);
-        return uploaded.Count > 0 ? uploaded[0] : null;
+        UpdateIndoorMask(scene);
+        UpdateEnvironmentTexture(scene.OverheadMap, ref _uploadedOverhead, ref _overheadMap);
+        UpdateEnvironmentTexture(scene.VoxelMap, ref _uploadedVoxels, ref _voxelMap);
     }
 
-    private GPUTexture? MakeVoxelMap(LotScene scene) =>
-        scene.VoxelMap is { } map ? GPU.UploadDataTexture(map.Width, map.Height, map.Pixels) : null;
+    internal static bool SameEnvironmentMap(LotScene.OverheadMapData? previous, LotScene.OverheadMapData? next) =>
+        ReferenceEquals(previous, next) ||
+        (previous is not null && next is not null && previous.Width == next.Width && previous.Height == next.Height &&
+         previous.SamplesPerTile == next.SamplesPerTile && previous.Pixels.AsSpan().SequenceEqual(next.Pixels));
+
+    private void UpdateEnvironmentTexture(LotScene.OverheadMapData? map, ref LotScene.OverheadMapData? uploaded, ref GPUTexture? texture)
+    {
+        if (!SameEnvironmentMap(uploaded, map))
+        {
+            var next = map is null ? null : GPU.UploadDataTexture(map.Width, map.Height, map.Pixels);
+            Retire(texture);
+            texture = next;
+        }
+        uploaded = map;
+    }
 
     private GPUTexture EmptyOverheadMap()
     {
@@ -193,6 +160,79 @@ public sealed partial class LotRenderer
     private (int Columns, int Rows, byte[] Bytes)? BuildIndoorMaskBytes(LotScene scene) =>
         BuildIndoorMaskBytes(scene, (int)_heightMargin, out _indoorBase);
 
+    private static int IndoorStories(LotScene scene) => Math.Clamp(scene.Stories ?? 2, 2, LotScene.MaxSupportedStories);
+
+    // Keep the two RGBA bands in sync with lotSurface.glsl and the seven-tile window search in windowLight.glsl.
+    internal static byte[] PackIndoorCells(int width, int height, ReadOnlySpan<byte> mask)
+    {
+        int area = width * height;
+        int plane = mask.Length / 5;
+        int edges = plane * 4;
+        byte[] cells = new byte[edges * 2];
+        const int radius = 3;
+        const byte hasDiagonalRoom = 1, hasRoom = 2, hasWindowEdge = 4, hasWall = 8;
+        for (int i = 3; i < area * 4; i += 4) cells[i] = 0xF0;
+        for (int i = 0; i < plane; i++)
+        {
+            int at = i * 4;
+            byte room = mask[i];
+            byte parts = mask[2 * plane + i];
+            byte walls = mask[3 * plane + i];
+            byte fences = mask[4 * plane + i];
+            cells[at] = room;
+            cells[at + 1] = mask[plane + i];
+            cells[at + 2] = parts;
+            cells[edges + at] = walls;
+            cells[edges + at + 1] = fences;
+
+            int tile = i % area;
+            int flags = tile * 4 + 3;
+            if (room != 0 || (parts & 15) != 0 || walls != 0 || fences != 0) cells[flags] &= 15;
+            if (room >= 2)
+            {
+                cells[flags] |= hasRoom;
+                if ((parts & 7) != 0) cells[flags] |= hasDiagonalRoom;
+            }
+            if (walls != 0) cells[flags] |= hasWall;
+            if ((room & 1) == 0 && (fences & 0xC0) == 0) continue;
+            int x = tile % width, y = tile / width;
+            cells[flags] |= hasWindowEdge;
+            if ((fences & 0x40) != 0 && x > 0) cells[flags - 4] |= hasWindowEdge;
+            if ((fences & 0x80) != 0 && y > 0) cells[flags - width * 4] |= hasWindowEdge;
+            if (i >= area) continue;
+            for (int dx = Math.Max(-radius, -x); dx <= Math.Min(radius, width - x - 1); dx++)
+            {
+                int row = edges + (tile + dx) * 4;
+                cells[row + 2] |= (byte)(1 << (radius - dx));
+                for (int dy = Math.Max(-radius, -y); dy <= Math.Min(radius, height - y - 1); dy++)
+                    cells[row + dy * width * 4 + 3] |= (byte)(1 << (radius - dy));
+            }
+        }
+        // Ground alpha stores the nearest occupied tile on any story in its high nibble (lotSurface.glsl).
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int dir = pass == 0 ? 1 : -1;
+            for (int i = 0; i < area; i++)
+            {
+                int tile = dir > 0 ? i : area - i - 1;
+                int at = tile * 4 + 3;
+                int distance = cells[at] >> 4;
+                if (distance == 0) continue;
+                int x = i % width;
+                if (x != 0) distance = Math.Min(distance, 1 + (cells[at - dir * 4] >> 4));
+                if (i >= width)
+                {
+                    int above = at - dir * width * 4;
+                    distance = Math.Min(distance, 1 + (cells[above] >> 4));
+                    if (x != 0) distance = Math.Min(distance, 1 + (cells[above - dir * 4] >> 4));
+                    if (x + 1 < width) distance = Math.Min(distance, 1 + (cells[above + dir * 4] >> 4));
+                }
+                cells[at] = (byte)((cells[at] & 15) | distance << 4);
+            }
+        }
+        return cells;
+    }
+
     // Packs 5 * stories bands into R8 indoorMap: rooms/windows, floor altitudes,
     // half-tile/road/cement, solid wall edges, and fence/railing edges.
     internal static (int Columns, int Rows, byte[] Bytes)? BuildIndoorMaskBytes(LotScene scene, int margin, out float indoorBase)
@@ -207,7 +247,7 @@ public sealed partial class LotRenderer
         int orientation = ((scene.CameraOrientation ?? 0) % 4 + 4) % 4;
         int columns = (orientation % 2 == 0 ? width : height) + 2 * margin;
         int rows = (orientation % 2 == 0 ? height : width) + 2 * margin;
-        int stories = Math.Clamp(Math.Max(2, scene.Stories ?? 2), 2, LotScene.MaxSupportedStories);
+        int stories = IndoorStories(scene);
         int bandStride = rows * columns;
         int catAltitudes = stories * bandStride;
         int catHalves = 2 * stories * bandStride;
@@ -548,42 +588,33 @@ public sealed partial class LotRenderer
         return (shadowViewport, shadowCanvas, shadowZoom);
     }
 
-    private unsafe ((GPUTexture Texture, Vector4? Frame) HeightMap, (GPUTexture Texture, Vector4? Frame) FootMap, GPUTexture WorldDepth, GPUTexture WorldBackDepth, SimsSDL.Core.SceneViewport? WorldViewport) EnsureWorldShadowMaps(
+    private unsafe (GPUTexture Height, GPUTexture? Foot, GPUTexture Front, GPUTexture Back) EnsureWorldShadowMaps(
         nint command,
         GPUTexture screenDepth,
         SimsSDL.Core.SceneViewport screenViewport,
-        Vector2 screenCanvas)
+        Vector2 screenCanvas,
+        bool requireFoot)
     {
         if (Scene is not { } scene || ComputeWorldShadowProjection(scene) is not var (shadowViewport, shadowCanvas, shadowZoom))
         {
-            var hm = EncodeHeightMap(command, screenDepth, screenViewport, screenCanvas);
-            var fm = EncodeHeightMap(command, screenDepth, screenViewport, screenCanvas, feet: true);
-            return (hm, fm, screenDepth, screenDepth, null);
+            _worldShadowStaticKey = null;
+            var height = EncodeHeightMap(command, screenDepth, screenViewport, screenCanvas);
+            var foot = EncodeHeightMap(command, screenDepth, screenViewport, screenCanvas, feet: true);
+            return (height, foot, screenDepth, screenDepth);
         }
 
         int shadowW = (int)shadowCanvas.X;
         int shadowH = (int)shadowCanvas.Y;
-        var staticInputs = (scene.House, _sceneRevision, scene.CameraOrientation, ViewLevel, RoofsVisible, _worldStaticShadowSpriteSeq, shadowW, shadowH);
-        if (_worldShadowStaticKeyText is null || staticInputs != _worldShadowStaticKeyInputs)
+        bool dynamicOnly = _voxelMap is not null;
+        bool buildFoot = requireFoot || !dynamicOnly;
+        var staticKey = new WorldShadowKey(scene.House, _sceneRevision, scene.CameraOrientation, ViewLevel,
+            RoofsVisible, _worldStaticShadowSpriteSeq, shadowW, shadowH, _heightMargin, dynamicOnly, AntiAliasedSprites);
+        bool rebuildStatic = _worldShadowStaticKey != staticKey || _heightMapTexture is null
+            || (buildFoot && _footMapTexture is null);
+        if (!rebuildStatic && _worldShadowKeyAnimSeq == _worldShadowAnimSeq
+            && _worldShadowDepth is not null && _worldShadowBackDepth is not null)
         {
-            _worldShadowStaticKeyInputs = staticInputs;
-            _worldShadowStaticKeyText = $"{scene.House}:{_sceneRevision}:{scene.CameraOrientation}:{ViewLevel}:{RoofsVisible}:{_worldStaticShadowSpriteSeq}:{HeightTexelsPerTile:0.##}:{shadowW}x{shadowH}";
-            _worldShadowKeyText = null;
-        }
-        string staticKey = _worldShadowStaticKeyText;
-        if (_worldShadowKeyText is null || _worldShadowKeyAnimSeq != _worldShadowAnimSeq)
-        {
-            _worldShadowKeyAnimSeq = _worldShadowAnimSeq;
-            _worldShadowKeyText = $"{staticKey}:{_worldShadowAnimSeq}";
-        }
-        string key = _worldShadowKeyText;
-        if (_worldShadowDepth is not null
-            && _worldShadowBackDepth is not null
-            && _heightMapTexture is not null
-            && _footMapTexture is not null
-            && string.Equals(_worldShadowKey, key, StringComparison.Ordinal))
-        {
-            return ((_heightMapTexture, _worldHeightFrame), (_footMapTexture, _worldFootFrame), _worldShadowDepth, _worldShadowBackDepth, _worldShadowViewport);
+            return (_heightMapTexture!, _footMapTexture, _worldShadowDepth, _worldShadowBackDepth);
         }
 
         EventProfiler.RecordPass("host:worldShadow", (long)shadowW * shadowH);
@@ -592,142 +623,32 @@ public sealed partial class LotRenderer
             Retire(_worldShadowColor);
             _worldShadowColor = GPU.MakeTexture(shadowW, shadowH, GPUContext.ColorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
         }
-        if (_worldShadowDepth is null || _worldShadowDepth.Width != shadowW || _worldShadowDepth.Height != shadowH)
+
+        GPUTexture DepthTarget(GPUTexture? current)
         {
-            Retire(_worldShadowDepth);
-            _worldShadowDepth = GPU.MakeTexture(shadowW, shadowH, GPUContext.DepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-        }
-        if (_worldShadowBackDepth is null || _worldShadowBackDepth.Width != shadowW || _worldShadowBackDepth.Height != shadowH)
-        {
-            Retire(_worldShadowBackDepth);
-            _worldShadowBackDepth = GPU.MakeTexture(shadowW, shadowH, GPUContext.DepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-        }
-        if (_worldShadowStaticDepth is null || _worldShadowStaticDepth.Width != shadowW || _worldShadowStaticDepth.Height != shadowH)
-        {
-            Retire(_worldShadowStaticDepth);
-            _worldShadowStaticDepth = GPU.MakeTexture(shadowW, shadowH, GPUContext.DepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-            _worldShadowStaticKey = string.Empty;
-        }
-        if (_worldShadowStaticBackDepth is null || _worldShadowStaticBackDepth.Width != shadowW || _worldShadowStaticBackDepth.Height != shadowH)
-        {
-            Retire(_worldShadowStaticBackDepth);
-            _worldShadowStaticBackDepth = GPU.MakeTexture(shadowW, shadowH, GPUContext.DepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-            _worldShadowStaticKey = string.Empty;
+            if (current is not null && current.Width == shadowW && current.Height == shadowH) return current;
+            Retire(current);
+            return GPU.MakeTexture(shadowW, shadowH, GPUContext.DepthFormat,
+                SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
         }
 
-        var colorTarget = new SDL_GPUColorTargetInfo
-        {
-            texture = _worldShadowColor.Handle,
-            load_op = SDL_GPU_LOADOP_DONT_CARE,
-            store_op = SDL_GPU_STOREOP_DONT_CARE,
-        };
-
-        bool staticNeedsRebuild = _heightMapTexture is null
-            || _footMapTexture is null
-            || !string.Equals(_worldShadowStaticKey, staticKey, StringComparison.Ordinal);
-
-        if (staticNeedsRebuild)
-        {
-            var staticDepthTarget = new SDL_GPUDepthStencilTargetInfo
-            {
-                texture = _worldShadowStaticDepth.Handle,
-                clear_depth = 1f,
-                load_op = SDL_GPU_LOADOP_CLEAR,
-                store_op = SDL_GPU_STOREOP_STORE,
-                stencil_load_op = SDL_GPU_LOADOP_DONT_CARE,
-                stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
-            };
-            nint staticPass = SDL_BeginGPURenderPass(command, &colorTarget, 1, &staticDepthTarget);
-            if (staticPass == 0)
-                throw new SDLError("SDL_BeginGPURenderPass");
-            try
-            {
-                EncodeLot(
-                    staticPass,
-                    command,
-                    shadowCanvas,
-                    SDL_GPU_SAMPLECOUNT_1,
-                    deferTranslucentAvatars: true,
-                    zoomOverride: shadowZoom,
-                    skipTerrainAndRoads: true,
-                    viewportOverride: shadowViewport,
-                    shadowDepthOnly: true,
-                    shadowBackLayer: false,
-                    shadowFilter: ShadowItemFilter.StaticOnly);
-            }
-            finally
-            {
-                SDL_EndGPURenderPass(staticPass);
-            }
-
-            var staticBackDepthTarget = new SDL_GPUDepthStencilTargetInfo
-            {
-                texture = _worldShadowStaticBackDepth.Handle,
-                clear_depth = 0f,
-                load_op = SDL_GPU_LOADOP_CLEAR,
-                store_op = SDL_GPU_STOREOP_STORE,
-                stencil_load_op = SDL_GPU_LOADOP_DONT_CARE,
-                stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
-            };
-            nint staticBackPass = SDL_BeginGPURenderPass(command, &colorTarget, 1, &staticBackDepthTarget);
-            if (staticBackPass == 0)
-                throw new SDLError("SDL_BeginGPURenderPass");
-            try
-            {
-                EncodeLot(
-                    staticBackPass,
-                    command,
-                    shadowCanvas,
-                    SDL_GPU_SAMPLECOUNT_1,
-                    deferTranslucentAvatars: true,
-                    zoomOverride: shadowZoom,
-                    skipTerrainAndRoads: true,
-                    viewportOverride: shadowViewport,
-                    shadowDepthOnly: true,
-                    shadowBackLayer: true,
-                    shadowFilter: ShadowItemFilter.StaticOnly);
-            }
-            finally
-            {
-                SDL_EndGPURenderPass(staticBackPass);
-            }
-
-            var hmWorld = EncodeHeightMap(command, _worldShadowStaticDepth, shadowViewport, shadowCanvas);
-            var fmWorld = EncodeHeightMap(command, _worldShadowStaticDepth, shadowViewport, shadowCanvas, feet: true);
-            _worldHeightFrame = hmWorld.Frame;
-            _worldFootFrame = fmWorld.Frame;
-            _worldShadowStaticKey = staticKey;
-        }
-
-        bool dynamicOnlyWorld = _voxelMap is not null;
-        if (!dynamicOnlyWorld)
-        {
-            nint copyPass = SDL_BeginGPUCopyPass(command);
-            if (copyPass == 0)
-                throw new SDLError("SDL_BeginGPUCopyPass");
-            try
-            {
-                var srcFront = new SDL_GPUTextureLocation { texture = _worldShadowStaticDepth.Handle };
-                var dstFront = new SDL_GPUTextureLocation { texture = _worldShadowDepth.Handle };
-                SDL_CopyGPUTextureToTexture(copyPass, in srcFront, in dstFront, (uint)shadowW, (uint)shadowH, 1, false);
-                var srcBack = new SDL_GPUTextureLocation { texture = _worldShadowStaticBackDepth.Handle };
-                var dstBack = new SDL_GPUTextureLocation { texture = _worldShadowBackDepth.Handle };
-                SDL_CopyGPUTextureToTexture(copyPass, in srcBack, in dstBack, (uint)shadowW, (uint)shadowH, 1, false);
-            }
-            finally
-            {
-                SDL_EndGPUCopyPass(copyPass);
-            }
-        }
-
+        _worldShadowDepth = DepthTarget(_worldShadowDepth);
+        _worldShadowBackDepth = DepthTarget(_worldShadowBackDepth);
         bool hasDynamicItems = (scene.Meshes is not null && scene.Meshes.Count > _staticMeshes.Count) || _hasDynamicShadowSprites;
-        if (dynamicOnlyWorld || hasDynamicItems)
+
+        void DrawLayer(GPUTexture target, bool backLayer, bool staticLayer)
         {
+            var colorTarget = new SDL_GPUColorTargetInfo
+            {
+                texture = _worldShadowColor.Handle,
+                load_op = SDL_GPU_LOADOP_DONT_CARE,
+                store_op = SDL_GPU_STOREOP_DONT_CARE,
+            };
             var depthTarget = new SDL_GPUDepthStencilTargetInfo
             {
-                texture = _worldShadowDepth.Handle,
-                clear_depth = 1f,
-                load_op = dynamicOnlyWorld ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD,
+                texture = target.Handle,
+                clear_depth = backLayer ? 0f : 1f,
+                load_op = staticLayer || dynamicOnly ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD,
                 store_op = SDL_GPU_STOREOP_STORE,
                 stencil_load_op = SDL_GPU_LOADOP_DONT_CARE,
                 stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
@@ -737,44 +658,84 @@ public sealed partial class LotRenderer
                 throw new SDLError("SDL_BeginGPURenderPass");
             try
             {
-                if (hasDynamicItems)
+                if (staticLayer)
                 {
-                    EncodeDynamicShadowCasters(pass, command, scene, shadowCanvas, shadowViewport, shadowZoom, backLayer: false);
+                    EncodeLot(pass, command, shadowCanvas, SDL_GPU_SAMPLECOUNT_1,
+                        deferTranslucentAvatars: true, zoomOverride: shadowZoom, skipTerrainAndRoads: true,
+                        viewportOverride: shadowViewport, shadowDepthOnly: true, shadowBackLayer: backLayer,
+                        shadowFilter: ShadowItemFilter.StaticOnly);
+                }
+                else if (hasDynamicItems)
+                {
+                    EncodeDynamicShadowCasters(pass, command, scene, shadowCanvas, shadowViewport, shadowZoom, backLayer);
                 }
             }
             finally
             {
                 SDL_EndGPURenderPass(pass);
             }
+        }
 
-            var backDepthTarget = new SDL_GPUDepthStencilTargetInfo
+        if (rebuildStatic)
+        {
+            if (dynamicOnly)
             {
-                texture = _worldShadowBackDepth.Handle,
-                clear_depth = 0f,
-                load_op = dynamicOnlyWorld ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD,
-                store_op = SDL_GPU_STOREOP_STORE,
-                stencil_load_op = SDL_GPU_LOADOP_DONT_CARE,
-                stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
-            };
-            nint backPass = SDL_BeginGPURenderPass(command, &colorTarget, 1, &backDepthTarget);
-            if (backPass == 0)
-                throw new SDLError("SDL_BeginGPURenderPass");
-            try
-            {
-                if (hasDynamicItems)
-                {
-                    EncodeDynamicShadowCasters(backPass, command, scene, shadowCanvas, shadowViewport, shadowZoom, backLayer: true);
-                }
+                Retire(_worldShadowStaticDepth);
+                Retire(_worldShadowStaticBackDepth);
+                _worldShadowStaticDepth = null;
+                _worldShadowStaticBackDepth = null;
             }
-            finally
+            else
             {
-                SDL_EndGPURenderPass(backPass);
+                _worldShadowStaticDepth = DepthTarget(_worldShadowStaticDepth);
+                _worldShadowStaticBackDepth = DepthTarget(_worldShadowStaticBackDepth);
+            }
+
+            // In voxel scenes the height scatter consumes the front layer before the dynamic pass clears it.
+            var staticFront = _worldShadowStaticDepth ?? _worldShadowDepth;
+            DrawLayer(staticFront, backLayer: false, staticLayer: true);
+            if (_worldShadowStaticBackDepth is not null)
+                DrawLayer(_worldShadowStaticBackDepth, backLayer: true, staticLayer: true);
+            EncodeHeightMap(command, staticFront, shadowViewport, shadowCanvas);
+            if (buildFoot)
+                EncodeHeightMap(command, staticFront, shadowViewport, shadowCanvas, feet: true);
+            else
+            {
+                Retire(_footMapTexture);
+                _footMapTexture = null;
             }
         }
 
-        _worldShadowKey = key;
-        _worldShadowViewport = shadowViewport;
-        return ((_heightMapTexture!, _worldHeightFrame), (_footMapTexture!, _worldFootFrame), _worldShadowDepth, _worldShadowBackDepth, shadowViewport);
+        if (!dynamicOnly)
+        {
+            nint copyPass = SDL_BeginGPUCopyPass(command);
+            if (copyPass == 0)
+                throw new SDLError("SDL_BeginGPUCopyPass");
+            try
+            {
+                var srcFront = new SDL_GPUTextureLocation { texture = _worldShadowStaticDepth!.Handle };
+                var dstFront = new SDL_GPUTextureLocation { texture = _worldShadowDepth.Handle };
+                SDL_CopyGPUTextureToTexture(copyPass, in srcFront, in dstFront, (uint)shadowW, (uint)shadowH, 1, false);
+                var srcBack = new SDL_GPUTextureLocation { texture = _worldShadowStaticBackDepth!.Handle };
+                var dstBack = new SDL_GPUTextureLocation { texture = _worldShadowBackDepth.Handle };
+                SDL_CopyGPUTextureToTexture(copyPass, in srcBack, in dstBack, (uint)shadowW, (uint)shadowH, 1, false);
+            }
+            finally
+            {
+                SDL_EndGPUCopyPass(copyPass);
+            }
+        }
+
+        _worldShadowCasterBounds.Clear();
+        if (dynamicOnly || hasDynamicItems)
+        {
+            DrawLayer(_worldShadowDepth, backLayer: false, staticLayer: false);
+            DrawLayer(_worldShadowBackDepth, backLayer: true, staticLayer: false);
+        }
+
+        _worldShadowStaticKey = staticKey;
+        _worldShadowKeyAnimSeq = _worldShadowAnimSeq;
+        return (_heightMapTexture!, _footMapTexture, _worldShadowDepth, _worldShadowBackDepth);
     }
 
     private unsafe void EncodeDynamicShadowCasters(
@@ -839,6 +800,14 @@ public sealed partial class LotRenderer
                 GPUTexture tex = _sceneTextures[meshTexIdx];
                 if (tex.Handle == nint.Zero || tex.Format == SDL_GPU_TEXTUREFORMAT_R8_UNORM)
                     continue;
+
+                if (!backLayer && _voxelMap is not null)
+                {
+                    var offset = new Vector4(origin.X, origin.Y, origin.X, origin.Y);
+                    _worldShadowCasterBounds.Add(index < _meshBounds.Length
+                        ? offset + _meshBounds[index] * scale
+                        : new Vector4(0, 0, canvas.X, canvas.Y));
+                }
 
                 if (meshPipeline == 0)
                 {
@@ -932,6 +901,12 @@ public sealed partial class LotRenderer
 
                 float depthNear = sprite.DepthNear ?? 0f;
                 float depthFar = sprite.DepthFar ?? 0f;
+                if (!backLayer && _voxelMap is not null)
+                {
+                    _worldShadowCasterBounds.Add(new Vector4(
+                        origin.X + rect.X * scale, origin.Y + rect.Y * scale,
+                        origin.X + (rect.X + rect.Z) * scale, origin.Y + (rect.Y + rect.W) * scale));
+                }
                 if (backLayer)
                 {
                     const float spriteBackShellDepth = 0.00135f;
@@ -1057,6 +1032,35 @@ public sealed partial class LotRenderer
         return _emptySceneryDepth;
     }
 
+    internal sealed class SceneryShadowCoverage
+    {
+        // Match stepSceneryCone4 in sunShadow.frag. The largest offset projects to under 8 px
+        // (0.25 tiles × 0.861 × 46 px/tile × 0.8), plus the gather footprint and raster rounding.
+        private const int Block = 16;
+        private const int Pad = 12;
+        public int Columns { get; }
+        public int Rows { get; }
+        public byte[] Pixels { get; }
+
+        public SceneryShadowCoverage(int width, int height)
+        {
+            Columns = (width + Block - 1) / Block;
+            Rows = (height + Block - 1) / Block;
+            Pixels = new byte[Columns * Rows];
+        }
+
+        public void Mark(float x, float y, float w, float h)
+        {
+            int left = Math.Max(0, (int)MathF.Floor((x - Pad) / Block));
+            int right = Math.Min(Columns - 1, (int)MathF.Floor((x + w + Pad) / Block));
+            int top = Math.Max(0, (int)MathF.Floor((y - Pad) / Block));
+            int bottom = Math.Min(Rows - 1, (int)MathF.Floor((y + h + Pad) / Block));
+            if (right < left) return;
+            for (int row = top; row <= bottom; row++)
+                Pixels.AsSpan(row * Columns + left, right - left + 1).Fill(255);
+        }
+    }
+
     private unsafe GPUTexture EnsureSceneryShadowMap(
         nint command,
         SimsSDL.Core.SceneViewport screenViewport,
@@ -1074,7 +1078,7 @@ public sealed partial class LotRenderer
             _sceneryShadowKeyText = $"{scene.House}:{_surroundingsGeneration}:{_neighborLotsGeneration}:{scene.CameraOrientation}:{_surroundingsMargin}:{_surroundingsDecorations.Count}:{scViewport.Origin.X:0.#},{scViewport.Origin.Y:0.#}:{scViewport.Scale:0.####}:{scW}x{scH}";
         }
         string key = _sceneryShadowKeyText;
-        if (_sceneryShadowDepth is not null
+        if (_sceneryShadowDepth is not null && _sceneryShadowCoverage is not null
             && ReferenceEquals(_sceneryShadowDecorations, _surroundingsDecorations)
             && string.Equals(_sceneryShadowKey, key, StringComparison.Ordinal))
         {
@@ -1098,6 +1102,7 @@ public sealed partial class LotRenderer
 
         float scale = scViewport.Scale;
         Vector2 origin = scViewport.Origin;
+        var coverage = new SceneryShadowCoverage(scW, scH);
         _depthStampEntriesScratch.Clear();
         var entries = _depthStampEntriesScratch;
 
@@ -1132,6 +1137,7 @@ public sealed partial class LotRenderer
             if (t0 == 0 || t1 == 0)
                 continue;
 
+            coverage.Mark(sx0, sy0, sw, sh);
             var vert = new SpriteBatchVertex(
                 new Vector4(sx0, sy0, sw, sh),
                 new Vector4(sprite.DepthNear ?? 0f, sprite.DepthFar ?? 0f, 0f, 0f),
@@ -1142,7 +1148,7 @@ public sealed partial class LotRenderer
                 1f);
             entries.Add((t0, t1, vert));
         }
-        AddNeighborLotShadowCasters(scene, scViewport, scCanvas, entries);
+        AddNeighborLotShadowCasters(scene, scViewport, scCanvas, entries, coverage);
 
         var colorTarget = new SDL_GPUColorTargetInfo
         {
@@ -1233,12 +1239,16 @@ public sealed partial class LotRenderer
             SDL_EndGPURenderPass(pass);
         }
 
+        var nextCoverage = GPU.BatchingUploads(command, () =>
+            GPU.UploadTextures([(coverage.Columns, coverage.Rows, true, coverage.Pixels)])[0]);
+        Retire(_sceneryShadowCoverage);
+        _sceneryShadowCoverage = nextCoverage;
         _sceneryShadowDecorations = _surroundingsDecorations;
         _sceneryShadowKey = key;
         return _sceneryShadowDepth;
     }
 
-    private unsafe (GPUTexture Texture, Vector4? Frame) EncodeHeightMap(
+    private unsafe GPUTexture EncodeHeightMap(
         nint command,
         GPUTexture depth,
         SimsSDL.Core.SceneViewport viewport,
@@ -1248,7 +1258,7 @@ public sealed partial class LotRenderer
         if (Scene is null || LotFrame(Scene) is not { } frame ||
             Scene.LotWidth is not int width || Scene.LotHeight is not int height)
         {
-            return (HeightTexture(1, 1, feet), null);
+            return HeightTexture(1, 1, feet);
         }
 
         bool swapped = (Scene.CameraOrientation ?? 0) % 2 != 0;
@@ -1294,7 +1304,7 @@ public sealed partial class LotRenderer
             SDL_EndGPURenderPass(pass);
         }
 
-        return (texture, new Vector4(frame.X, frame.Y, texels, margin));
+        return texture;
     }
 
     private GPUTexture GroundTexture(int width, int height)
@@ -2174,16 +2184,23 @@ public sealed partial class LotRenderer
             return _handles[idx];
         }
 
-        private void EnsureWorldShadows()
+        private void EnsureWorldShadows(bool requireFoot = false)
         {
-            if (_worldShadowsBuilt)
+            if (_worldShadowsBuilt && (!requireFoot || _footMap is not null))
                 return;
+            (_heightMap, _footMap, _worldDepth, _worldBackDepth) =
+                renderer.EnsureWorldShadowMaps(command, sceneDepth, viewport, canvas, requireFoot);
             _worldShadowsBuilt = true;
-            var (hm, fm, wd, wbd, _) = renderer.EnsureWorldShadowMaps(command, sceneDepth, viewport, canvas);
-            _heightMap = hm.Texture;
-            _footMap = fm.Texture;
-            _worldDepth = wd;
-            _worldBackDepth = wbd;
+        }
+
+        public ReadOnlySpan<Vector4> WorldShadowCasterBounds
+        {
+            get
+            {
+                EnsureWorldShadows();
+                return _worldDepth == renderer._worldShadowDepth
+                    ? CollectionsMarshal.AsSpan(renderer._worldShadowCasterBounds) : [];
+            }
         }
 
         public PluginTextureHandle AcquireSceneBuffer(SceneBufferKind kind)
@@ -2198,20 +2215,26 @@ public sealed partial class LotRenderer
                 SceneBufferKind.WorldShadowDepth => BuildWorldShadowBuffer(2),
                 SceneBufferKind.WorldShadowBackDepth => BuildWorldShadowBuffer(3),
                 SceneBufferKind.IndoorArchitectureMask => renderer._indoorMask ?? renderer.EmptyIndoorMask(),
+                SceneBufferKind.IndoorArchitectureCells => renderer._indoorCells ?? renderer.EmptyTransparent(),
                 SceneBufferKind.OverheadMap => renderer._overheadMap ?? renderer.EmptyOverheadMap(),
                 SceneBufferKind.VoxelMap => renderer._voxelMap ?? renderer.EmptyTransparent(),
+                SceneBufferKind.VoxelShadowColumns => renderer._voxelShadowColumns ?? renderer.EmptyTransparent(),
                 SceneBufferKind.AvatarMask => _simMask ??= renderer.EncodeSimMask(command, sceneDepth, viewport, canvas),
                 SceneBufferKind.DepthSpriteColor => _depthSpriteColor ??= renderer.EncodeDepthSpriteColor(command, sceneDepth, viewport, canvas),
                 SceneBufferKind.EmptyTransparent => renderer.EmptyTransparent(),
                 SceneBufferKind.EmptyFloat16 => renderer.EmptyLift(),
                 SceneBufferKind.EmptyIndoorMask => renderer.EmptyIndoorMask(),
-                SceneBufferKind.WorldSceneryShadowDepth => _sceneryDepth ??= renderer.EnsureSceneryShadowMap(command, viewport, canvas),
+                SceneBufferKind.WorldSceneryShadowDepth => SceneryDepth(),
+                SceneBufferKind.WorldSceneryShadowCoverage => SceneryDepth().Width > 1
+                    ? renderer._sceneryShadowCoverage! : renderer.EmptyIndoorMask(),
                 SceneBufferKind.SurroundingsSurfaceMask => renderer._surroundingsSurfaceMask ?? renderer.EmptyIndoorMask(),
                 SceneBufferKind.BuiltSurface => _builtSurface ??= renderer.EncodeSurfaceInfo(command, sceneDepth, viewport, canvas),
                 _ => throw new ArgumentOutOfRangeException(nameof(kind)),
             };
             return Register(tex);
         }
+
+        private GPUTexture SceneryDepth() => _sceneryDepth ??= renderer.EnsureSceneryShadowMap(command, viewport, canvas);
 
         public PluginTextureHandle AcquireDepthSpriteColor(ReadOnlySpan<PluginPixelRect> scissors = default)
         {
@@ -2229,7 +2252,7 @@ public sealed partial class LotRenderer
 
         private GPUTexture BuildWorldShadowBuffer(int slot)
         {
-            EnsureWorldShadows();
+            EnsureWorldShadows(requireFoot: slot == 1);
             return slot switch
             {
                 0 => _heightMap!,
@@ -2550,6 +2573,49 @@ public sealed partial class LotRenderer
         }
     }
 
+    internal static (byte[]? Pixels, Vector4 Bounds, Vector2 ZBounds) PackVoxelShadowColumns(LotScene.OverheadMapData? map)
+    {
+        (byte[]?, Vector4, Vector2) empty = (null, new(1e6f, 1e6f, -1e6f, -1e6f), new(1e6f, -1e6f));
+        if (map is null || map.Width < 4 || map.Width % 4 != 0)
+            return empty;
+
+        int size = map.Width / 4;
+        int rows = Math.Max(1, (map.Height - map.Width - 256) / (512 + size));
+        int firstRow = map.Width + 256 + 512 * rows;
+        if ((long)(firstRow + size) * map.Width * 4 > map.Pixels.Length)
+            return empty;
+
+        int minX = size, minY = size, maxX = -1, maxY = -1;
+        int minZ = 256, maxZ = 0;
+        byte[] packed = GC.AllocateUninitializedArray<byte>(size * size * 4);
+        int stride = size * 4;
+        for (int y = 0; y < size; y++)
+        {
+            int src = (firstRow + y) * map.Width * 4 + 3;
+            int dest = y * stride;
+            for (int x = 0; x < size; x++, src += 4, dest += 4)
+            {
+                // SceneExporter.VoxelHull stores four bounds in the alpha planes of the first four AO slices.
+                byte high = packed[dest] = map.Pixels[src];
+                byte low = packed[dest + 1] = map.Pixels[src + stride];
+                packed[dest + 2] = map.Pixels[src + 2 * stride];
+                packed[dest + 3] = map.Pixels[src + 3 * stride];
+                if (high == 0) continue;
+                minX = Math.Min(minX, x);
+                minY = Math.Min(minY, y);
+                maxX = Math.Max(maxX, x);
+                maxY = Math.Max(maxY, y);
+                maxZ = Math.Max(maxZ, high);
+                if (low > 0) minZ = Math.Min(minZ, low);
+            }
+        }
+        if (maxX < 0) return empty;
+        var bounds = new Vector4(minX / 8f - 0.50f, minY / 8f - 0.50f, (maxX + 1) / 8f + 0.50f, (maxY + 1) / 8f + 0.50f);
+        float loZ = minZ <= 255 ? (minZ - 1) * 0.125f - 4.60f : -4.60f;
+        float hiZ = (maxZ - 1) * 0.125f - 3.40f;
+        return (packed, bounds, new Vector2(loZ, hiZ));
+    }
+
     private HighlightSurface EncodePluginRenderStages(
         nint command,
         GPUTexture color,
@@ -2734,57 +2800,18 @@ public sealed partial class LotRenderer
         }
 
         int camOrient = ((scene.CameraOrientation ?? 0) % 4 + 4) % 4;
-        if (scene.VoxelMap is { } vxBoundsMap)
+        if (!ReferenceEquals(_voxelBoundsSource, _voxelMap))
         {
-            if (!ReferenceEquals(_boundsVoxelPixels, vxBoundsMap.Pixels))
-            {
-                _boundsVoxelPixels = vxBoundsMap.Pixels;
-                int aoSize = vxBoundsMap.Width / 4;
-                int aoRows = aoSize > 0 ? Math.Max(1, (vxBoundsMap.Height - vxBoundsMap.Width - 256) / (512 + aoSize)) : 1;
-                int halfH = vxBoundsMap.Width / 2 + 128 + 256 * aoRows;
-                int aoBase = halfH * 2 * vxBoundsMap.Width * 4;
-                byte[] px = vxBoundsMap.Pixels;
-                int minGx = int.MaxValue, minGy = int.MaxValue, maxGx = -1, maxGy = -1;
-                int minZb = 256, maxZb = 0;
-                if (aoSize > 0 && aoBase + aoSize * vxBoundsMap.Width * 4 <= px.Length)
-                {
-                    for (int gy = 0; gy < aoSize; gy++)
-                    {
-                        int r0 = aoBase + gy * vxBoundsMap.Width * 4;
-                        int r1 = r0 + aoSize * 4;
-                        for (int gx = 0; gx < aoSize; gx++)
-                        {
-                            byte mx = px[r0 + gx * 4 + 3];
-                            if (mx == 0) continue;
-                            if (gx < minGx) minGx = gx;
-                            if (gy < minGy) minGy = gy;
-                            if (gx > maxGx) maxGx = gx;
-                            if (gy > maxGy) maxGy = gy;
-                            if (mx > maxZb) maxZb = mx;
-                            byte mn = px[r1 + gx * 4 + 3];
-                            if (mn > 0 && mn < minZb) minZb = mn;
-                        }
-                    }
-                }
-                if (maxGx >= 0)
-                {
-                    _cachedVoxelBounds = new Vector4(minGx / 8f - 0.50f, minGy / 8f - 0.50f, (maxGx + 1) / 8f + 0.50f, (maxGy + 1) / 8f + 0.50f);
-                    float loZ = minZb <= 255 ? (minZb - 1) * 0.125f - 4.60f : -4.60f;
-                    float hiZ = (maxZb - 1) * 0.125f - 3.40f;
-                    _cachedVoxelZBounds = new Vector2(loZ, hiZ);
-                }
-                else
-                {
-                    _cachedVoxelBounds = new Vector4(1e6f, 1e6f, -1e6f, -1e6f);
-                    _cachedVoxelZBounds = new Vector2(1e6f, -1e6f);
-                }
-            }
-        }
-        else
-        {
-            _boundsVoxelPixels = null;
-            _cachedVoxelBounds = new Vector4(1e6f, 1e6f, -1e6f, -1e6f);
-            _cachedVoxelZBounds = new Vector2(1e6f, -1e6f);
+            var columns = PackVoxelShadowColumns(scene.VoxelMap);
+            int size = (scene.VoxelMap?.Width ?? 0) / 4;
+            var texture = columns.Pixels is { } pixels
+                ? GPU.BatchingUploads(command, () => GPU.UploadDataTexture(size, size, pixels))
+                : null;
+            Retire(_voxelShadowColumns);
+            _voxelShadowColumns = texture;
+            _cachedVoxelBounds = columns.Bounds;
+            _cachedVoxelZBounds = columns.ZBounds;
+            _voxelBoundsSource = _voxelMap;
         }
 
         if (scene.OverheadMap is { } ohBoundsMap)
@@ -2965,7 +2992,7 @@ public sealed partial class LotRenderer
         if (!hasBuildOverlay
             && _lastPluginSceneRevision == _sceneRevision
             && _lastPluginAssetZoom == curAssetZoom
-            && ReferenceEquals(_lastPluginVoxelPixels, scene.VoxelMap?.Pixels)
+            && ReferenceEquals(_lastPluginVoxelMap, _voxelMap)
             && (_animationSequence != prevAnimSeq || RenderedSpriteSequence != prevDynSpriteSeq))
         {
             _dirtySceneBoxesScratch.Clear();
@@ -3203,7 +3230,7 @@ public sealed partial class LotRenderer
         _lastPluginDynSpriteSeq = RenderedSpriteSequence;
         _lastPlantCount = plantCount;
         _lastPluginAssetZoom = curAssetZoom;
-        _lastPluginVoxelPixels = scene.VoxelMap?.Pixels;
+        _lastPluginVoxelMap = _voxelMap;
         (_lastPluginDynMeshes, _currPluginDynMeshes) = (_currPluginDynMeshes, _lastPluginDynMeshes);
         (_lastPluginDynSprites, _currPluginDynSprites) = (_currPluginDynSprites, _lastPluginDynSprites);
         return frame.HighlightSurface();

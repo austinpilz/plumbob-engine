@@ -62,7 +62,9 @@ public sealed partial class GenerationsPlugin
             return ToddlerMenu(simId, target).Concat(StoryChoices(simId, target).Select(choice => choice.Option))
                 .Take(16);
         if (Bookcase(target)) return StoryChoices(simId, target).Select(choice => choice.Option);
-        return Activities(simId, target).Select(item => item.Menu)
+        return PregnancyMenu(simId, target).Select(option => option.Menu)
+            .Concat(BellySocials(simId, target).Select(option => option.Menu))
+            .Concat(Activities(simId, target).Select(item => item.Menu))
             .Concat(TraditionMenu(simId, target).Select(item => item.Menu))
             .Concat(FamilyMenu(simId, target))
             .Take(target.IsPerson ? 16 : 8);
@@ -71,10 +73,17 @@ public sealed partial class GenerationsPlugin
     public void OnMenuEntry(short simId, PluginObject target, string entryId)
     {
         var lot = context.Simulation;
+        if (entryId.StartsWith("try-baby-", StringComparison.Ordinal))
+        {
+            foreach (var option in PregnancyMenu(simId, target))
+                if (option.Menu.Id == entryId)
+                    lot.TryForBaby(option.Mother, option.Father, option.Bed, BabyWords.Try);
+            return;
+        }
         if (entryId.StartsWith("f-", StringComparison.Ordinal)) { FamilyChoose(simId, target, entryId); return; }
         if (entryId.StartsWith("read-", StringComparison.Ordinal)) { ReadStory(simId, target, entryId); return; }
         if (ChooseToddler(simId, target, entryId)) return;
-        foreach (var (menu, interaction, label, actor) in Activities(simId, target).Concat(TraditionMenu(simId, target)))
+        foreach (var (menu, interaction, label, actor) in BellySocials(simId, target).Concat(Activities(simId, target)).Concat(TraditionMenu(simId, target)))
         {
             if (menu.Id != entryId) continue;
             if (lot.QueueNamedInteraction(simId, target.ObjectId, interaction, label) is { } sequence)
@@ -90,6 +99,7 @@ public sealed partial class GenerationsPlugin
 
     private static string? SceneOf(Visit visit) => visit.Activity switch
     {
+        TalkToBelly or RubBelly or RubFullBelly => visit.Activity,
         "tale" => visit.Fishing ? "big-catch" : "ghost-story",
         "dance" => "dance-lesson",
         "duet" => "family-dance",
@@ -158,7 +168,7 @@ public sealed partial class GenerationsPlugin
             var elder = sims.FirstOrDefault(sim => sim.Guid == visit.Elder);
             var child = sims.FirstOrDefault(sim => sim.Guid == visit.Child);
             if (elder is null || child is null || dying.ContainsKey(visit.Elder) || dying.ContainsKey(visit.Child) ||
-                child.Child != (visit.Activity is not ("solo" or "couple" or "recall" or "vows" or "serenade")))
+                child.Child != (visit.Activity is not ("solo" or "couple" or "recall" or "vows" or "serenade" or TalkToBelly or RubBelly or RubFullBelly)))
             {
                 visits.RemoveAt(index);
                 continue;
@@ -192,6 +202,13 @@ public sealed partial class GenerationsPlugin
             }
             switch (visit.Activity)
             {
+                case TalkToBelly or RubBelly or RubFullBelly:
+                    if (!staged || acting != "a2a-hugger-tent" || reacting != "a2a-huggee-tent" ||
+                        performer.AnimationPhase < .64f) continue;
+                    lot.ChangeMotive(child.ObjectId, visit.Activity == TalkToBelly ? Social : Comfort, 12);
+                    lot.ChangeMotive(elder.ObjectId, Social, 8);
+                    visits[index] = visit with { Rewarded = true };
+                    continue;
                 case "hug" when acting is "a2c-hugger-good" or "a2c-hugger-tent" &&
                                  reacting is "c2a-huggee-good" or "c2a-huggee-tent":
                     if (performer.AnimationPhase is >= 0 and < .41f) continue;

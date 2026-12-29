@@ -17,19 +17,9 @@ layout(location = 0) out vec4 color;
 const float WINDOW_SILL = 0.75;
 const float WINDOW_TOP = 2.35;
 
-int effectiveRoomAt(ivec2 cell, int row, vec2 localU) {
-    int code = maskCatAt(cell, 0, row);
-    int room = code >> 1;
-    if (room == 0) return 0;
-    int part = maskCatAt(cell, 2, row) & 7;
-    if (part == 0) return room;
-    vec2 toward = part == 1 ? vec2(1.0, -1.0) : part == 2 ? vec2(-1.0, 1.0) : part == 3 ? vec2(-1.0) : vec2(1.0);
-    return dot(localU - 0.5, toward) >= 0.0 ? room : 0;
-}
-
-bool hasFloorSlabAt(ivec2 cell, int row, vec2 localU) {
-    if (maskCatAt(cell, 1, row) == 0) return false;
-    int part = maskCatAt(cell, 2, row) & 7;
+bool hasFloorSlabAt(ivec4 data, vec2 localU) {
+    if (data.g == 0) return false;
+    int part = data.b & 7;
     if (part == 0) return true;
     vec2 toward = part == 1 ? vec2(1.0, -1.0) : part == 2 ? vec2(-1.0, 1.0) : part == 3 ? vec2(-1.0) : vec2(1.0);
     return dot(localU - 0.5, toward) >= 0.0;
@@ -89,7 +79,7 @@ vec3 bounceWallRay(vec3 here) {
     if (across < 1e-3) return vec3(1.0, 0.0, 0.0);
     ivec2 maskTexSize = textureSize(indoorMap, 0);
     int maskBandH = indoorBandH(maskTexSize);
-    int stories = max(1, maskTexSize.y / max(1, 5 * maskBandH));
+    int stories = indoorStories(maskTexSize, maskBandH);
     vec2 direction = sun.xy / across;
     float rise = sun.z / across;
     vec2 start = here.xy + ambient.frame.w;
@@ -102,6 +92,8 @@ vec3 bounceWallRay(vec3 here) {
     float vis = 1.0;
     float winHit = 0.0;
     float exitT = 0.0;
+    ivec4 cellData = indoorData(cell, 0, maskTexSize.x, maskBandH);
+    if (clearSegment(cellData, direction * maxReachH)) return vec3(1.0, 0.0, 0.0);
     for (int i = 0; i < 24; i++) {
         if ((cell.x < 0 && stepDir.x <= 0) || (cell.x >= maskTexSize.x && stepDir.x >= 0) ||
             (cell.y < 0 && stepDir.y <= 0) || (cell.y >= maskBandH && stepDir.y >= 0)) break;
@@ -110,8 +102,9 @@ vec3 bounceWallRay(vec3 here) {
         if (t > maxReachH) break;
         float zCross = here.z + t * rise;
         ivec2 to = cell + (alongX ? ivec2(stepDir.x, 0) : ivec2(0, stepDir.y));
-        int cellCode0 = maskCatFast(cell, 1, 0, maskTexSize, maskBandH, stories);
-        int toCode0 = maskCatFast(to, 1, 0, maskTexSize, maskBandH, stories);
+        ivec4 toData = indoorData(to, 0, maskTexSize.x, maskBandH);
+        int cellCode0 = cellData.g;
+        int toCode0 = toData.g;
         if ((cellCode0 | toCode0) != 0) {
             float base0 = cellCode0 != 0
                 ? ambient.contact.w + float(cellCode0 - 1) / 8.0
@@ -119,14 +112,14 @@ vec3 bounceWallRay(vec3 here) {
             int wRow = clamp(int(floor((zCross - base0 + 0.05) / STORY_HEIGHT)), 0, stories - 1);
             vec2 crossing = start + direction * t;
             vec2 edgeStep = alongX ? vec2(float(stepDir.x), 0.0) : vec2(0.0, float(stepDir.y));
-            int rA = cellCode0 != 0 ? effectiveRoomAt(cell, wRow, crossing - vec2(cell) - edgeStep * 0.01) : 0;
-            int rB = toCode0 != 0 ? effectiveRoomAt(to, wRow, crossing - vec2(to) + edgeStep * 0.01) : 0;
+            int rA = rayRoom(cell, cellData, wRow, crossing - vec2(cell) - edgeStep * 0.01);
+            int rB = rayRoom(to, toData, wRow, crossing - vec2(to) + edgeStep * 0.01);
             if (rA != rB && (rA > 0 || rB > 0)) {
-                float wallTop = floorAt(cell, wRow, floorAt(to, wRow, base0 + float(wRow) * STORY_HEIGHT)) + STORY_HEIGHT;
+                float winFloor = wRow == 0 ? base0 : floorAt(cell, wRow, floorAt(to, wRow, base0 + float(wRow) * STORY_HEIGHT));
+                float wallTop = winFloor + STORY_HEIGHT;
                 if (here.z < wallTop - 0.12 && zCross < wallTop) {
                     float winOpen = 0.0;
                     if (windowEdge(cell, to, wRow, maskTexSize, maskBandH, stories)) {
-                        float winFloor = floorAt(cell, wRow, floorAt(to, wRow, base0 + float(wRow) * STORY_HEIGHT));
                         float relH = zCross - winFloor;
                         float along = fract(alongX ? crossing.y : crossing.x);
                         winOpen = smoothstep(WINDOW_SILL - 0.12, WINDOW_SILL + 0.08, relH)
@@ -142,6 +135,7 @@ vec3 bounceWallRay(vec3 here) {
             }
         }
         cell = to;
+        cellData = toData;
         if (alongX) next.x += delta.x; else next.y += delta.y;
     }
     return vec3(vis, winHit * vis, exitT / across);
@@ -183,7 +177,7 @@ float lampRoomVis(vec3 here, vec3 lampLot) {
     if (distXY < 0.12) return 1.0;
     ivec2 maskTexSize = textureSize(indoorMap, 0);
     int maskBandH = indoorBandH(maskTexSize);
-    int stories = max(1, maskTexSize.y / max(1, 5 * maskBandH));
+    int stories = indoorStories(maskTexSize, maskBandH);
     vec2 direction = deltaXY / distXY;
     float rise = (lampLot.z - here.z) / distXY;
     ivec2 cell = ivec2(floor(start));
@@ -192,6 +186,8 @@ float lampRoomVis(vec3 here, vec3 lampLot) {
     vec2 stepDelta = abs(1.0 / safeDir);
     vec2 next = (vec2(cell) + max(vec2(stepDir), 0.0) - start) / safeDir;
     float maxT = distXY - 0.06;
+    ivec4 cellData = indoorData(cell, 0, maskTexSize.x, maskBandH);
+    if (clearSegment(cellData, deltaXY)) return 1.0;
     for (int i = 0; i < 14; i++) {
         if ((cell.x < 0 && stepDir.x <= 0) || (cell.x >= maskTexSize.x && stepDir.x >= 0) ||
             (cell.y < 0 && stepDir.y <= 0) || (cell.y >= maskBandH && stepDir.y >= 0)) break;
@@ -199,21 +195,23 @@ float lampRoomVis(vec3 here, vec3 lampLot) {
         float t = alongX ? next.x : next.y;
         if (t > maxT) break;
         ivec2 to = cell + (alongX ? ivec2(stepDir.x, 0) : ivec2(0, stepDir.y));
+        ivec4 toData = indoorData(to, 0, maskTexSize.x, maskBandH);
         if (t > 0.04) {
-            int c0 = maskCatFast(cell, 1, 0, maskTexSize, maskBandH, stories);
-            int n0 = maskCatFast(to, 1, 0, maskTexSize, maskBandH, stories);
+            int c0 = cellData.g;
+            int n0 = toData.g;
             if ((c0 | n0) != 0) {
                 float base0 = c0 != 0 ? ambient.contact.w + float(c0 - 1) / 8.0 : ambient.contact.w + float(n0 - 1) / 8.0;
                 float zCross = here.z + t * rise;
                 int row = clamp(int(floor((zCross - base0 + 0.05) / STORY_HEIGHT)), 0, stories - 1);
                 vec2 crossing = start + direction * t;
                 vec2 edgeStep = alongX ? vec2(float(stepDir.x), 0.0) : vec2(0.0, float(stepDir.y));
-                int rA = c0 != 0 ? effectiveRoomAt(cell, row, crossing - vec2(cell) - edgeStep * 0.01) : 0;
-                int rB = n0 != 0 ? effectiveRoomAt(to, row, crossing - vec2(to) + edgeStep * 0.01) : 0;
+                int rA = rayRoom(cell, cellData, row, crossing - vec2(cell) - edgeStep * 0.01);
+                int rB = rayRoom(to, toData, row, crossing - vec2(to) + edgeStep * 0.01);
                 if (rA != rB && (rA > 0 || rB > 0)) return 0.0;
             }
         }
         cell = to;
+        cellData = toData;
         if (alongX) next.x += stepDelta.x; else next.y += stepDelta.y;
     }
     return 1.0;
@@ -265,16 +263,19 @@ void main() {
     vec2 cellAt = lotXY + ambient.frame.w;
     ivec2 cell = ivec2(floor(cellAt));
     vec2 localU = cellAt - vec2(cell);
-    int wallEdges = maskCatAt(cell, 3, levelRow);
-    if (levelRow > 0 && !hasFloorSlabAt(cell, levelRow, localU) && wallEdges == 0) {
+    ivec4 cellData = indoorCell(cell, levelRow);
+    bool clearFloor = structureDistance(cellData) >= 2;
+    int wallEdges = clearFloor ? 0 : maskCatAt(cell, 3, levelRow);
+    if (levelRow > 0 && !hasFloorSlabAt(cellData, localU) && wallEdges == 0) {
         color = vec4(0.0);
         return;
     }
 
-    float base0 = floorAt(cell, 0, terrainBaseClamped(lotXY, ambient.contact.w));
-    float floorZ = levelRow == 0 ? base0 : floorAt(cell, levelRow, base0 + float(levelRow) * STORY_HEIGHT);
+    float floorZ = cellData.g != 0 ? floorHeight(cellData.g, levelRow, 0.0) :
+        (levelRow == 0 ? terrainBaseClamped(lotXY, ambient.contact.w) :
+            floorAt(cell, 0, terrainBaseClamped(lotXY, ambient.contact.w)) + float(levelRow) * STORY_HEIGHT);
     vec3 here = vec3(lotXY, floorZ + 0.04);
-    int roomHere = effectiveRoomAt(cell, levelRow, localU);
+    int roomHere = cellRoom(cellData, localU);
     bool inside = roomHere > 0;
 
     vec3 surfAlb = vec3(0.0);
@@ -294,7 +295,7 @@ void main() {
             vec2 qXY = clamp(lotXY + DIL[k], vec2(0.05), camLotSz - vec2(0.05));
             vec2 qAt = qXY + ambient.frame.w;
             ivec2 qCell = ivec2(floor(qAt));
-            if (effectiveRoomAt(qCell, levelRow, qAt - vec2(qCell)) != roomHere) continue;
+            if (!clearFloor && effectiveRoomAt(qCell, levelRow, qAt - vec2(qCell)) != roomHere) continue;
             if (trySampleVisibleAlbedo(vec3(qXY, floorZ + 0.04), levelRow == 0, candAlb)) {
                 surfAlb += candAlb;
                 albW += 1.0;

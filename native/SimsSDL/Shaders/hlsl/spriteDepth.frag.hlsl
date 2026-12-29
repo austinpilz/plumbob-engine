@@ -71,17 +71,17 @@ bool shouldBevelCorner(float4 K, float4 A, float4 B, float4 O, int2 dims, int2 i
     float4 param_5 = B;
     float dKB = colorDist(param_4, param_5);
     float minDK = min(dKA, dKB);
-    bool _247 = dAB >= 0.2199999988079071044921875f;
-    bool _256;
-    if (!_247)
+    bool _252 = dAB >= 0.2199999988079071044921875f;
+    bool _261;
+    if (!_252)
     {
-        _256 = (dAB * 2.0f) >= minDK;
+        _261 = (dAB * 2.0f) >= minDK;
     }
     else
     {
-        _256 = _247;
+        _261 = _252;
     }
-    if (_256 || (minDK <= 0.07999999821186065673828125f))
+    if (_261 || (minDK <= 0.07999999821186065673828125f))
     {
         return false;
     }
@@ -95,17 +95,17 @@ bool shouldBevelCorner(float4 K, float4 A, float4 B, float4 O, int2 dims, int2 i
     {
         return true;
     }
-    bool _291 = M.w > (K.w + 0.25f);
-    bool _300;
-    if (_291)
+    bool _296 = M.w > (K.w + 0.25f);
+    bool _305;
+    if (_296)
     {
-        _300 = O.w < (M.w - 0.25f);
+        _305 = O.w < (M.w - 0.25f);
     }
     else
     {
-        _300 = _291;
+        _305 = _296;
     }
-    if (_300)
+    if (_305)
     {
         return true;
     }
@@ -122,35 +122,25 @@ bool shouldBevelCorner(float4 K, float4 A, float4 B, float4 O, int2 dims, int2 i
         float4 param_16 = K;
         float4 param_17 = S2;
         float dKS = min(colorDist(param_14, param_15), colorDist(param_16, param_17));
-        bool _338 = dKS < 0.23999999463558197021484375f;
-        bool _346;
-        if (_338)
+        bool _343 = dKS < 0.23999999463558197021484375f;
+        bool _351;
+        if (_343)
         {
-            _346 = (dKS * 1.7999999523162841796875f) < minDK;
+            _351 = (dKS * 1.7999999523162841796875f) < minDK;
         }
         else
         {
-            _346 = _338;
+            _351 = _343;
         }
-        return _346;
+        return _351;
     }
     return false;
 }
 
-float4 nearestSpriteColor(float2 f, float4 c00, float4 c10, float4 c01, float4 c11)
+float4 magnifiedSpriteColor(float2 f, float2 fw, float4 c00, float4 c10, float4 c01, float4 c11)
 {
-    float4 _117;
-    if (f.y < 0.5f)
-    {
-        bool4 _127 = (f.x < 0.5f).xxxx;
-        _117 = float4(_127.x ? c00.x : c10.x, _127.y ? c00.y : c10.y, _127.z ? c00.z : c10.z, _127.w ? c00.w : c10.w);
-    }
-    else
-    {
-        bool4 _135 = (f.x < 0.5f).xxxx;
-        _117 = float4(_135.x ? c01.x : c11.x, _135.y ? c01.y : c11.y, _135.z ? c01.z : c11.z, _135.w ? c01.w : c11.w);
-    }
-    return _117;
+    float2 w = smoothstep(0.5f.xx - (fw * 0.5f), 0.5f.xx + (fw * 0.5f), f);
+    return lerp(lerp(c00, c10, w.x.xxxx), lerp(c01, c11, w.x.xxxx), w.y.xxxx);
 }
 
 int spriteQualityBits()
@@ -253,60 +243,62 @@ float4 reshapeEdge(float4 shaped, float4 c00, float4 c10, float4 c01, float4 c11
     float screenSlope = (abs(field.y) * edgeFw.x) + (abs(field.z) * edgeFw.y);
     float coverage = clamp(((field.x - 0.5f) / max(screenSlope, 9.9999997473787516355514526367188e-05f)) + 0.5f, 0.0f, 1.0f);
     float4 bilinear = lerp(lerp(c00, c10, f.x.xxxx), lerp(c01, c11, f.x.xxxx), f.y.xxxx);
-    float4 _805;
+    float4 _810;
     if (shaped.w > 0.0199999995529651641845703125f)
     {
-        _805 = shaped;
+        _810 = shaped;
     }
     else
     {
-        bool4 _815 = (bilinear.w > 0.0199999995529651641845703125f).xxxx;
-        _805 = float4(_815.x ? bilinear.x : spread.x, _815.y ? bilinear.y : spread.y, _815.z ? bilinear.z : spread.z, _815.w ? bilinear.w : spread.w);
+        bool4 _821 = (bilinear.w > 0.0199999995529651641845703125f).xxxx;
+        _810 = float4(_821.x ? bilinear.x : spread.x, _821.y ? bilinear.y : spread.y, _821.z ? bilinear.z : spread.z, _821.w ? bilinear.w : spread.w);
     }
-    float4 source = _805;
-    float4 _822;
+    float4 source = _810;
+    float4 _828;
     if (source.w > 9.9999997473787516355514526367188e-05f)
     {
-        _822 = float4((source.xyz / source.w.xxx) * coverage, coverage);
+        _828 = float4((source.xyz / source.w.xxx) * coverage, coverage);
     }
     else
     {
-        _822 = 0.0f.xxxx;
+        _828 = 0.0f.xxxx;
     }
-    float4 rebuilt = _822;
+    float4 rebuilt = _828;
     return lerp(shaped, rebuilt, magnify.xxxx);
 }
 
 void frag_main()
 {
-    uint _850_dummy_parameter;
-    int2 artDims = int2(spvTextureSize(art, uint(0), _850_dummy_parameter));
-    uint _854_dummy_parameter;
-    int2 depthDims = int2(spvTextureSize(depthMap, uint(0), _854_dummy_parameter));
+    uint _856_dummy_parameter;
+    int2 artDims = int2(spvTextureSize(art, uint(0), _856_dummy_parameter));
+    uint _860_dummy_parameter;
+    int2 depthDims = int2(spvTextureSize(depthMap, uint(0), _860_dummy_parameter));
     float2 texSize = float2(artDims);
     float2 halfTexel = 0.5f.xx / texSize;
     float2 clampedUV = clamp(inUV, halfTexel, 1.0f.xx - halfTexel);
     float2 texel = clampedUV * texSize;
-    float2 fw = max(fwidth(texel), 9.9999997473787516355514526367188e-05f.xx);
-    float _884;
+    float2 dx = ddx(inUV);
+    float2 dy = ddy(inUV);
+    float2 fw = max((abs(dx) + abs(dy)) * texSize, 9.9999997473787516355514526367188e-05f.xx);
+    float _901;
     if (inDepthInterval.z < 0.0f)
     {
-        _884 = -inDepthInterval.z;
+        _901 = -inDepthInterval.z;
     }
     else
     {
-        float _894;
+        float _911;
         if (inDepthInterval.z > 1.0f)
         {
-            _894 = inDepthInterval.z - 1.0f;
+            _911 = inDepthInterval.z - 1.0f;
         }
         else
         {
-            _894 = inDepthInterval.z;
+            _911 = inDepthInterval.z;
         }
-        _884 = _894;
+        _901 = _911;
     }
-    float cutoff = _884;
+    float cutoff = _901;
     if (inDepthInterval.w < 0.5f)
     {
         int2 nearest = clamp(int2(clamp(inUV, 0.0f.xx, 1.0f.xx) * texSize), int2(0, 0), artDims - int2(1, 1));
@@ -323,37 +315,37 @@ void frag_main()
         }
         if (inDepthInterval.w < (-0.5f))
         {
-            float _961;
+            float _978;
             if (inDepthInterval.z < 0.0f)
             {
-                _961 = min(0.5f, cutoff);
+                _978 = min(0.5f, cutoff);
             }
             else
             {
-                _961 = 0.0039215688593685626983642578125f;
+                _978 = 0.0039215688593685626983642578125f;
             }
-            float rawLow = _961;
-            float _973;
+            float rawLow = _978;
+            float _990;
             if (inDepthInterval.z > 1.0f)
             {
-                _973 = min(0.5f, cutoff);
+                _990 = min(0.5f, cutoff);
             }
             else
             {
-                _973 = cutoff;
+                _990 = cutoff;
             }
-            float rawHigh = _973;
-            bool _984 = raw.w >= rawHigh;
-            bool _992;
-            if (!_984)
+            float rawHigh = _990;
+            bool _1001 = raw.w >= rawHigh;
+            bool _1009;
+            if (!_1001)
             {
-                _992 = raw.w < rawLow;
+                _1009 = raw.w < rawLow;
             }
             else
             {
-                _992 = _984;
+                _1009 = _1001;
             }
-            if (_992)
+            if (_1009)
             {
                 discard;
             }
@@ -366,12 +358,12 @@ void frag_main()
         {
             discard;
         }
-        float _1037 = raw.w;
-        float4 _1039 = raw;
-        float3 _1042 = _1039.xyz / max(_1037, 9.9999997473787516355514526367188e-05f).xxx;
-        raw.x = _1042.x;
-        raw.y = _1042.y;
-        raw.z = _1042.z;
+        float _1054 = raw.w;
+        float4 _1056 = raw;
+        float3 _1059 = _1056.xyz / max(_1054, 9.9999997473787516355514526367188e-05f).xxx;
+        raw.x = _1059.x;
+        raw.y = _1059.y;
+        raw.z = _1059.z;
         raw.w = 1.0f;
         color = raw * inTint;
         gl_FragDepth = lerp(inDepthInterval.x, inDepthInterval.y, (d * 255.0f) / 254.0f);
@@ -382,16 +374,16 @@ void frag_main()
     float2 f = p - float2(i0);
     bool minified = max(fw.x, fw.y) > 1.0499999523162841796875f;
     bool isEdgePass = inDepthInterval.w > 1.5f;
-    bool _1095;
+    bool _1112;
     if (isEdgePass)
     {
-        _1095 = inDepthInterval.z < 0.0f;
+        _1112 = inDepthInterval.z < 0.0f;
     }
     else
     {
-        _1095 = isEdgePass;
+        _1112 = isEdgePass;
     }
-    bool depthFringe = _1095;
+    bool depthFringe = _1112;
     if (depthFringe && minified)
     {
         discard;
@@ -408,7 +400,7 @@ void frag_main()
     float maxTapA;
     if (minified)
     {
-        sampled = art.Sample(_art_sampler, clampedUV);
+        sampled = art.SampleGrad(_art_sampler, clampedUV, dx, dy);
         if (sampled.w < 0.0039215688593685626983642578125f)
         {
             discard;
@@ -451,17 +443,17 @@ void frag_main()
         float4 param_22 = c01;
         float4 param_23 = c11;
         bool opaque = opaqueFootprint(param_20, param_21, param_22, param_23);
-        bool _1230 = isEdgePass && (maxTapA >= cutoff);
-        bool _1236;
-        if (_1230)
+        bool _1249 = isEdgePass && (maxTapA >= cutoff);
+        bool _1255;
+        if (_1249)
         {
-            _1236 = depthFringe || opaque;
+            _1255 = depthFringe || opaque;
         }
         else
         {
-            _1236 = _1230;
+            _1255 = _1249;
         }
-        if (_1236)
+        if (_1255)
         {
             discard;
         }
@@ -569,86 +561,104 @@ void frag_main()
                 }
             }
         }
-        bool _1604;
+        bool _1623;
         if (opaque)
         {
-            _1604 = max(fw.x, fw.y) < 1.0f;
+            _1623 = max(fw.x, fw.y) < 1.0f;
         }
         else
         {
-            _1604 = opaque;
+            _1623 = opaque;
         }
-        float4 _1605;
-        if (_1604)
+        float4 _1624;
+        if (_1623)
         {
             float2 param_64 = f;
-            float4 param_65 = c00;
-            float4 param_66 = c10;
-            float4 param_67 = c01;
-            float4 param_68 = c11;
-            _1605 = nearestSpriteColor(param_64, param_65, param_66, param_67, param_68);
+            float2 param_65 = fw;
+            float4 param_66 = c00;
+            float4 param_67 = c10;
+            float4 param_68 = c01;
+            float4 param_69 = c11;
+            _1624 = magnifiedSpriteColor(param_64, param_65, param_66, param_67, param_68, param_69);
         }
         else
         {
-            _1605 = (((c00 * w00) + (c10 * w10)) + (c01 * w01)) + (c11 * w11);
+            _1624 = (((c00 * w00) + (c10 * w10)) + (c01 * w01)) + (c11 * w11);
         }
-        sampled = _1605;
+        sampled = _1624;
         if (smoothEdgesRequested() && (!opaque))
         {
-            float4 param_69 = sampled;
-            float4 param_70 = c00;
-            float4 param_71 = c10;
-            float4 param_72 = c01;
-            float4 param_73 = c11;
-            float2 param_74 = texel;
-            float2 param_75 = fw;
-            int2 param_76 = artDims;
-            sampled = reshapeEdge(param_69, param_70, param_71, param_72, param_73, param_74, param_75, param_76);
+            float4 param_70 = sampled;
+            float4 param_71 = c00;
+            float4 param_72 = c10;
+            float4 param_73 = c01;
+            float4 param_74 = c11;
+            float2 param_75 = texel;
+            float2 param_76 = fw;
+            int2 param_77 = artDims;
+            sampled = reshapeEdge(param_70, param_71, param_72, param_73, param_74, param_75, param_76, param_77);
         }
     }
-    float _1665;
+    float _1686;
     if (minified || (maxTapA >= cutoff))
     {
-        _1665 = min(cutoff, 0.4900000095367431640625f);
+        _1686 = min(cutoff, 0.4900000095367431640625f);
     }
     else
     {
-        _1665 = cutoff;
+        _1686 = cutoff;
     }
-    float coreCutoff = _1665;
+    float coreCutoff = _1686;
+    bool _1702;
+    if (minified)
+    {
+        _1702 = sampled.w < coreCutoff;
+    }
+    else
+    {
+        _1702 = minified;
+    }
+    if (_1702)
+    {
+        float4 centre = (((c00 * w00) + (c10 * w10)) + (c01 * w01)) + (c11 * w11);
+        if (centre.w >= coreCutoff)
+        {
+            sampled = centre;
+        }
+    }
     if (isEdgePass)
     {
-        float _1679;
+        float _1733;
         if (depthFringe)
         {
-            _1679 = min(0.5f, coreCutoff);
+            _1733 = min(0.5f, coreCutoff);
         }
         else
         {
-            _1679 = 0.0039215688593685626983642578125f;
+            _1733 = 0.0039215688593685626983642578125f;
         }
-        float bandLow = _1679;
-        float _1690;
+        float bandLow = _1733;
+        float _1744;
         if (inDepthInterval.z > 1.0f)
         {
-            _1690 = min(0.5f, coreCutoff);
+            _1744 = min(0.5f, coreCutoff);
         }
         else
         {
-            _1690 = coreCutoff;
+            _1744 = coreCutoff;
         }
-        float bandHigh = _1690;
-        bool _1701 = sampled.w >= bandHigh;
-        bool _1709;
-        if (!_1701)
+        float bandHigh = _1744;
+        bool _1755 = sampled.w >= bandHigh;
+        bool _1763;
+        if (!_1755)
         {
-            _1709 = sampled.w < bandLow;
+            _1763 = sampled.w < bandLow;
         }
         else
         {
-            _1709 = _1701;
+            _1763 = _1755;
         }
-        if (_1709)
+        if (_1763)
         {
             discard;
         }
@@ -661,32 +671,32 @@ void frag_main()
         }
         sampled = float4(sampled.xyz / max(sampled.w, 9.9999997473787516355514526367188e-05f).xxx, 1.0f);
     }
-    int2 param_77 = depthDims;
-    int2 param_78 = i0;
-    float d00 = fetchDepth(param_77, param_78);
-    int2 param_79 = depthDims;
-    int2 param_80 = i0 + int2(1, 0);
-    float d10 = fetchDepth(param_79, param_80);
-    int2 param_81 = depthDims;
-    int2 param_82 = i0 + int2(0, 1);
-    float d01 = fetchDepth(param_81, param_82);
-    int2 param_83 = depthDims;
-    int2 param_84 = i0 + int2(1, 1);
-    float d11 = fetchDepth(param_83, param_84);
+    int2 param_78 = depthDims;
+    int2 param_79 = i0;
+    float d00 = fetchDepth(param_78, param_79);
+    int2 param_80 = depthDims;
+    int2 param_81 = i0 + int2(1, 0);
+    float d10 = fetchDepth(param_80, param_81);
+    int2 param_82 = depthDims;
+    int2 param_83 = i0 + int2(0, 1);
+    float d01 = fetchDepth(param_82, param_83);
+    int2 param_84 = depthDims;
+    int2 param_85 = i0 + int2(1, 1);
+    float d11 = fetchDepth(param_84, param_85);
     float minValidD = 2.0f;
     float maxValidD = -1.0f;
     float minCoreD = 2.0f;
-    bool _1764 = d00 < 1.0f;
-    bool _1770;
-    if (_1764)
+    bool _1818 = d00 < 1.0f;
+    bool _1824;
+    if (_1818)
     {
-        _1770 = c00.w > 0.0f;
+        _1824 = c00.w > 0.0f;
     }
     else
     {
-        _1770 = _1764;
+        _1824 = _1818;
     }
-    if (_1770)
+    if (_1824)
     {
         minValidD = min(minValidD, d00);
         maxValidD = max(maxValidD, d00);
@@ -695,17 +705,17 @@ void frag_main()
             minCoreD = min(minCoreD, d00);
         }
     }
-    bool _1788 = d10 < 1.0f;
-    bool _1794;
-    if (_1788)
+    bool _1842 = d10 < 1.0f;
+    bool _1848;
+    if (_1842)
     {
-        _1794 = c10.w > 0.0f;
+        _1848 = c10.w > 0.0f;
     }
     else
     {
-        _1794 = _1788;
+        _1848 = _1842;
     }
-    if (_1794)
+    if (_1848)
     {
         minValidD = min(minValidD, d10);
         maxValidD = max(maxValidD, d10);
@@ -714,17 +724,17 @@ void frag_main()
             minCoreD = min(minCoreD, d10);
         }
     }
-    bool _1812 = d01 < 1.0f;
-    bool _1818;
-    if (_1812)
+    bool _1866 = d01 < 1.0f;
+    bool _1872;
+    if (_1866)
     {
-        _1818 = c01.w > 0.0f;
+        _1872 = c01.w > 0.0f;
     }
     else
     {
-        _1818 = _1812;
+        _1872 = _1866;
     }
-    if (_1818)
+    if (_1872)
     {
         minValidD = min(minValidD, d01);
         maxValidD = max(maxValidD, d01);
@@ -733,17 +743,17 @@ void frag_main()
             minCoreD = min(minCoreD, d01);
         }
     }
-    bool _1836 = d11 < 1.0f;
-    bool _1842;
-    if (_1836)
+    bool _1890 = d11 < 1.0f;
+    bool _1896;
+    if (_1890)
     {
-        _1842 = c11.w > 0.0f;
+        _1896 = c11.w > 0.0f;
     }
     else
     {
-        _1842 = _1836;
+        _1896 = _1890;
     }
-    if (_1842)
+    if (_1896)
     {
         minValidD = min(minValidD, d11);
         maxValidD = max(maxValidD, d11);
@@ -756,18 +766,18 @@ void frag_main()
     {
         int r = max(1, int(round(0.5f * max(fw.x, fw.y))));
         int2 center = clamp(int2(texel), int2(0, 0), depthDims - int2(1, 1));
-        int2 param_85 = depthDims;
-        int2 param_86 = center + int2(-r, -r);
-        float n0 = fetchDepth(param_85, param_86);
-        int2 param_87 = depthDims;
-        int2 param_88 = center + int2(r, -r);
-        float n1 = fetchDepth(param_87, param_88);
-        int2 param_89 = depthDims;
-        int2 param_90 = center + int2(-r, r);
-        float n2 = fetchDepth(param_89, param_90);
-        int2 param_91 = depthDims;
-        int2 param_92 = center + r.xx;
-        float n3 = fetchDepth(param_91, param_92);
+        int2 param_86 = depthDims;
+        int2 param_87 = center + int2(-r, -r);
+        float n0 = fetchDepth(param_86, param_87);
+        int2 param_88 = depthDims;
+        int2 param_89 = center + int2(r, -r);
+        float n1 = fetchDepth(param_88, param_89);
+        int2 param_90 = depthDims;
+        int2 param_91 = center + int2(-r, r);
+        float n2 = fetchDepth(param_90, param_91);
+        int2 param_92 = depthDims;
+        int2 param_93 = center + r.xx;
+        float n3 = fetchDepth(param_92, param_93);
         if (n0 < 1.0f)
         {
             minValidD = min(minValidD, n0);
@@ -799,71 +809,11 @@ void frag_main()
     {
         if ((maxValidD - minValidD) <= 0.01568627543747425079345703125f)
         {
-            bool _1978 = d00 < 1.0f;
-            bool _1984;
-            if (_1978)
-            {
-                _1984 = c00.w > 0.0f;
-            }
-            else
-            {
-                _1984 = _1978;
-            }
-            float _1985;
-            if (_1984)
-            {
-                _1985 = w00 * c00.w;
-            }
-            else
-            {
-                _1985 = 0.0f;
-            }
-            float dw00 = _1985;
-            bool _1996 = d10 < 1.0f;
-            bool _2002;
-            if (_1996)
-            {
-                _2002 = c10.w > 0.0f;
-            }
-            else
-            {
-                _2002 = _1996;
-            }
-            float _2003;
-            if (_2002)
-            {
-                _2003 = w10 * c10.w;
-            }
-            else
-            {
-                _2003 = 0.0f;
-            }
-            float dw10 = _2003;
-            bool _2014 = d01 < 1.0f;
-            bool _2020;
-            if (_2014)
-            {
-                _2020 = c01.w > 0.0f;
-            }
-            else
-            {
-                _2020 = _2014;
-            }
-            float _2021;
-            if (_2020)
-            {
-                _2021 = w01 * c01.w;
-            }
-            else
-            {
-                _2021 = 0.0f;
-            }
-            float dw01 = _2021;
-            bool _2032 = d11 < 1.0f;
+            bool _2032 = d00 < 1.0f;
             bool _2038;
             if (_2032)
             {
-                _2038 = c11.w > 0.0f;
+                _2038 = c00.w > 0.0f;
             }
             else
             {
@@ -872,24 +822,84 @@ void frag_main()
             float _2039;
             if (_2038)
             {
-                _2039 = w11 * c11.w;
+                _2039 = w00 * c00.w;
             }
             else
             {
                 _2039 = 0.0f;
             }
-            float dw11 = _2039;
-            float dwSum = ((dw00 + dw10) + dw01) + dw11;
-            float _2059;
-            if (dwSum > 9.9999997473787516355514526367188e-06f)
+            float dw00 = _2039;
+            bool _2050 = d10 < 1.0f;
+            bool _2056;
+            if (_2050)
             {
-                _2059 = ((((d00 * dw00) + (d10 * dw10)) + (d01 * dw01)) + (d11 * dw11)) / dwSum;
+                _2056 = c10.w > 0.0f;
             }
             else
             {
-                _2059 = minValidD;
+                _2056 = _2050;
             }
-            resolvedDepth = _2059;
+            float _2057;
+            if (_2056)
+            {
+                _2057 = w10 * c10.w;
+            }
+            else
+            {
+                _2057 = 0.0f;
+            }
+            float dw10 = _2057;
+            bool _2068 = d01 < 1.0f;
+            bool _2074;
+            if (_2068)
+            {
+                _2074 = c01.w > 0.0f;
+            }
+            else
+            {
+                _2074 = _2068;
+            }
+            float _2075;
+            if (_2074)
+            {
+                _2075 = w01 * c01.w;
+            }
+            else
+            {
+                _2075 = 0.0f;
+            }
+            float dw01 = _2075;
+            bool _2086 = d11 < 1.0f;
+            bool _2092;
+            if (_2086)
+            {
+                _2092 = c11.w > 0.0f;
+            }
+            else
+            {
+                _2092 = _2086;
+            }
+            float _2093;
+            if (_2092)
+            {
+                _2093 = w11 * c11.w;
+            }
+            else
+            {
+                _2093 = 0.0f;
+            }
+            float dw11 = _2093;
+            float dwSum = ((dw00 + dw10) + dw01) + dw11;
+            float _2113;
+            if (dwSum > 9.9999997473787516355514526367188e-06f)
+            {
+                _2113 = ((((d00 * dw00) + (d10 * dw10)) + (d01 * dw01)) + (d11 * dw11)) / dwSum;
+            }
+            else
+            {
+                _2113 = minValidD;
+            }
+            resolvedDepth = _2113;
         }
         else
         {
@@ -898,17 +908,17 @@ void frag_main()
             float fD = 0.0f;
             float bW = 0.0f;
             float bD = 0.0f;
-            bool _2091 = d00 < 1.0f;
-            bool _2097;
-            if (_2091)
+            bool _2145 = d00 < 1.0f;
+            bool _2151;
+            if (_2145)
             {
-                _2097 = c00.w > 0.0f;
+                _2151 = c00.w > 0.0f;
             }
             else
             {
-                _2097 = _2091;
+                _2151 = _2145;
             }
-            if (_2097)
+            if (_2151)
             {
                 float tw = w00 * c00.w;
                 if (d00 <= frontCut)
@@ -922,17 +932,17 @@ void frag_main()
                     bD += (d00 * tw);
                 }
             }
-            bool _2128 = d10 < 1.0f;
-            bool _2134;
-            if (_2128)
+            bool _2182 = d10 < 1.0f;
+            bool _2188;
+            if (_2182)
             {
-                _2134 = c10.w > 0.0f;
+                _2188 = c10.w > 0.0f;
             }
             else
             {
-                _2134 = _2128;
+                _2188 = _2182;
             }
-            if (_2134)
+            if (_2188)
             {
                 float tw_1 = w10 * c10.w;
                 if (d10 <= frontCut)
@@ -946,17 +956,17 @@ void frag_main()
                     bD += (d10 * tw_1);
                 }
             }
-            bool _2165 = d01 < 1.0f;
-            bool _2171;
-            if (_2165)
+            bool _2219 = d01 < 1.0f;
+            bool _2225;
+            if (_2219)
             {
-                _2171 = c01.w > 0.0f;
+                _2225 = c01.w > 0.0f;
             }
             else
             {
-                _2171 = _2165;
+                _2225 = _2219;
             }
-            if (_2171)
+            if (_2225)
             {
                 float tw_2 = w01 * c01.w;
                 if (d01 <= frontCut)
@@ -970,17 +980,17 @@ void frag_main()
                     bD += (d01 * tw_2);
                 }
             }
-            bool _2202 = d11 < 1.0f;
-            bool _2208;
-            if (_2202)
+            bool _2256 = d11 < 1.0f;
+            bool _2262;
+            if (_2256)
             {
-                _2208 = c11.w > 0.0f;
+                _2262 = c11.w > 0.0f;
             }
             else
             {
-                _2208 = _2202;
+                _2262 = _2256;
             }
-            if (_2208)
+            if (_2262)
             {
                 float tw_3 = w11 * c11.w;
                 if (d11 <= frontCut)
@@ -994,25 +1004,25 @@ void frag_main()
                     bD += (d11 * tw_3);
                 }
             }
-            float _2244;
+            float _2298;
             if ((fW >= bW) && (fW > 9.9999997473787516355514526367188e-06f))
             {
-                _2244 = fD / fW;
+                _2298 = fD / fW;
             }
             else
             {
-                float _2253;
+                float _2307;
                 if (bW > 9.9999997473787516355514526367188e-06f)
                 {
-                    _2253 = bD / bW;
+                    _2307 = bD / bW;
                 }
                 else
                 {
-                    _2253 = (minCoreD < 1.0f) ? minCoreD : minValidD;
+                    _2307 = (minCoreD < 1.0f) ? minCoreD : minValidD;
                 }
-                _2244 = _2253;
+                _2298 = _2307;
             }
-            resolvedDepth = _2244;
+            resolvedDepth = _2298;
         }
     }
     float fragZ = lerp(inDepthInterval.x, inDepthInterval.y, (resolvedDepth * 255.0f) / 254.0f);

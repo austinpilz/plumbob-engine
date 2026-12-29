@@ -14,6 +14,43 @@ namespace SimsEngine.Tests;
 [Collection("Neighborhoods")]
 public sealed class MultiStoryArchitectureTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CanopyLookupOnlyMergesEmptyOrMatchingNeighborhoods(bool tall)
+    {
+        const int width = 8, band = width * width;
+        byte[] pixels = new byte[4 * band * (tall ? 2 : 1)];
+        for (int i = 0; i < band; i++)
+        {
+            bool covered = i % width >= 3;
+            pixels[4 * i] = covered ? (byte)0x63 : (byte)0;
+            pixels[4 * i + 1] = covered ? (byte)128 : (byte)i;
+            pixels[4 * i + 3] = covered ? (byte)26 : (byte)1;
+            if (tall) pixels[4 * (band + i) + 2] = 3;
+        }
+        pixels[4 * (2 * width + 5) + 3]++;
+        pixels[4 * (5 * width + 4) + 2]++;
+        if (tall) pixels[4 * (band + 4 * width + 6) + 3] = 1;
+        byte[] before = pixels.ToArray();
+        SceneExporter.MarkUniformCanopy(pixels, width, tall ? 2 * width : width);
+
+        for (int i = 0; i < band; i++)
+        {
+            bool merge = false;
+            if (i % width < width - 1 && i / width < width - 1)
+            {
+                int[] quad = [i, i + 1, i + width, i + width + 1];
+                merge = quad.All(q => before[4 * q + 3] <= 1 && (before[4 * q] & 0x60) == 0) ||
+                    quad.All(q => before.AsSpan(4 * q, 4).SequenceEqual(before.AsSpan(4 * i, 4)) &&
+                        (!tall || before.AsSpan(4 * (band + q), 4).SequenceEqual(before.AsSpan(4 * (band + i), 4))));
+            }
+            Assert.Equal(merge, (pixels[4 * i] & 0x80) != 0);
+            pixels[4 * i] &= 0x7f;
+        }
+        Assert.Equal(before, pixels);
+    }
+
     private static string? LocateGameDirectory() => TestGameLocator.Locate();
 
     private static (string TempRoot, string Profile, string UserData, string Session) CreateIsolatedHouse05Profile(string gameDir)

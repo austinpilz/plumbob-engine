@@ -90,6 +90,7 @@ internal sealed class PluginHost : IDisposable
     private LoadedPlugin[] autonomyDirectors = [];
     private LoadedPlugin[] interactionFilters = [];
     private LoadedPlugin[] familyProviders = [];
+    private LoadedPlugin[] productArtists = [];
     private LoadedPlugin[] menuPlugins = [];
     private LoadedPlugin[] groundMenuPlugins = [];
     private LoadedPlugin[] globalCallPlugins = [];
@@ -377,6 +378,7 @@ internal sealed class PluginHost : IDisposable
 
     private void RefreshHooks()
     {
+        productArtists = loaded.Where(plugin => !plugin.Failed && plugin.Instance is IPluginProductArt).ToArray();
         scorers = loaded.Where(plugin => !plugin.Failed && plugin.Descriptor.ApiVersion >= 2 && Implements(plugin.Instance, nameof(ISimsPlugin.ScoreAutonomy))).ToArray();
         autonomyDirectors = loaded.Where(plugin => !plugin.Failed && plugin.Descriptor.ApiVersion >= 6 && plugin.Instance is IPluginAutonomyDirector).ToArray();
         familyProviders = loaded.Where(plugin => !plugin.Failed && Implements(plugin.Instance, nameof(ISimsPlugin.AreRelatives))).ToArray();
@@ -577,6 +579,47 @@ internal sealed class PluginHost : IDisposable
         return decision;
     }
 
+    internal bool? AllowsCookingAppliance(uint art, uint appliance)
+    {
+        foreach (var plugin in productArtists)
+        {
+            if (!OwnsProductArt(plugin.Descriptor.PackId, art)) continue;
+            bool? allowed = null;
+            Guard(plugin, "AllowsCookingAppliance", () =>
+                allowed = ((IPluginProductArt)plugin.Instance).AllowsCookingAppliance(art, appliance));
+            return allowed;
+        }
+        return null;
+    }
+
+    private bool OwnsProductArt(string packId, uint art) =>
+        art != 0 && world is PluginWorld { ObjectRegistry: { } registry } &&
+        registry.Find(art)?.Source.Replace('\\', '/').Contains("/Downloads/" + packId + "/", StringComparison.OrdinalIgnoreCase) == true;
+
+    public PluginProductIcon ProductActionIcon(short actorId, int sequence, uint targetGuid, uint targetArt)
+    {
+        foreach (var plugin in productArtists)
+        {
+            PluginProductIcon icon = default;
+            Guard(plugin, "ActionIcon", () =>
+                icon = ((IPluginProductArt)plugin.Instance).ActionIcon(actorId, sequence, targetGuid, targetArt));
+            if (OwnsProductArt(plugin.Descriptor.PackId, icon.Art)) return icon;
+        }
+        return default;
+    }
+
+    public uint SelectProductArt(short actorId, uint sourceGuid, uint sourceArt, uint productGuid)
+    {
+        foreach (var plugin in productArtists)
+        {
+            uint art = 0;
+            Guard(plugin, "ProductArt", () =>
+                art = ((IPluginProductArt)plugin.Instance).ProductArt(actorId, sourceGuid, sourceArt, productGuid));
+            if (OwnsProductArt(plugin.Descriptor.PackId, art)) return art;
+        }
+        return 0;
+    }
+
     public sealed record MenuEntry(string PackId, string Entry, string Name);
 
     public IReadOnlyList<MenuEntry> MenuEntries(short simId, PluginObject target)
@@ -585,7 +628,8 @@ internal sealed class PluginHost : IDisposable
         foreach (var plugin in menuPlugins)
             Guard(plugin, "GetMenuEntries", () =>
             {
-                var limit = target.IsPerson && plugin.Descriptor.ApiVersion >= 7 ? 16 : MaxMenuEntries;
+                var limit = plugin.Descriptor.ApiVersion < 7 ? MaxMenuEntries :
+                    plugin.Instance is IPluginProductArt ? 22 : target.IsPerson ? 16 : MaxMenuEntries;
                 var offered = (plugin.Instance.GetMenuEntries(simId, target) ?? []).Take(limit + 1).ToArray();
                 if (offered.Length > limit) throw new InvalidDataException($"GetMenuEntries returned more than {limit} entries");
                 var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -1300,6 +1344,28 @@ internal sealed class PluginHost : IDisposable
                 host.soundResources[cue] = resources.Select(path => host.ResourcePath(descriptor, path)).ToArray();
             }
             host.objectSounds[(entry.File, source)] = cue;
+            return true;
+        }
+
+        public bool RegisterObjectAccessory(uint guid, string source, string replacement, params ushort[] groupsByHeldCount)
+        {
+            if (WorldForApi7("Object accessories") is not PluginWorld { ObjectRegistry: { } registry } ||
+                registry.Find(guid) is not { Scan: SimsEngine.Content.ObjectScan.Downloads } entry) return false;
+            static bool Valid(string name) => name.Length is > 0 and <= 64 &&
+                name.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_');
+            if (!Valid(source) || !Valid(replacement) || groupsByHeldCount is not { Length: <= 16 } ||
+                groupsByHeldCount.Any(group => !entry.File.Chunks.Any(c => c.Type == SimsEngine.Formats.ResourceType.Dgrp && c.Id == group))) return false;
+            SocialGestures.RegisterAccessory(entry.File, guid, source, replacement, groupsByHeldCount);
+            return true;
+        }
+
+
+        public bool RegisterObjectGesture(uint guid, string source, string resource, string clip, bool additive = false)
+        {
+            if (WorldForApi7("Object gestures") is not PluginWorld { ObjectRegistry: { } registry } ||
+                registry.Find(guid) is not { Scan: SimsEngine.Content.ObjectScan.Downloads }) return false;
+            var gesture = gestures.Load(resource, clip, path => host.ResourcePath(descriptor, path));
+            SocialGestures.Register(registry, guid, source, gesture, additive, null);
             return true;
         }
 

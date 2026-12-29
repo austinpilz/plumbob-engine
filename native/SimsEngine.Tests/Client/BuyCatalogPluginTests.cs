@@ -142,6 +142,33 @@ public sealed class BuyCatalogPluginTests
     }
 
     [Fact]
+    public void BundledFamilyRecipesStartsEnabledAndHonorsAnOptOut()
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        var previous = SimsSDL.ModManager.BundledPacksDirectoryOverride;
+        try
+        {
+            var game = temp.CreateSubdirectory("game");
+            var data = temp.CreateSubdirectory("data");
+            var bundled = temp.CreateSubdirectory("bundled");
+            CopyDirectory(Path.Combine(FindRepoRoot(), "packs", "family-recipes"), Path.Combine(bundled.FullName, "family-recipes"));
+            SimsSDL.ModManager.BundledPacksDirectoryOverride = bundled.FullName;
+            var mods = SimsSDL.ModManager.DiscoverAll(game.FullName, "", data.FullName, null);
+            var recipes = Assert.Single(mods, m => m.LoadedPack?.Manifest.Id == "local.supper");
+            Assert.True(recipes.DefaultEnabled);
+            var settings = new SimsSDL.ModManager.ModSettingsFile { DisabledPacks = ["local.generations"] };
+            Assert.Contains(recipes.Key, SimsSDL.ModManager.BuildInitialState(mods, settings).Item2);
+            settings.DisabledPacks = ["local.supper"];
+            Assert.DoesNotContain(recipes.Key, SimsSDL.ModManager.BuildInitialState(mods, settings).Item2);
+        }
+        finally
+        {
+            SimsSDL.ModManager.BundledPacksDirectoryOverride = previous;
+            temp.Delete(true);
+        }
+    }
+
+    [Fact]
     public void CcBrowserPack_IsDisabledByDefault_EvenWhenBundled()
     {
         var repoRoot = FindRepoRoot();

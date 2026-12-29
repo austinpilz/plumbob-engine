@@ -135,7 +135,10 @@ void frag_main()
     }
     float ambScale = _178;
     float scale = max(ambient_view.z, 0.25f);
-    float strideAo = max(1.0f, scale / ambScale);
+    float density = scale / ambScale;
+    float strideAo = max(1.0f, density);
+    float radius = clamp(density, 0.5f, 1.0f);
+    float falloff = 1.0f / ((4.19999980926513671875f * radius) * radius);
     float2 checkSpan = (2.5f * strideAo).xx * invAoSize;
     float c0 = aoRawMap.Sample(_aoRawMap_sampler, uv).x;
     float c1 = aoRawMap.Sample(_aoRawMap_sampler, uv + float2(-checkSpan.x, -checkSpan.y)).x;
@@ -150,17 +153,17 @@ void frag_main()
     float2 param = floor(gl_FragCoord.xy);
     float param_1 = ambScale;
     float2 rawPx = termPixel(param, param_1);
-    bool _287 = rawPx.x >= (ambient_extent.x + ambScale);
-    bool _298;
-    if (!_287)
+    bool _299 = rawPx.x >= (ambient_extent.x + ambScale);
+    bool _310;
+    if (!_299)
     {
-        _298 = rawPx.y >= (ambient_extent.y + ambScale);
+        _310 = rawPx.y >= (ambient_extent.y + ambScale);
     }
     else
     {
-        _298 = _287;
+        _310 = _299;
     }
-    if (_298)
+    if (_310)
     {
         color = 1.0f.xxxx;
         return;
@@ -180,8 +183,8 @@ void frag_main()
     bool param_4 = false;
     float2 param_5 = ambient_frame.xy;
     float3 hereLot = lotPoint(param_2, param_3, param_4, param_5);
-    uint _365_dummy_parameter;
-    bool hasColor = int2(spvTextureSize(sceneColorMap, uint(0), _365_dummy_parameter)).x > 1;
+    uint _377_dummy_parameter;
+    bool hasColor = int2(spvTextureSize(sceneColorMap, uint(0), _377_dummy_parameter)).x > 1;
     int2 param_6 = fullPx;
     bool param_7 = hasColor;
     float3 hereRgb = fetchPerceptualRgb(param_6, param_7);
@@ -197,7 +200,7 @@ void frag_main()
             {
                 continue;
             }
-            float gW = exp((-r2) / 4.19999980926513671875f);
+            float gW = exp((-r2) * falloff);
             if ((ox == 0) && (oy == 0))
             {
                 sum += (c0 * gW);
@@ -238,16 +241,16 @@ void frag_main()
             wSum += w;
         }
     }
-    float _581;
+    float _593;
     if (wSum > 9.9999997473787516355514526367188e-05f)
     {
-        _581 = sum / wSum;
+        _593 = sum / wSum;
     }
     else
     {
-        _581 = c0;
+        _593 = c0;
     }
-    float filtered = _581;
+    float filtered = _593;
     color = float4(clamp(filtered, 0.0f, 1.0f), 0.0f, 0.0f, 1.0f);
 }
 

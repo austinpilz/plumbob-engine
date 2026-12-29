@@ -1,4 +1,4 @@
-static const int2 _1969[4] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1) };
+static const int2 _1719[4] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1) };
 
 cbuffer Vehicle : register(b0, space3)
 {
@@ -62,26 +62,26 @@ uint2 spvTextureSize(Texture2D<float4> Tex, uint Level, out uint Param)
 float3 lotPoint(float2 scene, float key, bool terrain, float2 frame)
 {
     float2 local = scene - frame;
-    float _116;
+    float _122;
     if (terrain)
     {
-        _116 = ((16.0f * key) - local.y) / 40.0f;
+        _122 = ((16.0f * key) - local.y) / 40.0f;
     }
     else
     {
-        _116 = ((16.0f * key) - local.y) / 52.799999237060546875f;
+        _122 = ((16.0f * key) - local.y) / 52.799999237060546875f;
     }
-    float h = _116;
-    float _140;
+    float h = _122;
+    float _146;
     if (terrain)
     {
-        _140 = key;
+        _146 = key;
     }
     else
     {
-        _140 = key - (0.800000011920928955078125f * h);
+        _146 = key - (0.800000011920928955078125f * h);
     }
-    float s = _140;
+    float s = _146;
     float u = local.x / 32.0f;
     return float3(0.5f * (s + u), 0.5f * (s - u), h);
 }
@@ -89,16 +89,16 @@ float3 lotPoint(float2 scene, float key, bool terrain, float2 frame)
 float lensLight(float2 scene, float2 lens, float key, bool front, float3 surface)
 {
     float2 delta = scene - lens;
-    float2 _1589;
+    float2 _1338;
     if (front)
     {
-        _1589 = float2(0.87999999523162841796875f, 1.32000005245208740234375f) * car_body.y;
+        _1338 = float2(0.87999999523162841796875f, 1.32000005245208740234375f) * car_body.y;
     }
     else
     {
-        _1589 = 3.2000000476837158203125f.xx;
+        _1338 = 3.2000000476837158203125f.xx;
     }
-    float2 radius = _1589;
+    float2 radius = _1338;
     float2 uv = delta / max(radius, (0.89999997615814208984375f / car_view.z).xx);
     float d = dot(uv, uv);
     if (d > (front ? 1.2000000476837158203125f : 36.0f))
@@ -108,19 +108,19 @@ float lensLight(float2 scene, float2 lens, float key, bool front, float3 surface
     float height = car_body.x;
     float lensKey = ((lens.y - car_frame.y) + (height * 52.799999237060546875f)) / 16.0f;
     int2 at = int2((lens * car_view.z) + car_view.xy);
-    bool _1649 = any(bool2(at.x < int2(0, 0).x, at.y < int2(0, 0).y));
-    bool _1660;
-    if (!_1649)
+    bool _1398 = any(bool2(at.x < int2(0, 0).x, at.y < int2(0, 0).y));
+    bool _1409;
+    if (!_1398)
     {
-        uint _1657_dummy_parameter;
-        int2 _1657 = int2(spvTextureSize(depthMap, uint(0), _1657_dummy_parameter));
-        _1660 = any(bool2(at.x >= _1657.x, at.y >= _1657.y));
+        uint _1406_dummy_parameter;
+        int2 _1406 = int2(spvTextureSize(depthMap, uint(0), _1406_dummy_parameter));
+        _1409 = any(bool2(at.x >= _1406.x, at.y >= _1406.y));
     }
     else
     {
-        _1660 = _1649;
+        _1409 = _1398;
     }
-    if (_1660)
+    if (_1409)
     {
         return 0.0f;
     }
@@ -137,8 +137,8 @@ float lensLight(float2 scene, float2 lens, float key, bool front, float3 surface
 
 float3 surfaceNormal(int2 pixel, float depth)
 {
-    uint _1730_dummy_parameter;
-    if (int2(spvTextureSize(simMaskMap, uint(0), _1730_dummy_parameter)).x > 1)
+    uint _1479_dummy_parameter;
+    if (int2(spvTextureSize(simMaskMap, uint(0), _1479_dummy_parameter)).x > 1)
     {
         float4 sim = simMaskMap.Load(int3(pixel, 0));
         if (sim.x > 0.5f)
@@ -146,8 +146,8 @@ float3 surfaceNormal(int2 pixel, float depth)
             return normalize((sim.yzw * 2.0f) - 1.0f.xxx);
         }
     }
-    uint _1756_dummy_parameter;
-    int2 limit = int2(spvTextureSize(depthMap, uint(0), _1756_dummy_parameter)) - int2(1, 1);
+    uint _1505_dummy_parameter;
+    int2 limit = int2(spvTextureSize(depthMap, uint(0), _1505_dummy_parameter)) - int2(1, 1);
     float stepPx = max(1.0f, 1.7999999523162841796875f * car_view.z);
     float3 moment = 0.0f.xxx;
     float2 gradient = 0.0f.xx;
@@ -168,10 +168,10 @@ float3 surfaceNormal(int2 pixel, float depth)
     }
     gradient -= ((mean.xy * mean.z) / mean.w.xx);
     moment -= ((mean.xxy * mean.xyy) / mean.w.xxx);
-    float3 _1884 = moment;
-    float2 _1886 = _1884.xz + 0.00999999977648258209228515625f.xx;
-    moment.x = _1886.x;
-    moment.z = _1886.y;
+    float3 _1632 = moment;
+    float2 _1634 = _1632.xz + 0.00999999977648258209228515625f.xx;
+    moment.x = _1634.x;
+    moment.z = _1634.y;
     float2 slope = ((moment.zx * gradient) - (gradient.yx * moment.y)) / ((moment.x * moment.z) - (moment.y * moment.y)).xx;
     float2 param = float2(1.0f, 0.0f);
     float param_1 = slope.x;
@@ -206,20 +206,20 @@ float dynamicBlocker(float3 q, float halfStep)
     }
     float2 scene = car_frame.xy + float2(32.0f * (q.x - q.y), (16.0f * (q.x + q.y)) - (40.0f * q.z));
     float2 pixel = car_shadowView.xy + (scene * car_shadowView.z);
-    uint _1027_dummy_parameter;
-    float2 size = float2(int2(spvTextureSize(dynamicFront, uint(0), _1027_dummy_parameter)));
-    bool _1032 = any(bool2(pixel.x < 0.5f.xx.x, pixel.y < 0.5f.xx.y));
-    bool _1042;
-    if (!_1032)
+    uint _776_dummy_parameter;
+    float2 size = float2(int2(spvTextureSize(dynamicFront, uint(0), _776_dummy_parameter)));
+    bool _781 = any(bool2(pixel.x < 0.5f.xx.x, pixel.y < 0.5f.xx.y));
+    bool _791;
+    if (!_781)
     {
-        float2 _1039 = size - 0.5f.xx;
-        _1042 = any(bool2(pixel.x >= _1039.x, pixel.y >= _1039.y));
+        float2 _788 = size - 0.5f.xx;
+        _791 = any(bool2(pixel.x >= _788.x, pixel.y >= _788.y));
     }
     else
     {
-        _1042 = _1032;
+        _791 = _781;
     }
-    if (_1042)
+    if (_791)
     {
         return 0.0f;
     }
@@ -236,6 +236,12 @@ float dynamicBlocker(float3 q, float halfStep)
     return coverage(param, param_1);
 }
 
+bool hullNeedsFraction(float4 whole, float lower, float upper)
+{
+    float4 gap = max(lower.xxxx - (whole + 1.0f.xxxx), whole - upper.xxxx);
+    return any(bool4(gap.x <= 0.00390625f.xxxx.x, gap.y <= 0.00390625f.xxxx.y, gap.z <= 0.00390625f.xxxx.z, gap.w <= 0.00390625f.xxxx.w));
+}
+
 float sampleHullIntervalSlice(float2 op, float kMin, float kMax, float pad, float kTop, int yOffset, int2 sliceMax, float2 invVSize)
 {
     float2 p = op - 0.5f.xx;
@@ -244,197 +250,90 @@ float sampleHullIntervalSlice(float2 op, float kMin, float kMax, float pad, floa
     float2 gUv = (float2(gi) + float2(1.0f, float(yOffset) + 1.0f)) * invVSize;
     float4 gR = voxelMap.GatherRed(_voxelMap_sampler, gUv) * 255.0f;
     float maxR = max(max(gR.x, gR.y), max(gR.z, gR.w));
-    bool _244 = maxR < 0.5f;
-    bool _255;
-    if (!_244)
+    bool _270 = maxR < 0.5f;
+    bool _281;
+    if (!_270)
     {
-        _255 = (maxR - 14.8999996185302734375f) < (kMin - pad);
+        _281 = (maxR - 14.8999996185302734375f) < (kMin - pad);
     }
     else
     {
-        _255 = _244;
+        _281 = _270;
     }
-    if (_255)
+    if (_281)
+    {
+        return 0.0f;
+    }
+    float4 gG = 0.0f.xxxx;
+    bool _292 = (kMin - pad) < (-15.0f);
+    bool _312;
+    if (!_292)
+    {
+        float4 param = floor(gR + 0.5f.xxxx) - 16.0f.xxxx;
+        float param_1 = kMin - pad;
+        float param_2 = kMin + kTop;
+        _312 = hullNeedsFraction(param, param_1, param_2);
+    }
+    else
+    {
+        _312 = _292;
+    }
+    if (_312)
+    {
+        gG = voxelMap.GatherGreen(_voxelMap_sampler, gUv) * 255.0f;
+    }
+    float4 fCode = (floor(gR + 0.5f.xxxx) * 256.0f) + floor(gG + 0.5f.xxxx);
+    float maxFrontCode = max(max(fCode.x, fCode.y), max(fCode.z, fCode.w));
+    if (maxFrontCode < ((((kMin - pad) + 16.0f) * 256.0f) - 1.0f))
     {
         return 0.0f;
     }
     float4 gB = voxelMap.GatherBlue(_voxelMap_sampler, gUv) * 255.0f;
-    bool _271 = gR.x > 0.5f;
-    bool _281;
-    if (_271)
-    {
-        _281 = (gR.x - 14.8999996185302734375f) >= (kMin - pad);
-    }
-    else
-    {
-        _281 = _271;
-    }
-    bool _292;
-    if (_281)
-    {
-        _292 = (gB.x - 16.1000003814697265625f) <= (kMax + pad);
-    }
-    else
-    {
-        _292 = _281;
-    }
-    bool _295 = gR.y > 0.5f;
-    bool _305;
-    if (_295)
-    {
-        _305 = (gR.y - 14.8999996185302734375f) >= (kMin - pad);
-    }
-    else
-    {
-        _305 = _295;
-    }
-    bool _315;
-    if (_305)
-    {
-        _315 = (gB.y - 16.1000003814697265625f) <= (kMax + pad);
-    }
-    else
-    {
-        _315 = _305;
-    }
-    bool _318 = gR.z > 0.5f;
-    bool _328;
-    if (_318)
-    {
-        _328 = (gR.z - 14.8999996185302734375f) >= (kMin - pad);
-    }
-    else
-    {
-        _328 = _318;
-    }
-    bool _338;
-    if (_328)
-    {
-        _338 = (gB.z - 16.1000003814697265625f) <= (kMax + pad);
-    }
-    else
-    {
-        _338 = _328;
-    }
-    bool _341 = gR.w > 0.5f;
-    bool _351;
-    if (_341)
-    {
-        _351 = (gR.w - 14.8999996185302734375f) >= (kMin - pad);
-    }
-    else
-    {
-        _351 = _341;
-    }
-    bool _361;
-    if (_351)
-    {
-        _361 = (gB.w - 16.1000003814697265625f) <= (kMax + pad);
-    }
-    else
-    {
-        _361 = _351;
-    }
-    bool4 cand = bool4(_292, _315, _338, _361);
-    if (!any(cand))
+    float4 gap = max(max(0.5f.xxxx - gR, (kMin - pad).xxxx - (gR - 14.8999996185302734375f.xxxx)), (gB - 16.1000003814697265625f.xxxx) - (kMax + pad).xxxx);
+    if (min(min(gap.x, gap.y), min(gap.z, gap.w)) > 0.0f)
     {
         return 0.0f;
     }
-    float2 f = clamp(p - float2(i0), 0.0f.xx, 1.0f.xx);
-    if (all(bool2(gi.x == i0.x, gi.y == i0.y)))
+    float2 f = clamp(p - float2(gi), 0.0f.xx, 1.0f.xx);
+    float4 gA = 0.0f.xxxx;
+    float4 param_3 = floor(gB + 0.5f.xxxx) - 16.0f.xxxx;
+    float param_4 = kMax - kTop;
+    float param_5 = kMax + pad;
+    if (hullNeedsFraction(param_3, param_4, param_5))
     {
-        float4 gG = voxelMap.GatherGreen(_voxelMap_sampler, gUv) * 255.0f;
-        float4 gA = voxelMap.GatherAlpha(_voxelMap_sampler, gUv) * 255.0f;
-        float4 fCode = (floor(gR + 0.5f.xxxx) * 256.0f) + floor(gG + 0.5f.xxxx);
-        float4 bCode = (floor(gB + 0.5f.xxxx) * 256.0f) + floor(gA + 0.5f.xxxx);
-        float4 fk = (fCode * 0.00390625f) - 16.0f.xxxx;
-        float4 bk = (bCode * 0.00390625f) - 16.0f.xxxx;
-        float4 nz = step(0.5f.xxxx, fCode);
-        float4 vv = (nz * smoothstep((-pad).xxxx, kTop.xxxx, fk - kMin.xxxx)) * smoothstep((-pad).xxxx, kTop.xxxx, kMax.xxxx - bk);
-        return lerp(lerp(vv.w, vv.z, f.x), lerp(vv.x, vv.y, f.x), f.y);
+        gA = voxelMap.GatherAlpha(_voxelMap_sampler, gUv) * 255.0f;
     }
-    int2 c00 = clamp(i0, int2(0, 0), sliceMax);
-    int2 c10 = clamp(i0 + int2(1, 0), int2(0, 0), sliceMax);
-    int2 c01 = clamp(i0 + int2(0, 1), int2(0, 0), sliceMax);
-    int2 c11 = clamp(i0 + int2(1, 1), int2(0, 0), sliceMax);
-    int4 r00 = int4((voxelMap.Load(int3(int2(c00.x, c00.y + yOffset), 0)) * 255.0f) + 0.5f.xxxx);
-    int4 r10 = int4((voxelMap.Load(int3(int2(c10.x, c10.y + yOffset), 0)) * 255.0f) + 0.5f.xxxx);
-    int4 r01 = int4((voxelMap.Load(int3(int2(c01.x, c01.y + yOffset), 0)) * 255.0f) + 0.5f.xxxx);
-    int4 r11 = int4((voxelMap.Load(int3(int2(c11.x, c11.y + yOffset), 0)) * 255.0f) + 0.5f.xxxx);
-    int f00 = (r00.x * 256) + r00.y;
-    int f10 = (r10.x * 256) + r10.y;
-    int f01 = (r01.x * 256) + r01.y;
-    int f11 = (r11.x * 256) + r11.y;
-    if ((((f00 | f10) | f01) | f11) == 0)
-    {
-        return 0.0f;
-    }
-    float _601;
-    if (f00 == 0)
-    {
-        _601 = 0.0f;
-    }
-    else
-    {
-        _601 = smoothstep(-pad, kTop, ((float(f00) / 256.0f) - 16.0f) - kMin) * smoothstep(-pad, kTop, kMax - ((float((r00.z * 256) + r00.w) / 256.0f) - 16.0f));
-    }
-    float v00 = _601;
-    float _635;
-    if (f10 == 0)
-    {
-        _635 = 0.0f;
-    }
-    else
-    {
-        _635 = smoothstep(-pad, kTop, ((float(f10) / 256.0f) - 16.0f) - kMin) * smoothstep(-pad, kTop, kMax - ((float((r10.z * 256) + r10.w) / 256.0f) - 16.0f));
-    }
-    float v10 = _635;
-    float _669;
-    if (f01 == 0)
-    {
-        _669 = 0.0f;
-    }
-    else
-    {
-        _669 = smoothstep(-pad, kTop, ((float(f01) / 256.0f) - 16.0f) - kMin) * smoothstep(-pad, kTop, kMax - ((float((r01.z * 256) + r01.w) / 256.0f) - 16.0f));
-    }
-    float v01 = _669;
-    float _703;
-    if (f11 == 0)
-    {
-        _703 = 0.0f;
-    }
-    else
-    {
-        _703 = smoothstep(-pad, kTop, ((float(f11) / 256.0f) - 16.0f) - kMin) * smoothstep(-pad, kTop, kMax - ((float((r11.z * 256) + r11.w) / 256.0f) - 16.0f));
-    }
-    float v11 = _703;
-    return lerp(lerp(v00, v10, f.x), lerp(v01, v11, f.x), f.y);
+    float4 bCode = (floor(gB + 0.5f.xxxx) * 256.0f) + floor(gA + 0.5f.xxxx);
+    float4 fk = (fCode * 0.00390625f) - 16.0f.xxxx;
+    float4 bk = (bCode * 0.00390625f) - 16.0f.xxxx;
+    float4 nz = step(0.5f.xxxx, fCode);
+    float4 vv = (nz * smoothstep((-pad).xxxx, kTop.xxxx, fk - kMin.xxxx)) * smoothstep((-pad).xxxx, kTop.xxxx, kMax.xxxx - bk);
+    return lerp(lerp(vv.w, vv.z, f.x), lerp(vv.x, vv.y, f.x), f.y);
 }
 
 float evalHullInterval3D(float3 qSub, float3 halfStepQ, float pad, float kTop, int2 oSize, int halfH, float topMarginHalf, int2 sliceMax, float2 lotSz, float2 invVSize)
 {
     float2 op0 = float2(((qSub.x - qSub.y) + lotSz.x) * 16.0f, (((qSub.x + qSub.y) * 8.0f) - (qSub.z * 20.0f)) + topMarginHalf);
-    bool _777 = any(bool2(op0.x < 0.0f.xx.x, op0.y < 0.0f.xx.y));
-    bool _787;
-    if (!_777)
+    bool _526 = any(bool2(op0.x < 0.0f.xx.x, op0.y < 0.0f.xx.y));
+    bool _536;
+    if (!_526)
     {
-        _787 = op0.x >= float(oSize.x);
+        _536 = op0.x >= float(oSize.x);
     }
     else
     {
-        _787 = _777;
+        _536 = _526;
     }
-    bool _796;
-    if (!_787)
+    bool _545;
+    if (!_536)
     {
-        _796 = op0.y >= float(halfH);
+        _545 = op0.y >= float(halfH);
     }
     else
     {
-        _796 = _787;
+        _545 = _536;
     }
-    if (_796)
+    if (_545)
     {
         return 0.0f;
     }
@@ -455,26 +354,26 @@ float evalHullInterval3D(float3 qSub, float3 halfStepQ, float pad, float kTop, i
     }
     float3 qB = float3(lotSz.y - qSub.y, qSub.x, qSub.z);
     float2 op1 = float2(((qB.x - qB.y) + lotSz.x) * 16.0f, (((qB.x + qB.y) * 8.0f) - (qB.z * 20.0f)) + topMarginHalf);
-    bool _884 = any(bool2(op1.x < 0.0f.xx.x, op1.y < 0.0f.xx.y));
-    bool _894;
-    if (!_884)
+    bool _633 = any(bool2(op1.x < 0.0f.xx.x, op1.y < 0.0f.xx.y));
+    bool _643;
+    if (!_633)
     {
-        _894 = op1.x >= float(oSize.x);
+        _643 = op1.x >= float(oSize.x);
     }
     else
     {
-        _894 = _884;
+        _643 = _633;
     }
-    bool _903;
-    if (!_894)
+    bool _652;
+    if (!_643)
     {
-        _903 = op1.y >= float(halfH);
+        _652 = op1.y >= float(halfH);
     }
     else
     {
-        _903 = _894;
+        _652 = _643;
     }
-    if (_903)
+    if (_652)
     {
         return 0.0f;
     }
@@ -498,53 +397,53 @@ float visibility(float3 lamp, float3 _point, float distanceAhead, bool ground)
     {
         return 1.0f;
     }
-    uint _1137_dummy_parameter;
-    float2 size = float2(int2(spvTextureSize(heightMap, uint(0), _1137_dummy_parameter)));
-    uint _1142_dummy_parameter;
-    int2 voxels = int2(spvTextureSize(voxelMap, uint(0), _1142_dummy_parameter));
+    uint _886_dummy_parameter;
+    float2 size = float2(int2(spvTextureSize(heightMap, uint(0), _886_dummy_parameter)));
+    uint _891_dummy_parameter;
+    int2 voxels = int2(spvTextureSize(voxelMap, uint(0), _891_dummy_parameter));
     int2 param = voxels;
     int top = 64 + (256 * voxelAoRows(param));
     int halfHeight = ((voxels.x / 2) + 64) + top;
     float3 ray = (lamp - _point) / distanceAhead.xxx;
-    float _1167 = ground ? 0.039999999105930328369140625f : 0.0625f;
-    float halfStep = (0.5f * _1167) * abs((ray.x + ray.y) + (0.816496551036834716796875f * ray.z));
+    float _916 = ground ? 0.039999999105930328369140625f : 0.0625f;
+    float halfStep = (0.5f * _916) * abs((ray.x + ray.y) + (0.816496551036834716796875f * ray.z));
     float start = ground ? 0.02500000037252902984619140625f : 0.14000000059604644775390625f;
     float light = 1.0f;
-    for (float stride = _1167, d = start; d < (distanceAhead - 0.3499999940395355224609375f); d += stride)
+    for (float stride = _916, d = start; d < (distanceAhead - 0.3499999940395355224609375f); d += stride)
     {
         float3 q = _point + (ray * d);
         float3 param_1 = q;
         float param_2 = halfStep;
         float blocked = dynamicBlocker(param_1, param_2);
         float2 pixel = (q.xy + car_frame.w.xx) * car_frame.z;
-        bool _1224 = all(bool2(pixel.x >= 0.5f.xx.x, pixel.y >= 0.5f.xx.y));
-        bool _1233;
-        if (_1224)
+        bool _973 = all(bool2(pixel.x >= 0.5f.xx.x, pixel.y >= 0.5f.xx.y));
+        bool _982;
+        if (_973)
         {
-            float2 _1230 = size - 0.5f.xx;
-            _1233 = all(bool2(pixel.x < _1230.x, pixel.y < _1230.y));
+            float2 _979 = size - 0.5f.xx;
+            _982 = all(bool2(pixel.x < _979.x, pixel.y < _979.y));
         }
         else
         {
-            _1233 = _1224;
+            _982 = _973;
         }
-        if (_1233)
+        if (_982)
         {
             float4 tops = (0.5f.xxxx - heightMap.GatherRed(_heightMap_sampler, pixel / size)) * 128.0f;
             float4 param_3 = smoothstep(0.039999999105930328369140625f.xxxx, 0.180000007152557373046875f.xxxx, tops - q.z.xxxx);
             float2 param_4 = pixel;
             float obstacle = coverage(param_3, param_4);
-            bool _1262 = obstacle > blocked;
-            bool _1268;
-            if (_1262)
+            bool _1011 = obstacle > blocked;
+            bool _1017;
+            if (_1011)
             {
-                _1268 = voxels.x > 1;
+                _1017 = voxels.x > 1;
             }
             else
             {
-                _1268 = _1262;
+                _1017 = _1011;
             }
-            if (_1268)
+            if (_1017)
             {
                 float3 param_5 = q;
                 float3 param_6 = ray * (0.5f * stride);
@@ -604,16 +503,16 @@ float beam(inout float3 _point, float2 side, float across, float ahead, float of
     float param_2 = ahead;
     bool param_3 = ground;
     float lit = visibility(param, param_1, param_2, param_3);
-    bool _1473;
+    bool _1222;
     if (ground)
     {
-        _1473 = car_body.w > 0.5f;
+        _1222 = car_body.w > 0.5f;
     }
     else
     {
-        _1473 = ground;
+        _1222 = ground;
     }
-    if (_1473)
+    if (_1222)
     {
         float3 rim = float3(side * (car_body.y * 0.01600000075995922088623046875f), 0.0f);
         float3 param_4 = lamp - rim;
@@ -642,7 +541,7 @@ float headlights(float3 _point, float2 side, float across, float ahead, bool gro
     float param_5 = falloff;
     bool param_6 = ground;
     float3 param_7 = normal;
-    float _1560 = beam(param, param_1, param_2, param_3, param_4, param_5, param_6, param_7);
+    float _1309 = beam(param, param_1, param_2, param_3, param_4, param_5, param_6, param_7);
     float3 param_8 = _point;
     float2 param_9 = side;
     float param_10 = across;
@@ -651,30 +550,30 @@ float headlights(float3 _point, float2 side, float across, float ahead, bool gro
     float param_13 = falloff;
     bool param_14 = ground;
     float3 param_15 = normal;
-    float _1579 = beam(param_8, param_9, param_10, param_11, param_12, param_13, param_14, param_15);
-    return _1560 + _1579;
+    float _1328 = beam(param_8, param_9, param_10, param_11, param_12, param_13, param_14, param_15);
+    return _1309 + _1328;
 }
 
 float spriteEdgeLight(int2 pixel, float2 side)
 {
-    uint _1943_dummy_parameter;
-    int2 limit = int2(spvTextureSize(depthMap, uint(0), _1943_dummy_parameter)) - int2(1, 1);
+    uint _1691_dummy_parameter;
+    int2 limit = int2(spvTextureSize(depthMap, uint(0), _1691_dummy_parameter)) - int2(1, 1);
     int reach = clamp(int(ceil(car_view.z * 0.75f)), 1, 4);
     for (int i = 0; i < 4; i++)
     {
-        int2 at = clamp(pixel + (_1969[i] * reach.xx), int2(0, 0), limit);
+        int2 at = clamp(pixel + (_1719[i] * reach.xx), int2(0, 0), limit);
         float depth = depthMap.Load(int3(at, 0)).x;
-        bool _1988 = depth >= 1.0f;
-        bool _1999;
-        if (!_1988)
+        bool _1738 = depth >= 1.0f;
+        bool _1749;
+        if (!_1738)
         {
-            _1999 = spriteMap.Load(int3(at, 0)).w < 0.5f;
+            _1749 = spriteMap.Load(int3(at, 0)).w < 0.5f;
         }
         else
         {
-            _1999 = _1988;
+            _1749 = _1738;
         }
-        if (_1999)
+        if (_1749)
         {
             continue;
         }
@@ -717,16 +616,16 @@ void frag_main()
     {
         discard;
     }
-    float _2119;
+    float _1869;
     if (ground)
     {
-        _2119 = car_view.w;
+        _1869 = car_view.w;
     }
     else
     {
-        _2119 = 0.0f;
+        _1869 = 0.0f;
     }
-    float key = ((0.62000000476837158203125f - depth) / 0.0030000000260770320892333984375f) + _2119;
+    float key = ((0.62000000476837158203125f - depth) / 0.0030000000260770320892333984375f) + _1869;
     float2 param = scene;
     float param_1 = key;
     bool param_2 = ground;
@@ -734,16 +633,16 @@ void frag_main()
     float3 _point = lotPoint(param, param_1, param_2, param_3);
     bool front = car_direction.w > 0.0f;
     float3 warm = float3(1.0f, 0.819999992847442626953125f, 0.5099999904632568359375f);
-    float3 _2149;
+    float3 _1899;
     if (front)
     {
-        _2149 = warm;
+        _1899 = warm;
     }
     else
     {
-        _2149 = float3(1.0f, 0.026000000536441802978515625f, 0.0089999996125698089599609375f) * (0.2800000011920928955078125f + (0.589999973773956298828125f * ((-car_direction.w) - 1.0f)));
+        _1899 = float3(1.0f, 0.026000000536441802978515625f, 0.0089999996125698089599609375f) * (0.2800000011920928955078125f + (0.589999973773956298828125f * ((-car_direction.w) - 1.0f)));
     }
-    float3 tint = _2149;
+    float3 tint = _1899;
     float3 surface = albedoMap.Load(int3(pixel, 0)).xyz;
     float2 param_4 = scene;
     float2 param_5 = car_lenses.xy;
@@ -765,62 +664,62 @@ void frag_main()
     float2 side = float2(-car_direction.y, car_direction.x);
     float across = dot(delta.xy, side);
     float shade = 0.0f;
-    bool _2241;
+    bool _1991;
     if (ground)
     {
-        _2241 = car_body.w > 0.5f;
+        _1991 = car_body.w > 0.5f;
     }
     else
     {
-        _2241 = ground;
+        _1991 = ground;
     }
-    bool _2251;
-    if (_2241)
+    bool _2001;
+    if (_1991)
     {
-        _2251 = abs(_point.z - car_body.z) < 0.4000000059604644775390625f;
+        _2001 = abs(_point.z - car_body.z) < 0.4000000059604644775390625f;
     }
     else
     {
-        _2251 = _2241;
+        _2001 = _1991;
     }
-    if (_2251)
+    if (_2001)
     {
         float2 edge = float2(max(ahead, (-ahead) - car_footprint.x), abs(across) - car_footprint.y);
         float distanceToBody = length(max(edge + 0.3499999940395355224609375f.xx, 0.0f.xx)) - 0.3499999940395355224609375f;
         shade = 0.7200000286102294921875f * (1.0f - smoothstep(-0.319999992847442626953125f, 0.4799999892711639404296875f, distanceToBody));
     }
     float energy = 0.0f;
-    bool _2289 = (ahead > 0.0f) && (ahead < 7.0f);
-    bool _2295;
-    if (_2289)
+    bool _2039 = (ahead > 0.0f) && (ahead < 7.0f);
+    bool _2045;
+    if (_2039)
     {
-        _2295 = delta.z < 0.64999997615814208984375f;
+        _2045 = delta.z < 0.64999997615814208984375f;
     }
     else
     {
-        _2295 = _2289;
+        _2045 = _2039;
     }
-    bool _2301;
-    if (_2295)
+    bool _2051;
+    if (_2045)
     {
-        _2301 = delta.z > (-1.60000002384185791015625f);
+        _2051 = delta.z > (-1.60000002384185791015625f);
     }
     else
     {
-        _2301 = _2295;
+        _2051 = _2045;
     }
-    if (_2301)
+    if (_2051)
     {
-        bool _2314;
+        bool _2064;
         if (ground)
         {
-            _2314 = abs(_point.z - car_body.z) < 0.039999999105930328369140625f;
+            _2064 = abs(_point.z - car_body.z) < 0.039999999105930328369140625f;
         }
         else
         {
-            _2314 = ground;
+            _2064 = ground;
         }
-        if (_2314)
+        if (_2064)
         {
             float2 uv = float2(0.5f + (across / 8.0f), ahead / 7.0f);
             if (abs(across) < 4.0f)
@@ -830,18 +729,18 @@ void frag_main()
         }
         else
         {
-            float3 _2338;
+            float3 _2088;
             if (ground)
             {
-                _2338 = 0.0f.xxx;
+                _2088 = 0.0f.xxx;
             }
             else
             {
                 int2 param_14 = pixel;
                 float param_15 = depth;
-                _2338 = surfaceNormal(param_14, param_15);
+                _2088 = surfaceNormal(param_14, param_15);
             }
-            float3 normal = _2338;
+            float3 normal = _2088;
             float3 param_16 = _point;
             float2 param_17 = side;
             float param_18 = across;
@@ -865,17 +764,17 @@ void frag_main()
         }
         light += ((warm * reflected) * energy);
     }
-    bool _2413 = shade == 0.0f;
-    bool _2420;
-    if (_2413)
+    bool _2163 = shade == 0.0f;
+    bool _2170;
+    if (_2163)
     {
-        _2420 = all(bool3(light.x == 0.0f.xxx.x, light.y == 0.0f.xxx.y, light.z == 0.0f.xxx.z));
+        _2170 = all(bool3(light.x == 0.0f.xxx.x, light.y == 0.0f.xxx.y, light.z == 0.0f.xxx.z));
     }
     else
     {
-        _2420 = _2413;
+        _2170 = _2163;
     }
-    if (_2420)
+    if (_2170)
     {
         discard;
     }
@@ -883,11 +782,11 @@ void frag_main()
     grassLight = lightMap.Load(int3(pixel, 0));
     if (ground)
     {
-        float4 _2452 = grassLight;
-        float3 _2454 = _2452.xyz + (warm * ((0.5299999713897705078125f * energy) * car_direction.z));
-        grassLight.x = _2454.x;
-        grassLight.y = _2454.y;
-        grassLight.z = _2454.z;
+        float4 _2202 = grassLight;
+        float3 _2204 = _2202.xyz + (warm * ((0.5299999713897705078125f * energy) * car_direction.z));
+        grassLight.x = _2204.x;
+        grassLight.y = _2204.y;
+        grassLight.z = _2204.z;
     }
 }
 

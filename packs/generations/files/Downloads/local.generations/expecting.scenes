@@ -1,0 +1,406 @@
+{
+  "belly-talk": {
+    "a2a-hugger-tent": [
+      {
+        "clip": "a2o-standing-loop",
+        "to": 0.55,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": 0.035,
+        "nod": 0.4,
+        "reaches": [
+          {
+            "hand": "right",
+            "in": 0.54,
+            "out": 0.6,
+            "path": [{"at": 1.54, "wrist": [0.57, 2.38, 0.83], "fingers": [-0.47, -0.37, 0.78], "palm": [-0.9, 0.05, -0.35]}, {"at": 2.18, "wrist": [0.83, 3.24, 1.11], "fingers": [-0.39, 0.77, 0.24], "palm": [-0.33, -0.29, 0.89]}, {"at": 2.52, "wrist": [0.61, 3.12, 1.39], "fingers": [-0.75, 0.65, 0.11], "palm": [-0.17, -0.37, 0.87]}, {"at": 2.92, "wrist": [0.99, 3.23, 1.38], "fingers": [0.11, 0.94, 0.05], "palm": [-0.47, -0.3, 0.89]}, {"at": 3.26, "wrist": [0.68, 3.07, 1.45], "fingers": [-0.69, 0.75, 0.19], "palm": [-0.22, -0.3, 0.93]}, {"at": 3.61, "wrist": [0.89, 3.09, 1.39], "fingers": [0.07, 0.91, 0.11], "palm": [-0.52, -0.3, 0.81]}, {"at": 4.11, "wrist": [0.71, 2.85, 1.35], "fingers": [-0.57, 0.14, 0.84], "palm": [-0.31, 0.87, -0.37]}, {"at": 4.72, "wrist": [0.46, 2.13, 0.77], "fingers": [-0.35, -0.84, 0.71], "palm": [-0.81, 0.26, -0.43]}]
+          }
+        ]
+      },
+      {
+        "clip": "a2o-punch-idletrans-handsknees-handside",
+        "to": 0.865,
+        "hold": "feet",
+        "mute": true,
+        "speed": 0.68,
+        "back": true,
+        "blend": 0.62,
+        "nod": 0.16
+      },
+      {
+        "clip": "a2o-punch-idle-handsknees-breathe",
+        "to": 1.33,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": -0.08,
+        "nod": -0.19,
+        "blend": 0.59,
+        "voice": "vox_char_watch_guess",
+        "voiceAt": 0.19
+      },
+      {
+        "clip": "a2o-punch-idle-handsknees-breathe",
+        "to": 0.86,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": 0.035,
+        "nod": -0.1,
+        "blend": 0.57,
+        "voice": "vox_char_actor_uhuh",
+        "voiceAt": 0.51
+      },
+      {
+        "clip": "a2o-punch-idle-handsknees-breathe",
+        "to": 0.9,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": -0.13,
+        "nod": -0.28,
+        "blend": 0.64
+      },
+      {
+        "clip": "a2o-punch-idletrans-handsknees-handside",
+        "to": 0.865,
+        "hold": "feet",
+        "mute": true,
+        "speed": 0.82,
+        "blend": 0.61,
+        "nod": 0.17
+      },
+      {"clip": "a2o-standing-loop", "to": 0.593, "hold": "feet", "mute": true, "loop": true, "nod": 0.02, "blend": 0.56}
+    ],
+    "a2a-huggee-tent": [
+      {
+        "clip": "a2o-standing-loop",
+        "to": 1.12,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": -0.07,
+        "nod": 0.07,
+        "reaches": [
+          {
+            "hand": "left",
+            "in": 0.67,
+            "out": 0.61,
+            "path": [{"at": 0.83, "wrist": [-0.76, 3.09, -0.12], "fingers": [0.41, -0.86, -0.3], "palm": [1, 0.1, 0.04]}, {"at": 1.36, "wrist": [-0.45, 3.38, -0.29], "fingers": [0.66, -0.49, -0.41], "palm": [0.7, 0, 1]}, {"at": 2.4, "wrist": [-0.44, 3.35, -0.24], "fingers": [0.71, -0.56, -0.39], "palm": [0.7, 0, 1]}, {"at": 3.92, "wrist": [-0.47, 3.35, -0.25], "fingers": [0.64, -0.58, -0.34], "palm": [0.7, 0, 1]}, {"at": 4.92, "wrist": [-0.46, 3.43, -0.25], "fingers": [0.68, -0.46, -0.41], "palm": [0.7, 0, 1]}, {"at": 5.77, "wrist": [-0.69, 3.15, -0.09], "fingers": [0.39, -0.89, -0.29], "palm": [1, 0.13, 0.06]}]
+          },
+          {
+            "hand": "right",
+            "in": 0.55,
+            "out": 0.47,
+            "path": [{"at": 0.9, "wrist": [0.83, 3.17, 0.19], "fingers": [-0.17, -0.87, 0.58], "palm": [-1, 0.1, -0.28]}, {"at": 1.4, "wrist": [0.71, 3.74, 0.61], "fingers": [-0.64, -0.35, 0.76], "palm": [-0.85, -0.46, -0.52]}, {"at": 2.02, "wrist": [0.43, 4.18, 0.53], "fingers": [-1, 0.02, 0.28], "palm": [-0.17, -0.8, -0.52]}, {"at": 2.86, "wrist": [0.35, 4.28, 0.49], "fingers": [-1, -0.04, 0.23], "palm": [-0.2, -0.68, -0.62]}, {"at": 3.8, "wrist": [0.44, 4.16, 0.47], "fingers": [-1, -0.05, 0.34], "palm": [-0.18, -0.78, -0.52]}, {"at": 4.52, "wrist": [0.47, 4.23, 0.46], "fingers": [-1, 0.09, 0.21], "palm": [-0.23, -0.41, -0.78]}, {"at": 5.48, "wrist": [0.78, 3.88, 0.65], "fingers": [-0.81, -0.51, 0.46], "palm": [-0.49, -0.28, -0.85]}, {"at": 5.85, "wrist": [0.89, 3.23, 0.26], "fingers": [-0.15, -0.78, 0.53], "palm": [-1, 0.1, -0.28]}]
+          }
+        ]
+      },
+      {"clip": "a2o-standing-loop", "to": 1.17, "hold": "feet", "mute": true, "loop": true, "lean": -0.12, "nod": 0.46, "blend": 1.06},
+      {"clip": "a2o-standing-loop", "to": 1.2, "hold": "feet", "mute": true, "loop": true, "lean": -0.01, "nod": 0.59, "blend": 1.02},
+      {"clip": "a2o-standing-loop", "to": 0.91, "hold": "feet", "mute": true, "loop": true, "lean": -0.025, "nod": 0.73, "blend": 0.76},
+      {
+        "clip": "a2o-standing-loop",
+        "to": 0.79,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": -0.21,
+        "nod": 0.36,
+        "blend": 0.72,
+        "voice": "vox_cheeree_laugh",
+        "voiceAt": 0.26
+      },
+      {"clip": "a2o-standing-loop", "to": 1.37, "hold": "feet", "mute": true, "loop": true, "lean": 0.03, "nod": 0.09, "blend": 0.85}
+    ]
+  },
+  "belly-rub": {
+    "a2a-hugger-tent": [
+      {
+        "clip": "a2o-idle-neutral-trans-stand-rstand",
+        "to": 1,
+        "hold": "feet",
+        "mute": true,
+        "speed": 1.2345679012345678,
+        "lean": 0.04,
+        "nod": 0.34,
+        "reaches": [
+          {
+            "hand": "right",
+            "in": 0.55,
+            "out": 0.38,
+            "path": [{"at": 0.6, "wrist": [0.76, 3.08, 0.26], "fingers": [-0.23, -0.81, 0.65], "palm": [-0.9, 0.2, -0.13]}, {"at": 0.95, "wrist": [0.72, 3.22, 0.67], "fingers": [-0.27, -0.71, 0.89], "palm": [-0.81, 0.32, 0.11]}, {"at": 1.42, "wrist": [0.53, 3.57, 1.43], "fingers": [-0.65, -0.16, 0.83], "palm": [-0.61, -0.14, 0.91]}, {"at": 1.94, "wrist": [0.34, 3.46, 2.096], "fingers": [-0.91, -0.41, 0.22], "palm": [-0.04, -0.2, 1]}, {"at": 2.52, "wrist": [0.29, 3.29, 2.12], "fingers": [-1, -0.24, 0.23], "palm": [-0.2, 0.01, 1]}, {"at": 3.07, "wrist": [0.42, 3.25, 1.98], "fingers": [-0.94, 0.18, 0.38], "palm": [-0.17, 0.23, 1]}, {"at": 3.66, "wrist": [0.48, 3.48, 2.06], "fingers": [-1, -0.01, 0.36], "palm": [-0.18, -0.21, 1]}, {"at": 4.31, "wrist": [0.32, 3.46, 2.095], "fingers": [-0.93, -0.33, 0.23], "palm": [-0.14, -0.25, 1]}, {"at": 4.72, "wrist": [0.71, 3.85, 1.48], "fingers": [-0.71, 0.62, 0.36], "palm": [-0.57, -0.27, 0.85]}, {"at": 5.28, "wrist": [0.57, 4.14, 0.91], "fingers": [-0.87, 0.19, 0.32], "palm": [-0.46, -0.53, -0.79]}, {"at": 6.14, "wrist": [0.79, 3.19, 0.47], "fingers": [-0.27, -0.92, 0.56], "palm": [-0.75, -0.12, -0.51]}]
+          },
+          {
+            "hand": "left",
+            "in": 0.62,
+            "out": 0.65,
+            "path": [{"at": 0.85, "wrist": [-0.84, 3.07, 0.23], "fingers": [0.32, -0.87, 0.52], "palm": [1, 0.09, -0.19]}, {"at": 1.81, "wrist": [-0.72, 2.59, 0.48], "fingers": [0.52, -0.86, 0.28], "palm": [0.95, 0.19, -0.45]}, {"at": 2.41, "wrist": [-0.62, 2.54, 0.44], "fingers": [0.54, -0.84, 0.21], "palm": [0.87, 0.22, -0.83]}, {"at": 3.51, "wrist": [-0.65, 2.55, 0.47], "fingers": [0.49, -0.8, 0.24], "palm": [0.79, 0.19, -0.74]}, {"at": 4.24, "wrist": [-0.62, 2.54, 0.45], "fingers": [0.53, -0.87, 0.19], "palm": [0.77, 0.25, -0.85]}, {"at": 4.99, "wrist": [-0.81, 3.02, 0.04], "fingers": [0.06, -0.93, 0.35], "palm": [1, 0.09, 0]}, {"at": 5.66, "wrist": [-0.79, 3.16, -0.11], "fingers": [0.32, -0.93, 0.06], "palm": [1, 0.03, -0.05]}]
+          }
+        ]
+      },
+      {
+        "clip": "a2o-idle-neutral-rstand-breathe-1a",
+        "to": 0.53,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": 0.31,
+        "nod": 0.75,
+        "blend": 0.7
+      },
+      {
+        "clip": "a2o-idle-neutral-rstand-breathe-1a",
+        "to": 1.55,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": 0.89,
+        "nod": 0.68,
+        "blend": 1.12
+      },
+      {
+        "clip": "a2o-idle-neutral-rstand-breathe-1a",
+        "to": 0.87,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": 0.94,
+        "nod": 0.59,
+        "blend": 0.82
+      },
+      {
+        "clip": "a2o-idle-neutral-rstand-breathe-1a",
+        "to": 0.92,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": 0.89,
+        "nod": 0.51,
+        "blend": 0.86
+      },
+      {
+        "clip": "a2o-idle-neutral-rstand-breathe-1a",
+        "to": 0.83,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": 0.045,
+        "nod": 0.24,
+        "blend": 0.67,
+        "voice": "vox_gasp",
+        "voiceAt": 0.03
+      },
+      {
+        "clip": "a2o-idle-neutral-trans-stand-rstand",
+        "to": 1,
+        "hold": "feet",
+        "mute": true,
+        "speed": 0.9523809523809523,
+        "lean": -0.06,
+        "nod": 0.07,
+        "blend": 0.63,
+        "back": true,
+        "voice": "vox_braggee_admire",
+        "voiceAt": 0.15
+      }
+    ],
+    "a2a-huggee-tent": [
+      {
+        "clip": "a2o-standing-loop",
+        "to": 1.12,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": -0.07,
+        "nod": 0.07,
+        "reaches": [
+          {
+            "hand": "left",
+            "in": 0.67,
+            "out": 0.61,
+            "path": [{"at": 0.83, "wrist": [-0.76, 3.09, -0.12], "fingers": [0.41, -0.86, -0.3], "palm": [1, 0.1, 0.04]}, {"at": 1.36, "wrist": [-0.45, 3.38, -0.29], "fingers": [0.66, -0.49, -0.41], "palm": [0.7, 0, 1]}, {"at": 2.4, "wrist": [-0.44, 3.35, -0.24], "fingers": [0.71, -0.56, -0.39], "palm": [0.7, 0, 1]}, {"at": 3.92, "wrist": [-0.47, 3.35, -0.25], "fingers": [0.64, -0.58, -0.34], "palm": [0.7, 0, 1]}, {"at": 4.92, "wrist": [-0.46, 3.43, -0.25], "fingers": [0.68, -0.46, -0.41], "palm": [0.7, 0, 1]}, {"at": 5.77, "wrist": [-0.69, 3.15, -0.09], "fingers": [0.39, -0.89, -0.29], "palm": [1, 0.13, 0.06]}]
+          },
+          {
+            "hand": "right",
+            "in": 0.55,
+            "out": 0.47,
+            "path": [{"at": 0.9, "wrist": [0.83, 3.17, 0.19], "fingers": [-0.17, -0.87, 0.58], "palm": [-1, 0.1, -0.28]}, {"at": 1.58, "wrist": [0.68, 3.71, 0.51], "fingers": [-0.64, -0.35, 0.76], "palm": [-0.85, -0.46, -0.52]}, {"at": 2.18, "wrist": [0.38, 3.86, 0.6], "fingers": [-1, 0.02, 0.28], "palm": [-0.17, -0.8, -0.52]}, {"at": 3.18, "wrist": [0.32, 3.87, 0.63], "fingers": [-1, -0.04, 0.23], "palm": [-0.2, -0.68, -0.62]}, {"at": 4.04, "wrist": [0.42, 3.87, 0.59], "fingers": [-1, -0.05, 0.34], "palm": [-0.18, -0.78, -0.52]}, {"at": 4.9, "wrist": [0.44, 4.14, 0.6], "fingers": [-1, 0.09, 0.21], "palm": [-0.23, -0.41, -0.78]}, {"at": 5.42, "wrist": [0.6, 3.93, 0.48], "fingers": [-0.81, -0.51, 0.46], "palm": [-0.49, -0.28, -0.85]}, {"at": 5.98, "wrist": [0.89, 3.23, 0.26], "fingers": [-0.15, -0.78, 0.53], "palm": [-1, 0.1, -0.28]}]
+          }
+        ]
+      },
+      {
+        "clip": "a2o-standing-loop",
+        "to": 1.17,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": -0.12,
+        "nod": 0.46,
+        "blend": 1.06,
+        "voice": "vox_flower_ahh",
+        "voiceAt": 0.39
+      },
+      {"clip": "a2o-standing-loop", "to": 1.2, "hold": "feet", "mute": true, "loop": true, "lean": -0.01, "nod": 0.59, "blend": 1.02},
+      {"clip": "a2o-standing-loop", "to": 0.91, "hold": "feet", "mute": true, "loop": true, "lean": -0.06, "nod": 0.42, "blend": 0.76},
+      {
+        "clip": "a2o-standing-loop",
+        "to": 0.79,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": -0.16,
+        "nod": 0.21,
+        "blend": 0.72,
+        "voice": "vox_cheeree_laugh",
+        "voiceAt": 0.68
+      },
+      {"clip": "a2o-standing-loop", "to": 1.37, "hold": "feet", "mute": true, "loop": true, "lean": 0.03, "nod": 0.09, "blend": 0.85}
+    ]
+  },
+  "belly-rub-late": {
+    "a2a-hugger-tent": [
+      {
+        "clip": "a2o-idle-neutral-trans-stand-rstand",
+        "to": 1,
+        "hold": "feet",
+        "mute": true,
+        "speed": 1.2345679012345678,
+        "lean": 0.04,
+        "nod": 0.34,
+        "reaches": [
+          {
+            "hand": "right",
+            "in": 0.55,
+            "out": 0.38,
+            "path": [{"at": 0.6, "wrist": [0.76, 3.08, 0.26], "fingers": [-0.23, -0.81, 0.65], "palm": [-0.9, 0.2, -0.13]}, {"at": 0.95, "wrist": [0.72, 3.22, 0.67], "fingers": [-0.27, -0.71, 0.89], "palm": [-0.81, 0.32, 0.11]}, {"at": 1.42, "wrist": [0.6900000000000001, 3.57, 1.43], "fingers": [-0.65, -0.16, 0.83], "palm": [-0.61, -0.14, 0.91]}, {"at": 1.94, "wrist": [0.34, 3.46, 1.78], "fingers": [-0.91, -0.41, 0.22], "palm": [-0.04, -0.2, 1]}, {"at": 2.52, "wrist": [0.29, 3.29, 1.81], "fingers": [-1, -0.24, 0.23], "palm": [-0.2, 0.01, 1]}, {"at": 3.07, "wrist": [0.42, 3.25, 1.67], "fingers": [-0.94, 0.18, 0.38], "palm": [-0.17, 0.23, 1]}, {"at": 3.66, "wrist": [0.48, 3.48, 1.74], "fingers": [-1, -0.01, 0.36], "palm": [-0.18, -0.21, 1]}, {"at": 4.31, "wrist": [0.32, 3.46, 1.78], "fingers": [-0.93, -0.33, 0.23], "palm": [-0.14, -0.25, 1]}, {"at": 4.72, "wrist": [0.71, 3.85, 1.48], "fingers": [-0.71, 0.62, 0.36], "palm": [-0.57, -0.27, 0.85]}, {"at": 5.28, "wrist": [0.57, 4.14, 0.91], "fingers": [-0.87, 0.19, 0.32], "palm": [-0.46, -0.53, -0.79]}, {"at": 6.14, "wrist": [0.79, 3.19, 0.47], "fingers": [-0.27, -0.92, 0.56], "palm": [-0.75, -0.12, -0.51]}]
+          },
+          {
+            "hand": "left",
+            "in": 0.62,
+            "out": 0.65,
+            "path": [{"at": 0.85, "wrist": [-0.84, 3.07, 0.23], "fingers": [0.32, -0.87, 0.52], "palm": [1, 0.09, -0.19]}, {"at": 1.81, "wrist": [-0.72, 2.59, 0.48], "fingers": [0.52, -0.86, 0.28], "palm": [0.95, 0.19, -0.45]}, {"at": 2.41, "wrist": [-0.62, 2.54, 0.44], "fingers": [0.54, -0.84, 0.21], "palm": [0.87, 0.22, -0.83]}, {"at": 3.51, "wrist": [-0.65, 2.55, 0.47], "fingers": [0.49, -0.8, 0.24], "palm": [0.79, 0.19, -0.74]}, {"at": 4.24, "wrist": [-0.62, 2.54, 0.45], "fingers": [0.53, -0.87, 0.19], "palm": [0.77, 0.25, -0.85]}, {"at": 4.99, "wrist": [-0.81, 3.02, 0.04], "fingers": [0.06, -0.93, 0.35], "palm": [1, 0.09, 0]}, {"at": 5.66, "wrist": [-0.79, 3.16, -0.11], "fingers": [0.32, -0.93, 0.06], "palm": [1, 0.03, -0.05]}]
+          }
+        ]
+      },
+      {
+        "clip": "a2o-idle-neutral-rstand-breathe-1a",
+        "to": 0.53,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": 0.31,
+        "nod": 0.75,
+        "blend": 0.7
+      },
+      {
+        "clip": "a2o-idle-neutral-rstand-breathe-1a",
+        "to": 1.55,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": 0.67,
+        "nod": 0.68,
+        "blend": 1.12
+      },
+      {
+        "clip": "a2o-idle-neutral-rstand-breathe-1a",
+        "to": 0.87,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": 0.72,
+        "nod": 0.59,
+        "blend": 0.82
+      },
+      {
+        "clip": "a2o-idle-neutral-rstand-breathe-1a",
+        "to": 0.92,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": 0.67,
+        "nod": 0.51,
+        "blend": 0.86
+      },
+      {
+        "clip": "a2o-idle-neutral-rstand-breathe-1a",
+        "to": 0.83,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": 0.045,
+        "nod": 0.24,
+        "blend": 0.67,
+        "voice": "vox_gasp",
+        "voiceAt": 0.03
+      },
+      {
+        "clip": "a2o-idle-neutral-trans-stand-rstand",
+        "to": 1,
+        "hold": "feet",
+        "mute": true,
+        "speed": 0.9523809523809523,
+        "lean": -0.06,
+        "nod": 0.07,
+        "blend": 0.63,
+        "back": true,
+        "voice": "vox_braggee_admire",
+        "voiceAt": 0.15
+      }
+    ],
+    "a2a-huggee-tent": [
+      {
+        "clip": "a2o-standing-loop",
+        "to": 1.12,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": -0.07,
+        "nod": 0.07,
+        "reaches": [
+          {
+            "hand": "left",
+            "in": 0.67,
+            "out": 0.61,
+            "path": [{"at": 0.83, "wrist": [-0.76, 3.09, -0.12], "fingers": [0.41, -0.86, -0.3], "palm": [1, 0.1, 0.04]}, {"at": 1.36, "wrist": [-0.45, 3.38, -0.29], "fingers": [0.66, -0.49, -0.41], "palm": [0.7, 0, 1]}, {"at": 2.4, "wrist": [-0.44, 3.35, -0.24], "fingers": [0.71, -0.56, -0.39], "palm": [0.7, 0, 1]}, {"at": 3.92, "wrist": [-0.47, 3.35, -0.25], "fingers": [0.64, -0.58, -0.34], "palm": [0.7, 0, 1]}, {"at": 4.92, "wrist": [-0.46, 3.43, -0.25], "fingers": [0.68, -0.46, -0.41], "palm": [0.7, 0, 1]}, {"at": 5.77, "wrist": [-0.69, 3.15, -0.09], "fingers": [0.39, -0.89, -0.29], "palm": [1, 0.13, 0.06]}]
+          },
+          {
+            "hand": "right",
+            "in": 0.55,
+            "out": 0.47,
+            "path": [{"at": 0.9, "wrist": [0.83, 3.17, 0.19], "fingers": [-0.17, -0.87, 0.58], "palm": [-1, 0.1, -0.28]}, {"at": 1.58, "wrist": [0.7, 3.79, 0.61], "fingers": [-0.64, -0.35, 0.76], "palm": [-0.85, -0.46, -0.52]}, {"at": 2.18, "wrist": [0.38, 3.98, 0.62], "fingers": [-1, 0.02, 0.28], "palm": [-0.17, -0.8, -0.52]}, {"at": 3.18, "wrist": [0.32, 3.99, 0.59], "fingers": [-1, -0.04, 0.23], "palm": [-0.2, -0.68, -0.62]}, {"at": 4.04, "wrist": [0.42, 3.99, 0.56], "fingers": [-1, -0.05, 0.34], "palm": [-0.18, -0.78, -0.52]}, {"at": 4.9, "wrist": [0.44, 4.14, 0.6], "fingers": [-1, 0.09, 0.21], "palm": [-0.23, -0.41, -0.78]}, {"at": 5.42, "wrist": [0.79, 3.89, 0.71], "fingers": [-0.81, -0.51, 0.46], "palm": [-0.49, -0.28, -0.85]}, {"at": 5.98, "wrist": [0.89, 3.23, 0.26], "fingers": [-0.15, -0.78, 0.53], "palm": [-1, 0.1, -0.28]}]
+          }
+        ]
+      },
+      {
+        "clip": "a2o-standing-loop",
+        "to": 1.17,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": -0.12,
+        "nod": 0.46,
+        "blend": 1.06,
+        "voice": "vox_flower_ahh",
+        "voiceAt": 0.39
+      },
+      {"clip": "a2o-standing-loop", "to": 1.2, "hold": "feet", "mute": true, "loop": true, "lean": -0.01, "nod": 0.59, "blend": 1.02},
+      {"clip": "a2o-standing-loop", "to": 0.91, "hold": "feet", "mute": true, "loop": true, "lean": -0.06, "nod": 0.42, "blend": 0.76},
+      {
+        "clip": "a2o-standing-loop",
+        "to": 0.79,
+        "hold": "feet",
+        "mute": true,
+        "loop": true,
+        "lean": -0.16,
+        "nod": 0.21,
+        "blend": 0.72,
+        "voice": "vox_cheeree_laugh",
+        "voiceAt": 0.68
+      },
+      {"clip": "a2o-standing-loop", "to": 1.37, "hold": "feet", "mute": true, "loop": true, "lean": 0.03, "nod": 0.09, "blend": 0.85}
+    ]
+  }
+}

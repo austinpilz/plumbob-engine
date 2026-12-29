@@ -249,6 +249,8 @@ public partial interface IPluginContext
 
     bool RegisterObjectSound(uint guid, string source, string cue, params string[] resources) => false;
 
+    bool RegisterObjectGesture(uint guid, string source, string resource, string clip, bool additive = false) => false;
+    bool RegisterObjectAccessory(uint guid, string source, string replacement, params ushort[] groupsByHeldCount) => false;
     bool BindSocialGesture(short actorId, short partnerId, int sequence, bool onPartner, string source,
         string resource, string clip, bool additive = false) => false;
 
@@ -350,6 +352,7 @@ public sealed record PluginObject(short ObjectId, uint Guid, string Name, int X,
     public short PrepValue { get; init; }
     /// <summary>API version 6: functional cooking appliance score (ObjectData.CookValue).</summary>
     public short CookValue { get; init; }
+    public uint ProductArt { get; init; }
     /// <summary>API version 6: functional surface score (ObjectData.SurfaceValue).</summary>
     public short SurfaceValue { get; init; }
     /// <summary>API version 6: functional trash disposal score (ObjectData.DisposeValue).</summary>
@@ -527,6 +530,8 @@ public partial interface IPluginSimulation
         throw new NotSupportedException("Queuing interactions needs plugin API version 2");
 
     int? QueueNamedInteraction(short simId, short objectId, PluginInteraction interaction, string name) => null;
+
+    bool TryDinnerTopic(short speaker, short listener, int turn) => false;
 
     void PracticeCreativity(short simId, int points) => throw new NotSupportedException("Creativity practice needs API 7");
 
@@ -979,6 +984,9 @@ public enum SceneBufferKind
     WorldSceneryShadowDepth = 15,
     SurroundingsSurfaceMask = 16,
     BuiltSurface = 17,
+    WorldSceneryShadowCoverage = 18,
+    VoxelShadowColumns = 19,
+    IndoorArchitectureCells = 20,
 }
 
 public readonly record struct PluginTextureHandle(int Id, int Width, int Height);
@@ -1054,6 +1062,9 @@ public interface IPluginRenderContext
     PluginLotRenderState Scene { get; }
 
     PluginTextureHandle AcquireSceneBuffer(SceneBufferKind kind);
+
+    // Min/max pixel bounds in WorldShadowDepth. An empty span requires sampling the full map.
+    ReadOnlySpan<Vector4> WorldShadowCasterBounds => [];
 
     PluginTextureHandle AcquireDepthSpriteColor(ReadOnlySpan<PluginPixelRect> scissors = default);
 

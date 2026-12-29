@@ -33,9 +33,14 @@ public sealed partial class SimulationWorld
 
     internal bool? WeekendSchedule(StackFrame caller, XObject portal, ushort routine)
     {
-        if (!WeekendHolidays || FanSeasons is not null || portal.TypeRecord?.Key != YouthInteractions.CarPortal ||
-            this[SimulationGlobal.SimlessBuildMode] != 0) return null;
+        if (portal.TypeRecord?.Key != YouthInteractions.CarPortal || this[SimulationGlobal.SimlessBuildMode] != 0) return null;
         int hour = this[SimulationGlobal.Hour];
+        if (routine == 4127 && ObjectByStackObject(portal, caller.StackObject) is XPerson { MaternityLeave: true } parent)
+        {
+            PayHoliday(parent, hour);
+            return false;
+        }
+        if (!WeekendHolidays || FanSeasons is not null) return null;
         switch (routine)
         {
             case 4115 or 4117 when IsDayOff():

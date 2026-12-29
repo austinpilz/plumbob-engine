@@ -9,9 +9,23 @@ internal sealed partial class AvatarSceneGeometry
 {
     private IReadOnlyList<BonePose> MovingPose(XPerson person, Skeleton skeleton, float alpha, Func<float, float, float> elevation)
     {
+        if (SocialGestures.SeatPose(person, skeleton, alpha) is { } seated) return seated;
         var pose = Pose.ApplyHeadAdjustment(skeleton, AnimationPose(person, skeleton, alpha), person.AnimatorHeadAdjustment,
             PoseScratch(skeleton.Bones.Count), person.AnimatorWalkingLean, person.Manner?.Move(person, alpha) ?? default);
         if (person.SceneMember?.Pose is { } staged) return staged(skeleton, pose, alpha * PluginScene.TickSeconds);
+        if (person.AnimationPlayback is { } inBed && pose is BonePose[] reclining &&
+            (person.BedVisit?.IsActive(person) == true ||
+             person.MaternityStage >= 2 && inBed.Clip.Name.StartsWith("a2o-bed-", StringComparison.Ordinal)))
+            SettleUnderQuilt(skeleton, reclining, inBed, alpha, person.MaternityStage >= 2);
+        if (person.MaternityStage >= 2 && pose is BonePose[] approach &&
+            person.AnimationPlayback?.Clip.Name is "a2o-stair-climb" or "a2o-stairs-spiral-up" or "a2o-stairs-sweeping-up")
+            StairApproach(person, skeleton, approach, alpha);
+        if (person.MaternityMotion.Walk > 0 && pose is BonePose[] walking)
+            MaternityGait(person, skeleton, walking);
+        else if (person.AnimationPlayback is { Clip.IsScene: true } scene && pose is BonePose[] gesture)
+            MaternityReach(person, skeleton, gesture, scene, alpha);
+        if (person.MaternityStage >= 2 && person.MaternityMotion.Walk == 0 && pose is BonePose[] expecting)
+            MaternityArms(person, skeleton, expecting);
         if (person.ReachAnimationActive && person.AnimationPlayback?.FloorPickup is { } item && pose is BonePose[] reaching)
             ReachFloorObject(person, skeleton, reaching, item, alpha, elevation);
         if (person.CribReleaseTime is { } released && person.ToddlerCarry == null && person.NativeRoute == null &&

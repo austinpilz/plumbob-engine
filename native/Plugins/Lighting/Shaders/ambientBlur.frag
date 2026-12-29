@@ -21,6 +21,7 @@ struct SurfaceSample {
     float z;
     float soft;
     int cls;
+    bool floorMesh;
 };
 
 SurfaceSample surfaceSampleAt(ivec2 pixel, bool hasLift, bool hasSimMask) {
@@ -30,6 +31,7 @@ SurfaceSample surfaceSampleAt(ivec2 pixel, bool hasLift, bool hasSimMask) {
     s.z = -1.0e5;
     s.soft = 0.0;
     s.cls = -1;
+    s.floorMesh = false;
 
     float depth = texelFetch(depthMap, pixel, 0).r;
     bool terrain = depth >= 1.0;
@@ -80,7 +82,9 @@ SurfaceSample surfaceSampleAt(ivec2 pixel, bool hasLift, bool hasSimMask) {
 
     if (cls == 0) {
         vec4 built = texelFetch(builtSurfaceMap, pixel, 0);
-        if (int(built.a * 4.0 + 0.5) == 2) s.wallNormal = built.xy * 2.0 - 1.0;
+        int kind = int(built.a * 4.0 + 0.5);
+        s.floorMesh = kind == 1;
+        if (kind == 2) s.wallNormal = built.xy * 2.0 - 1.0;
         if (hasSimMask) s.soft = max(s.soft, texelFetch(simMaskMap, pixel, 0).r * 0.65);
     }
 
@@ -114,6 +118,7 @@ float effectiveDepthDelta(SurfaceSample here, SurfaceSample tap, bool isPlanar, 
     vec2 turn = here.wallNormal - tap.wallNormal;
     if (dot(turn, turn) > 1.5) return 1.0e5;
     float rawDz = abs(tap.z - here.z);
+    if (here.floorMesh != tap.floorMesh) return rawDz + 8.0 * localTol;
     float minSoft = min(here.soft, tap.soft);
     if (isPlanar && tap.cls == here.cls) {
         float planeDist = abs(dot(nLot, tap.lot - here.lot));
@@ -152,10 +157,25 @@ vec4 resolveLight(ivec2 pixel) {
         vec3 c00 = vec3(0.5), c10 = vec3(0.5), c01 = vec3(0.5), c11 = vec3(0.5);
         vec3 radTotal = vec3(0.0);
         float radWeight = 0.0;
+        vec3 colors[16];
+        vec2 inv = 1.0 / vec2(ambLimit + 1);
+        for (int by = 0; by < 4; by += 2) {
+            for (int bx = 0; bx < 4; bx += 2) {
+                vec2 uv = vec2(baseAmb + ivec2(bx + 1, by + 1)) * inv;
+                vec4 r = textureGather(ambientMap, uv, 0);
+                vec4 g = textureGather(ambientMap, uv, 1);
+                vec4 b = textureGather(ambientMap, uv, 2);
+                int start = by * 4 + bx;
+                colors[start] = vec3(r.w, g.w, b.w);
+                colors[start + 1] = vec3(r.z, g.z, b.z);
+                colors[start + 4] = vec3(r.x, g.x, b.x);
+                colors[start + 5] = vec3(r.y, g.y, b.y);
+            }
+        }
         for (int y = 0; y < 4; y++) {
             for (int x = 0; x < 4; x++) {
                 ivec2 ambTap = clamp(baseAmb + ivec2(x, y), ivec2(0), ambLimit);
-                vec3 v = texelFetch(ambientMap, ambTap, 0).rgb;
+                vec3 v = colors[y * 4 + x];
                 minC = min(minC, v);
                 maxC = max(maxC, v);
                 if (y == 1 && x == 1) c00 = v;
@@ -165,7 +185,7 @@ vec4 resolveLight(ivec2 pixel) {
                 ivec2 fullTap = clamp(ivec2(termPixel(vec2(ambTap), ambScale)), ivec2(0), limit);
                 float uDist = clamp(1.0 - length(vec2(fullTap) + 0.5 - pCenter) / rMax, 0.0, 1.0);
                 float sw = uDist * uDist * (3.0 - 2.0 * uDist);
-                radTotal += v * sw;
+                radTotal = fma(v, vec3(sw), radTotal);
                 radWeight += sw;
             }
         }

@@ -27,11 +27,12 @@ float exposedAt(vec2 pixel) {
 
 const vec3 WORLD_UP = vec3(0.0, -0.8660254, 0.5);
 
-vec4 atmosPosAt(vec2 px) {
+vec4 atmosPosAt(vec2 px, bool roofOnly) {
     vec2 cpx = clamp(px, vec2(0.5), ambient.extent.xy - 0.5);
     vec2 sc = (cpx - ambient.view.xy) / max(ambient.view.z, 0.25);
     float d = texelFetch(depthMap, ivec2(cpx), 0).r;
     if (d < 1.0) return vec4(sc, (0.62 - d) / 0.003, 0.0);
+    if (roofOnly) return vec4(sc, -1.0e5, 1.0);
     float g = texelFetch(groundMap, ivec2(cpx), 0).r;
     if (g < 1.0) return vec4(sc, (0.62 - g) / 0.003 + ambient.view.w, 0.5);
     return vec4(sc, -1.0e5, 1.0);
@@ -46,15 +47,11 @@ float atmosMeshKey(vec4 pos) {
     return -1.0e5;
 }
 
-// Planar exposed-roof detector pointing into the upper hemisphere so bottom eave pixels match while
-// indoor-poking lower-story roof shingles, walls, windows, trees, and covered surfaces are rejected.
-bool isExposedRoofAt(vec2 px, float scale, out float outKey) {
-    outKey = -1.0e5;
-    vec4 c = atmosPosAt(px);
+bool isExposedRoofAt(vec2 px, float scale, vec4 c) {
     if (c.w > 0.25) return false;
     vec3 lot = lotPoint(c.xy, c.z, false, ambient.frame.xy);
-    if (lot.z - terrainBaseAt(lot.xy, lot.z) <= STORY_HEIGHT + 0.05) return false;
-    if (architecturalExposure(lot + vec3(0.0, 0.0, 0.45)) <= 0.5) return false;
+    SurfaceExposure exposure = exposureAt(lot + vec3(0.0, 0.0, 0.45));
+    if (lot.z - exposure.terrain <= STORY_HEIGHT + 0.05 || exposure.sky <= 0.5) return false;
 
     vec3 v0 = vec3(c.xy, c.z * DEPTH_UNIT);
     vec2 maxPx = ambient.extent.xy - 0.5;
@@ -80,10 +77,10 @@ bool isExposedRoofAt(vec2 px, float scale, out float outKey) {
             any(lessThan(pT,  vec2(0.5))) || any(greaterThan(pT,  maxPx)) ||
             any(lessThan(pL,  vec2(0.5))) || any(greaterThan(pL,  maxPx)) ||
             any(lessThan(pR,  vec2(0.5))) || any(greaterThan(pR,  maxPx))) continue;
-        vec4 qL = atmosPosAt(pL);
+        vec4 qL = atmosPosAt(pL, true);
         vec3 vL = vec3(qL.xy, qL.z * DEPTH_UNIT);
         if (qL.w >= 0.25 || abs(vL.z - v0.z) >= 22.0) continue;
-        vec4 qR = atmosPosAt(pR);
+        vec4 qR = atmosPosAt(pR, true);
         vec3 vR = vec3(qR.xy, qR.z * DEPTH_UNIT);
         if (qR.w >= 0.25 || abs(vR.z - v0.z) >= 22.0 || abs(vL.z - vR.z) >= 7.5) continue;
         vec3 cr = cross(vL - v0, vR - v0);
@@ -93,16 +90,15 @@ bool isExposedRoofAt(vec2 px, float scale, out float outKey) {
         if (nW.z < 0.0) nW = -nW;
         float wFacing = dot(nW, WORLD_UP);
         if (wFacing <= 0.32 || wFacing >= 0.90 || nW.z <= 0.35 || abs(nW.x) <= 0.15) continue;
-        vec4 qT = atmosPosAt(pT);
+        vec4 qT = atmosPosAt(pT, true);
         vec3 vT = vec3(qT.xy, qT.z * DEPTH_UNIT);
         if (qT.w >= 0.25 || abs(vT.z - v0.z) >= 22.0 || abs(dot(vT - v0, nW)) / nW.z >= 0.55) continue;
-        vec4 qML = atmosPosAt(pML);
+        vec4 qML = atmosPosAt(pML, true);
         vec3 vML = vec3(qML.xy, qML.z * DEPTH_UNIT);
         if (qML.w >= 0.25 || abs(vML.z - v0.z) >= 14.0 || abs(dot(vML - v0, nW)) / nW.z >= 0.55) continue;
-        vec4 qMR = atmosPosAt(pMR);
+        vec4 qMR = atmosPosAt(pMR, true);
         vec3 vMR = vec3(qMR.xy, qMR.z * DEPTH_UNIT);
         if (qMR.w >= 0.25 || abs(vMR.z - v0.z) >= 14.0 || abs(dot(vMR - v0, nW)) / nW.z >= 0.55) continue;
-        outKey = c.z;
         return true;
     }
     float rF = max(6.0, 20.0 * scale);
@@ -121,10 +117,10 @@ bool isExposedRoofAt(vec2 px, float scale, out float outKey) {
             any(lessThan(pT,  vec2(0.5))) || any(greaterThan(pT,  maxPx)) ||
             any(lessThan(pL,  vec2(0.5))) || any(greaterThan(pL,  maxPx)) ||
             any(lessThan(pR,  vec2(0.5))) || any(greaterThan(pR,  maxPx))) continue;
-        vec4 qL = atmosPosAt(pL);
+        vec4 qL = atmosPosAt(pL, true);
         vec3 vL = vec3(qL.xy, qL.z * DEPTH_UNIT);
         if (qL.w >= 0.25 || abs(vL.z - v0.z) >= 48.0) continue;
-        vec4 qR = atmosPosAt(pR);
+        vec4 qR = atmosPosAt(pR, true);
         vec3 vR = vec3(qR.xy, qR.z * DEPTH_UNIT);
         if (qR.w >= 0.25 || abs(vR.z - v0.z) >= 48.0 || abs(vL.z - vR.z) >= 20.0) continue;
         vec3 cr = cross(vL - v0, vR - v0);
@@ -134,16 +130,15 @@ bool isExposedRoofAt(vec2 px, float scale, out float outKey) {
         if (nW.z < 0.0) nW = -nW;
         float wFacing = dot(nW, WORLD_UP);
         if (wFacing < 0.92 || nW.z <= 0.35) continue;
-        vec4 qT = atmosPosAt(pT);
+        vec4 qT = atmosPosAt(pT, true);
         vec3 vT = vec3(qT.xy, qT.z * DEPTH_UNIT);
         if (qT.w >= 0.25 || abs(vT.z - v0.z) >= 48.0 || abs(dot(vT - v0, nW)) / nW.z >= 0.80) continue;
-        vec4 qML = atmosPosAt(pML);
+        vec4 qML = atmosPosAt(pML, true);
         vec3 vML = vec3(qML.xy, qML.z * DEPTH_UNIT);
         if (qML.w >= 0.25 || abs(vML.z - v0.z) >= 28.0 || abs(dot(vML - v0, nW)) / nW.z >= 0.80) continue;
-        vec4 qMR = atmosPosAt(pMR);
+        vec4 qMR = atmosPosAt(pMR, true);
         vec3 vMR = vec3(qMR.xy, qMR.z * DEPTH_UNIT);
         if (qMR.w >= 0.25 || abs(vMR.z - v0.z) >= 28.0 || abs(dot(vMR - v0, nW)) / nW.z >= 0.80) continue;
-        outKey = c.z;
         return true;
     }
     return false;
@@ -152,15 +147,17 @@ bool isExposedRoofAt(vec2 px, float scale, out float outKey) {
 float paneTransmission(vec3 point, int room, int row) {
     vec2 at = point.xy + ambient.frame.w;
     ivec2 tile = ivec2(floor(at));
-    if (maskCatAt(tile, 0, row) >= 2) return 0.0;
+    ivec4 data = indoorCell(tile, row);
+    if (data.r >= 2 || (row == 0 && data.g != 0 && (data.a & HAS_WINDOW_EDGE) == 0)) return 0.0;
     float transmission = 0.0;
     for (int i = 0; i < 4; i++) {
         ivec2 axis = i < 2 ? ivec2(1, 0) : ivec2(0, 1);
         ivec2 stepToRoom = (i & 1) == 0 ? axis : -axis;
         ivec2 edge = tile + max(stepToRoom, ivec2(0));
-        if ((maskCatAt(edge, 4, row) & (i < 2 ? 0x40 : 0x80)) == 0) continue;
-        if ((maskCatAt(tile + stepToRoom, 0, row) >> 1) != room) continue;
-        float height = point.z - floorAt(tile + stepToRoom, row, ambient.contact.w);
+        if ((windowEdges(edge, row) & (i < 2 ? 0x40 : 0x80)) == 0) continue;
+        ivec4 adjacent = indoorCell(tile + stepToRoom, row);
+        if ((adjacent.r >> 1) != room) continue;
+        float height = point.z - floorHeight(adjacent.g, row, ambient.contact.w);
         float pane = smoothstep(0.0, 0.9, height) * (1.0 - smoothstep(2.1, 2.8, height));
         vec2 delta = at - vec2(tile) - 0.5 - 0.5 * vec2(stepToRoom);
         transmission = max(transmission, pane * (1.0 - smoothstep(0.05, 0.95, dot(delta, delta))));
@@ -178,8 +175,9 @@ vec3 classicRainLight(vec3 point) {
         float d2 = dot(delta, delta);
         if (d2 >= 12.25) continue;
         ivec2 tile = ivec2(floor(pos.xy + ambient.frame.w));
-        int row = max(0, int(floor((pos.z - floorAt(tile, 0, pos.z) + 0.1) / STORY_HEIGHT)));
-        int room = maskCatAt(tile, 0, row) >> 1;
+        ivec4 data = indoorCell(tile, 0);
+        int row = max(0, int(floor((pos.z - floorHeight(data.g, 0, pos.z) + 0.1) / STORY_HEIGHT)));
+        int room = (row == 0 ? data.r : indoorCell(tile, row).r) >> 1;
         float visible = room == 0 ? 1.0 : paneTransmission(point, room, row);
         float power = visible * abs(lamp.w) * (1.0 - smoothstep(0.0, 12.25, d2)) / (1.0 + 0.38 * d2);
         light += (lamp.w < 0.0 ? FIRE_COLOR : vec3(1.0, 0.64, 0.32)) * power;
@@ -224,7 +222,7 @@ vec3 fallingLight(vec3 drop, vec3 localLight) {
 }
 
 // Sparse animated rain droplets dripping from visible outer rooftop eaves (in lot-anchored drip columns).
-vec4 rooftopEaveDroplets(vec2 pixel, vec2 q, float scale, float time, float dripDrive, vec3 localLight, float flash) {
+vec4 rooftopEaveDroplets(vec2 pixel, vec4 surfPos, vec2 q, float scale, float time, float dripDrive, vec3 localLight, float flash) {
     float zoomFade = smoothstep(0.45, 0.90, scale);
     if (zoomFade <= 0.01 || ambient.sunLot.w <= 0.0) return vec4(0.0);
 
@@ -239,8 +237,7 @@ vec4 rooftopEaveDroplets(vec2 pixel, vec2 q, float scale, float time, float drip
     float spoutPxX = ambient.view.x + spoutSceneX * scale;
     if (spoutPxX < 2.0 || spoutPxX >= ambient.extent.x - 2.0) return vec4(0.0);
 
-    vec4 cHere = atmosPosAt(pixel);
-    float keyPixel = atmosMeshKey(cHere);
+    float keyPixel = atmosMeshKey(surfPos);
 
     bool found = false;
     float foundDy = 0.0;
@@ -249,15 +246,13 @@ vec4 rooftopEaveDroplets(vec2 pixel, vec2 q, float scale, float time, float drip
         float dy = 1.0 + 4.0 * float(i);
         float candY = pixel.y - dy * scale;
         if (candY < 2.0) break;
-        vec4 cUp = atmosPosAt(vec2(spoutPxX, candY));
-        if (cUp.w < 0.25 && cUp.z > keyPixel + 0.02 * dy + 0.12) {
-            float candKey = 0.0;
-            if (isExposedRoofAt(vec2(spoutPxX, candY), scale, candKey)) {
-                found = true;
-                foundDy = dy;
-                eaveKey = candKey;
-                break;
-            }
+        vec2 candidate = vec2(spoutPxX, candY);
+        vec4 cUp = atmosPosAt(candidate, true);
+        if (cUp.z > keyPixel + 0.02 * dy + 0.12 && isExposedRoofAt(candidate, scale, cUp)) {
+            found = true;
+            foundDy = dy;
+            eaveKey = cUp.z;
+            break;
         }
     }
     if (!found) return vec4(0.0);
@@ -266,10 +261,11 @@ vec4 rooftopEaveDroplets(vec2 pixel, vec2 q, float scale, float time, float drip
     float hi = foundDy;
     for (int k = 0; k < 3; k++) {
         float mid = 0.5 * (lo + hi);
-        float candKey = 0.0;
-        if (isExposedRoofAt(vec2(spoutPxX, pixel.y - mid * scale), scale, candKey)) {
+        vec2 candidate = vec2(spoutPxX, pixel.y - mid * scale);
+        vec4 above = atmosPosAt(candidate, true);
+        if (isExposedRoofAt(candidate, scale, above)) {
             hi = mid;
-            eaveKey = candKey;
+            eaveKey = above.z;
         } else {
             lo = mid;
         }
@@ -279,9 +275,9 @@ vec4 rooftopEaveDroplets(vec2 pixel, vec2 q, float scale, float time, float drip
     // Require clear non-roof overhang drop directly below the detected lip so seams, ridges, and back edges never drip.
     vec2 belowPx1 = vec2(spoutPxX, pixel.y - (eaveDy - 3.5) * scale);
     vec2 belowPx2 = vec2(spoutPxX, pixel.y - (eaveDy - 7.0) * scale);
-    float dummyKey = 0.0;
-    if (isExposedRoofAt(belowPx1, scale, dummyKey) || isExposedRoofAt(belowPx2, scale, dummyKey)) return vec4(0.0);
-    float belowKey = atmosMeshKey(atmosPosAt(belowPx1));
+    vec4 below = atmosPosAt(belowPx1, false);
+    if (isExposedRoofAt(belowPx1, scale, below) || isExposedRoofAt(belowPx2, scale, atmosPosAt(belowPx2, true))) return vec4(0.0);
+    float belowKey = atmosMeshKey(below);
     if (eaveKey - belowKey <= 0.16) return vec4(0.0);
 
     float fallDist = eaveDy;
@@ -475,7 +471,7 @@ bool pavedGround(vec2 camera, vec2 lot) {
         return paved && !waterOrSidewalk;
     }
     vec2 at = camera + ambient.frame.w;
-    int bits = maskCatAt(ivec2(floor(at)), 2, 0);
+    int bits = indoorCell(ivec2(floor(at)), 0).b;
     if ((bits & 0xB0) != 0x10) return false;
     int part = bits & 7;
     if (part == 0) return true;
@@ -492,12 +488,11 @@ float sprayBead(vec2 point, vec2 velocity, float age, float width) {
     return (1.0 - smoothstep(0.0, width, length(d))) * fade;
 }
 
-vec4 rainImpacts(vec2 pixel, float scale, float time, float rain, float water, vec4 surfPos, vec3 localLight, float flash) {
+vec4 rainImpacts(vec2 pixel, float scale, float time, float rain, float water, vec4 surfPos, vec3 surf, float terrain, vec3 localLight, float flash) {
     float zoomFade = smoothstep(0.28, 1.45, scale);
     if (zoomFade <= 0.01 || rain <= 0.02 || surfPos.w >= 0.75 || ambient.sunLot.w <= 0.0) return vec4(0.0);
     bool ground = surfPos.w > 0.25;
-    vec3 surf = lotPoint(surfPos.xy, surfPos.z, ground, ambient.frame.xy);
-    if (!ground && surf.z - terrainBaseAt(surf.xy, surf.z) <= STORY_HEIGHT + 0.05) return vec4(0.0);
+    if (!ground && surf.z - terrain <= STORY_HEIGHT + 0.05) return vec4(0.0);
     vec2 lot = lotSource(surf.xy);
     float pool = 0.0;
     if (ground && pavedGround(surf.xy, lot))
@@ -556,10 +551,7 @@ vec4 rainImpacts(vec2 pixel, float scale, float time, float rain, float water, v
     float strength = (0.13 * splash + 0.070 * ripple * pool) * zoomFade;
     float shade = 0.078 * trough * pool * zoomFade;
     if (strength + shade < 0.002) return vec4(0.0);
-    if (!ground) {
-        float roofKey;
-        if (!isExposedRoofAt(pixel, scale, roofKey)) return vec4(0.0);
-    }
+    if (!ground && !isExposedRoofAt(pixel, scale, surfPos)) return vec4(0.0);
     vec3 light = ambient.params.y < 0.01 ? classicRainLight(surf) : localLight;
     vec4 lit = rainLight(light, flash);
     float snow = ambient.season.x > 1.5 ? smoothstep(0.02, 0.35, ambient.season.y) * (1.0 - ambient.weather.w) : 0.0;
@@ -787,7 +779,7 @@ void main() {
     vec4 ambientSample = texelFetch(ambientMap, clamp(ivec2(floor((pixel - shift) / ambScale)), ivec2(0), ambLimit), 0);
     float water = 1.0 - ambientSample.a;
     vec3 localLight = ambientSample.rgb * 2.0;
-    vec4 surfPos = atmosPosAt(pixel);
+    vec4 surfPos = atmosPosAt(pixel, false);
     vec3 sky = mix(vec3(0.32, 0.40, 0.54), vec3(0.24, 0.27, 0.32), clamp(ambient.clouds.x, 0.0, 1.0))
              * mix(1.0, 0.22, ambient.weather.w);
     vec4 reflection = vec4(sky, 1.0) * 0.028 * water;
@@ -809,10 +801,11 @@ void main() {
 
     float rainTime = ambient.tone.x;
     float dripDrive = (!snowing && rain > 0.02) ? rain : 0.0;
-    vec4 eaveDrip = dripDrive > 0.01 ? rooftopEaveDroplets(pixel, q, scale, rainTime, dripDrive, localLight, thunderFlash) : vec4(0.0);
+    vec4 eaveDrip = dripDrive > 0.01 ? rooftopEaveDroplets(pixel, surfPos, q, scale, rainTime, dripDrive, localLight, thunderFlash) : vec4(0.0);
 
     vec3 surface = lotPoint(surfPos.xy, surfPos.z, surfPos.w > 0.25, ambient.frame.xy);
-    float exposed = surfPos.w < 0.75 ? architecturalExposure(surface) : 1.0;
+    SurfaceExposure exposure = surfPos.w < 0.75 ? exposureAt(surface) : SurfaceExposure(1.0, surface.z);
+    float exposed = exposure.sky;
     vec4 rain3d = fallingRain(pixel, scale, rainTime, rain, surfPos, localLight, thunderFlash);
     if (exposed <= 0.01) {
         vec4 behind = rain3d + reflection * (1.0 - rain3d.a) + vec4(flashVeil, 0.0);
@@ -823,7 +816,7 @@ void main() {
     if (rain > 0.0) {
         vec4 mist = surfPos.w < 0.75 ? rainMist(pixel, surface, rain, rainTime, localLight) : vec4(0.0);
         reflection = mist + reflection * (1.0 - mist.a);
-        vec4 groundFx = rainImpacts(pixel, scale, rainTime, rain, water, surfPos, localLight, thunderFlash);
+        vec4 groundFx = rainImpacts(pixel, scale, rainTime, rain, water, surfPos, surface, exposure.terrain, localLight, thunderFlash);
         rainCol = rain3d + groundFx * (1.0 - rain3d.a);
         cover = rainCol.a;
 

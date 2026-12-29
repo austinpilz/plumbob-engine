@@ -3,6 +3,41 @@ int voxelAoRows(ivec2 oSize) {
     return max(1, (oSize.y - oSize.x - 256) / (512 + aoSize));
 }
 
+#if defined(SUN_SHADOW_PASS) || defined(AMBIENT_PASS)
+ivec2 voxelCell(vec2 xy, int size) {
+    return clamp(ivec2(floor(xy * 8.0)), ivec2(0), ivec2(size - 1));
+}
+
+ivec4 voxelColumn(ivec2 cell, inout ivec2 cachedCell, inout ivec4 cachedBounds) {
+    if (cell != cachedCell) {
+        cachedBounds = ivec4(texelFetch(contactMap, cell, 0) * 255.0 + 0.5);
+        cachedCell = cell;
+    }
+    return cachedBounds;
+}
+
+bool voxelColumnOverlap(vec2 xy, float qMinZ, float qMaxZ, int size, vec2 lotSz, inout ivec2 cachedCell, inout ivec4 cachedBounds) {
+    if (xy.x < -0.45 || xy.y < -0.45 || xy.x > lotSz.x + 0.45 || xy.y > lotSz.y + 0.45) return false;
+    ivec2 cell = voxelCell(xy, size);
+    // Empty columns store the Chebyshev distance to the nearest occupied cell. Only overlap tests can reuse it.
+    ivec2 delta = abs(cell - cachedCell);
+    if (cachedBounds.r == 0 && max(delta.x, delta.y) < cachedBounds.g) return false;
+    ivec4 bounds = voxelColumn(cell, cachedCell, cachedBounds);
+    if (bounds.r == 0 || qMinZ > float(bounds.r - 1) * 0.125 - 3.62) return false;
+    if (bounds.g > 0 && qMaxZ < float(bounds.g - 1) * 0.125 - 4.38) return false;
+    if (bounds.b == 0 || qMinZ > float(bounds.b - 1) * 0.125 - 3.62) {
+        if (bounds.a == 0 || qMaxZ < float(bounds.a - 1) * 0.125 - 4.38) return false;
+    }
+    return true;
+}
+
+#endif
+
+bool hullNeedsFraction(vec4 whole, float lower, float upper) {
+    // The low byte adds up to 255/256. Keep a one-code margin around the smoothstep ramp.
+    vec4 gap = max(lower - (whole + 1.0), whole - upper);
+    return any(lessThanEqual(gap, vec4(1.0 / 256.0)));
+}
 
 float sampleHullIntervalSlice(vec2 op, float kMin, float kMax, float pad, float kTop, int yOffset, ivec2 sliceMax, vec2 invVSize) {
     vec2 p = op - 0.5;
@@ -12,48 +47,31 @@ float sampleHullIntervalSlice(vec2 op, float kMin, float kMax, float pad, float 
     vec4 gR = textureGather(voxelMap, gUv, 0) * 255.0;
     float maxR = max(max(gR.x, gR.y), max(gR.z, gR.w));
     if (maxR < 0.5 || (maxR - 14.9) < kMin - pad) return 0.0;
-    vec4 gB = textureGather(voxelMap, gUv, 2) * 255.0;
-    bvec4 cand = bvec4(
-        gR.x > 0.5 && (gR.x - 14.9) >= kMin - pad && (gB.x - 16.1) <= kMax + pad,
-        gR.y > 0.5 && (gR.y - 14.9) >= kMin - pad && (gB.y - 16.1) <= kMax + pad,
-        gR.z > 0.5 && (gR.z - 14.9) >= kMin - pad && (gB.z - 16.1) <= kMax + pad,
-        gR.w > 0.5 && (gR.w - 14.9) >= kMin - pad && (gB.w - 16.1) <= kMax + pad);
-    if (!any(cand)) return 0.0;
-
-    vec2 f = clamp(p - vec2(i0), 0.0, 1.0);
-    if (all(equal(gi, i0))) {
-        vec4 gG = textureGather(voxelMap, gUv, 1) * 255.0;
-        vec4 gA = textureGather(voxelMap, gUv, 3) * 255.0;
-        vec4 fCode = floor(gR + 0.5) * 256.0 + floor(gG + 0.5);
-        vec4 bCode = floor(gB + 0.5) * 256.0 + floor(gA + 0.5);
-        vec4 fk = fCode * (1.0 / 256.0) - 16.0;
-        vec4 bk = bCode * (1.0 / 256.0) - 16.0;
-        vec4 nz = step(vec4(0.5), fCode);
-        vec4 vv = nz * smoothstep(vec4(-pad), vec4(kTop), fk - kMin) * smoothstep(vec4(-pad), vec4(kTop), kMax - bk);
-        return mix(mix(vv.w, vv.z, f.x), mix(vv.x, vv.y, f.x), f.y);
+    // Below -15 the low byte can distinguish an empty texel from a valid depth with a zero high byte.
+    vec4 gG = vec4(0.0);
+    if (kMin - pad < -15.0 || hullNeedsFraction(floor(gR + 0.5) - 16.0, kMin - pad, kMin + kTop)) {
+        gG = textureGather(voxelMap, gUv, 1) * 255.0;
     }
+    vec4 fCode = floor(gR + 0.5) * 256.0 + floor(gG + 0.5);
+    // Keep this comparison in encoded units to preserve rounding in the Metal shader.
+    float maxFrontCode = max(max(fCode.x, fCode.y), max(fCode.z, fCode.w));
+    if (maxFrontCode < (kMin - pad + 16.0) * 256.0 - 1.0) return 0.0;
 
-    ivec2 c00 = clamp(i0, ivec2(0), sliceMax);
-    ivec2 c10 = clamp(i0 + ivec2(1, 0), ivec2(0), sliceMax);
-    ivec2 c01 = clamp(i0 + ivec2(0, 1), ivec2(0), sliceMax);
-    ivec2 c11 = clamp(i0 + ivec2(1, 1), ivec2(0), sliceMax);
+    vec4 gB = textureGather(voxelMap, gUv, 2) * 255.0;
+    vec4 gap = max(max(vec4(0.5) - gR, vec4(kMin - pad) - (gR - 14.9)), (gB - 16.1) - (kMax + pad));
+    if (min(min(gap.x, gap.y), min(gap.z, gap.w)) > 0.0) return 0.0;
 
-    ivec4 r00 = ivec4(texelFetch(voxelMap, ivec2(c00.x, c00.y + yOffset), 0) * 255.0 + 0.5);
-    ivec4 r10 = ivec4(texelFetch(voxelMap, ivec2(c10.x, c10.y + yOffset), 0) * 255.0 + 0.5);
-    ivec4 r01 = ivec4(texelFetch(voxelMap, ivec2(c01.x, c01.y + yOffset), 0) * 255.0 + 0.5);
-    ivec4 r11 = ivec4(texelFetch(voxelMap, ivec2(c11.x, c11.y + yOffset), 0) * 255.0 + 0.5);
-
-    int f00 = r00.r * 256 + r00.g;
-    int f10 = r10.r * 256 + r10.g;
-    int f01 = r01.r * 256 + r01.g;
-    int f11 = r11.r * 256 + r11.g;
-    if ((f00 | f10 | f01 | f11) == 0) return 0.0;
-
-    float v00 = f00 == 0 ? 0.0 : smoothstep(-pad, kTop, (float(f00) / 256.0 - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - (float(r00.b * 256 + r00.a) / 256.0 - 16.0));
-    float v10 = f10 == 0 ? 0.0 : smoothstep(-pad, kTop, (float(f10) / 256.0 - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - (float(r10.b * 256 + r10.a) / 256.0 - 16.0));
-    float v01 = f01 == 0 ? 0.0 : smoothstep(-pad, kTop, (float(f01) / 256.0 - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - (float(r01.b * 256 + r01.a) / 256.0 - 16.0));
-    float v11 = f11 == 0 ? 0.0 : smoothstep(-pad, kTop, (float(f11) / 256.0 - 16.0) - kMin) * smoothstep(-pad, kTop, kMax - (float(r11.b * 256 + r11.a) / 256.0 - 16.0));
-    return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
+    vec2 f = clamp(p - vec2(gi), 0.0, 1.0);
+    vec4 gA = vec4(0.0);
+    if (hullNeedsFraction(floor(gB + 0.5) - 16.0, kMax - kTop, kMax + pad)) {
+        gA = textureGather(voxelMap, gUv, 3) * 255.0;
+    }
+    vec4 bCode = floor(gB + 0.5) * 256.0 + floor(gA + 0.5);
+    vec4 fk = fCode * (1.0 / 256.0) - 16.0;
+    vec4 bk = bCode * (1.0 / 256.0) - 16.0;
+    vec4 nz = step(vec4(0.5), fCode);
+    vec4 vv = nz * smoothstep(vec4(-pad), vec4(kTop), fk - kMin) * smoothstep(vec4(-pad), vec4(kTop), kMax - bk);
+    return mix(mix(vv.w, vv.z, f.x), mix(vv.x, vv.y, f.x), f.y);
 }
 
 float evalHullInterval3D(vec3 qSub, vec3 halfStepQ, float pad, float kTop, ivec2 oSize, int halfH, float topMarginHalf, ivec2 sliceMax, vec2 lotSz, vec2 invVSize) {
