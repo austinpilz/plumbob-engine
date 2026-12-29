@@ -514,7 +514,7 @@ void main() {
     vec2 lotSz = max(ambient.drift.zw, vec2(1.0));
 
     float simMaskVal = (centre.w < 0.25 && textureSize(simMaskMap, 0).x > 1)
-        ? texture(simMaskMap, pixel / ambient.extent.xy).r
+        ? textureLod(simMaskMap, pixel / ambient.extent.xy, 0.0).r
         : 0.0;
     float onAvatarMask = smoothstep(0.10, 0.45, simMaskVal);
 
@@ -768,7 +768,7 @@ void main() {
                 float feet = max(clamp(0.82 * best + 0.035 * sum, 0.0, 1.0), simContact);
                 vec2 gridSize = vec2(textureSize(heightMap, 0));
                 vec2 hCenter = (here.xy + ambient.frame.w) * ambient.frame.z;
-                float over = (0.5 - texture(heightMap, hCenter / gridSize).r) * HEIGHT_RANGE - here.z;
+                float over = (0.5 - textureLod(heightMap, hCenter / gridSize, 0.0).r) * HEIGHT_RANGE - here.z;
                 float under = smoothstep(0.2, 0.4, over) * (1.0 - smoothstep(2.0, 2.6, over));
                 contact = 1.0 - ambient.contact.y * clamp(feet + 0.35 * under, 0.0, 1.0);
             }
@@ -1232,7 +1232,7 @@ void main() {
     if (mode > 13.5) {
         ivec2 oSize = textureSize(voxelMap, 0);
         vec2 lotSz = max(ambient.drift.zw, vec2(1.0));
-        float gDepth = texture(groundMap, pixel / ambient.extent.xy).r;
+        float gDepth = textureLod(groundMap, pixel / ambient.extent.xy, 0.0).r;
         vec3 rayBase = gDepth < 0.9999 ? lotPoint(p.xy, (0.62 - gDepth) / 0.003, true, ambient.frame.xy) : here;
         float gridLine = (fract(rayBase.x) < 0.04 || fract(rayBase.y) < 0.04) ? 1.15 : 1.0;
         vec3 litGround = vec3(0.46, 0.50, 0.44) * gridLine;
@@ -1292,7 +1292,7 @@ void main() {
     if (mode > 8.5) {
         // The height map from above, under the pixel's lot point: the highest point over it in bands of one tile.
         vec2 gridSize = vec2(textureSize(heightMap, 0));
-        float top = (0.5 - texture(heightMap, (here.xy + ambient.frame.w) * ambient.frame.z / gridSize).r) * HEIGHT_RANGE;
+        float top = (0.5 - textureLod(heightMap, (here.xy + ambient.frame.w) * ambient.frame.z / gridSize, 0.0).r) * HEIGHT_RANGE;
         color = vec4(clamp(top / 6.0, 0.0, 1.0), fract(top), top < -16.0 ? 1.0 : 0.0, 1.0);
         return;
     }

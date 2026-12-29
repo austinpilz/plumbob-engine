@@ -2,7 +2,7 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
-## [0.11.0] - 2026-12-29
+## [0.11.1] - 2026-12-29
 
 ### Family Recipes
 

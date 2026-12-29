@@ -453,7 +453,7 @@ void stepHullCone4(
     for (int i = 0; i < 4; i++) {
         if (laneLit[i] <= 0.006) continue;
         float occ = evalHullInterval3D(qMid + offsets[i], halfStepQ, pad, kTop, oSize, halfH, topMarginHalf, sliceMax, lotSz, invVSize) * distFade;
-        laneLit[i] = min(laneLit[i], 1.0 - occ);
+        laneLit = mix(laneLit, min(laneLit, vec4(1.0 - occ)), equal(ivec4(0, 1, 2, 3), ivec4(i)));
     }
 }
 

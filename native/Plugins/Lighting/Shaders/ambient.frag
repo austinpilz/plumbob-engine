@@ -712,7 +712,7 @@ void main() {
                 float feet = max(clamp(0.82 * best + 0.035 * sum, 0.0, 1.0), simContact);
                 vec2 gridSize = vec2(textureSize(heightMap, 0));
                 vec2 hCenter = (here.xy + ambient.frame.w) * ambient.frame.z;
-                float over = (0.5 - texture(heightMap, hCenter / gridSize).r) * HEIGHT_RANGE - here.z;
+                float over = (0.5 - textureLod(heightMap, hCenter / gridSize, 0.0).r) * HEIGHT_RANGE - here.z;
                 float under = smoothstep(0.2, 0.4, over) * (1.0 - smoothstep(2.0, 2.6, over));
                 contact = 1.0 - ambient.contact.y * clamp(feet + 0.35 * under, 0.0, 1.0);
             }
