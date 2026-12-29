@@ -47,8 +47,8 @@ float floorWallAO(vec3 here) {
             vec2 edgeLocal = d == 0 ? vec2(0.0, u.y) : d == 1 ? vec2(1.0, u.y) : d == 2 ? vec2(u.x, 0.0) : vec2(u.x, 1.0);
             vec2 edgePos = vec2(cell) + edgeLocal;
             vec2 dirF = vec2(step);
-            float hA = (0.5 - texture(heightMap, (edgePos + dirF * 0.05) * ambient.frame.z / gridSize).r) * HEIGHT_RANGE - here.z;
-            float hB = (0.5 - texture(heightMap, (edgePos - dirF * 0.05) * ambient.frame.z / gridSize).r) * HEIGHT_RANGE - here.z;
+            float hA = (0.5 - textureLod(heightMap, (edgePos + dirF * 0.05) * ambient.frame.z / gridSize, 0.0).r) * HEIGHT_RANGE - here.z;
+            float hB = (0.5 - textureLod(heightMap, (edgePos - dirF * 0.05) * ambient.frame.z / gridSize, 0.0).r) * HEIGHT_RANGE - here.z;
             float wallPresent = smoothstep(0.08, 0.28, max(hA, hB));
             float crease = exp(-dist / 0.095) * (1.0 - smoothstep(0.28, REACH_WALL, dist));
             float soft = 1.0 - dist / REACH_WALL;
@@ -98,7 +98,7 @@ float floorWallAO(vec3 here) {
             if (dist < REACH_WALL) {
                 vec2 edgeLocal = part <= 2 ? vec2(0.5 * (u.x + u.y)) : vec2(0.5 * (u.x - u.y + 1.0), 0.5 * (u.y - u.x + 1.0));
                 vec2 edgePos = vec2(cell) + edgeLocal;
-                float hD = (0.5 - texture(heightMap, edgePos * ambient.frame.z / gridSize).r) * HEIGHT_RANGE - here.z;
+                float hD = (0.5 - textureLod(heightMap, edgePos * ambient.frame.z / gridSize, 0.0).r) * HEIGHT_RANGE - here.z;
                 float wallPresent = smoothstep(0.08, 0.28, hD);
                 float crease = exp(-dist / 0.095) * (1.0 - smoothstep(0.28, REACH_WALL, dist));
                 float soft = 1.0 - dist / REACH_WALL;
@@ -394,7 +394,7 @@ vec3 sampleStoryBounce(vec2 lotXY, int levelRow, int stories, vec2 camLotSz, ive
     int rowIdx = levelRow >> 2;
     vec2 localPx = clamp((lotXY / camLotSz) * vec2(sliceW, sliceH), vec2(0.5), vec2(sliceW - 0.5, sliceH - 0.5));
     vec2 uv = (vec2(float(colIdx) * sliceW, float(rowIdx) * sliceH) + localPx) / vec2(bSize);
-    vec4 tap = texture(bounceMap, uv);
+    vec4 tap = textureLod(bounceMap, uv, 0.0);
     return tap.a > 0.02 ? tap.rgb / max(tap.a, 0.05) : vec3(0.0);
 }
 

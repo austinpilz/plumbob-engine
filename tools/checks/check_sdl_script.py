@@ -1654,7 +1654,25 @@ flows = {
         waitfor lot
         waitfor quiet
         key p
+        key f5
+        wait 10
+        control Graphics Options
+        wait 10
+        control Next Graphics Page
+        wait 10
+        control Next Graphics Page
+        wait 10
+        control Next Graphics Page
+        wait 10
+        control Day / Night Cycle, on
+        wait 15
+        key f1
+        wait 10
         centre counter
+        ui off
+        cursor off
+        timesweep 600 600 60
+        wait 60
         snapshot before-contact
         shot {shots}/contact-shadows.png
         snapshot after-contact
@@ -7393,7 +7411,7 @@ def run(name, work):
             return "Generations trust timed out after 30s"
         if trust.returncode != 0:
             return f"Generations trust failed: {trust.stderr[-400:]}"
-    if name in ("grass3d", "upper-grid", "rain-road-edge-lit", "autumn-neighbors"):
+    if name in ("grass3d", "upper-grid", "rain-road-edge-lit", "autumn-neighbors", "contact-shadows"):
         shutil.copytree(root / "packs/lighting", packs / "lighting")
         trust = run_app([str(app), *arguments, "--trust-plugin", "local.lighting"], env, timeout=30)
         if trust.timed_out or trust.returncode != 0:
@@ -7535,7 +7553,10 @@ quit
         settings.write_text(json.dumps(options))
     if name in ("shadow-stability", "autumn-neighbors", "lot-surroundings", "contact-shadows"):
         flow_env = env | {"SIMS_SDL_CLOUDS": "0,0,0"}
-    if name in ("shadow-stability", "contact-shadows", "winter-road-edge"):
+    if name == "contact-shadows":
+        start += ["--width", "1280", "--height", "958"]
+        flow_env = flow_env | {"SIMS_SDL_AMBIENT_DEBUG": "7"}
+    if name in ("shadow-stability", "winter-road-edge"):
         flow_env = flow_env | {"SIMS_EXPORT_SCENE": "1"}
     answer_dialogs = ["--answer-dialogs"] if env["SIMS_ENGINE"] == "legacy" else []
     flow_timeout = int(os.environ.get("SIMS_SDL_TIMEOUT", "120"))
@@ -7707,13 +7728,9 @@ quit
         budgets = re.findall(r"snapshot (?:before|after)-contact: budget (\d+)", result.stdout + result.stderr)
         if len(budgets) != 2 or budgets[0] != budgets[1]:
             return "contact shading replay changed household funds"
-        scenes = list((data / "runtime/sessions").glob("*/scene-*.json"))
-        if not scenes:
-            return "contact shading replay did not export a scene"
-        try:
-            check_contact_shadows(app, max(scenes, key=lambda path: path.stat().st_mtime), shots / "contact-shadows-debug.png")
-        except AssertionError as error:
-            return str(error)
+        error = check_contact_shadows(shots / "contact-shadows.png")
+        if error:
+            return error
     if name == "winter-road-edge":
         scenes = list((data / "runtime/sessions").glob("*/scene-*.json"))
         if not scenes:
