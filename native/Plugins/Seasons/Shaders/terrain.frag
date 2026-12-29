@@ -25,7 +25,7 @@ vec3 toLinear(vec3 c) {
 }
 
 void main() {
-    int detail = int(inDetail.x + 0.5);
+    int detail = int(abs(inDetail.x) + 0.5);
     int zoom = clamp(int(inDetail.y + 0.5), 1, 3);
     gl_FragDepth = 1.0;
 
@@ -63,7 +63,7 @@ void main() {
     float bareSoil = smoothstep(0.16, 0.23, (inLight.r - inLight.g) / max(inLight.r, 0.05))
                    * smoothstep(0.05, 0.15, inLight.r - inLight.b);
     float granularTerrain = max(snowOrSand, bareSoil);
-    if (granularTerrain < 0.99) {
+    if (inDetail.x > 0.0 && granularTerrain < 0.99) {
         float grain = rand01(ivec2(floor(p)), 17u);
         float coverage = 1.0 - exp(-density);
         float fleck = grain < coverage ? rand01(ivec2(floor(p)), 18u) * 0.47 : fineGrain;

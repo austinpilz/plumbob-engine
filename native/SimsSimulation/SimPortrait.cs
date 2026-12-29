@@ -9,7 +9,7 @@ internal static class SimPortrait
 {
     public const int PieHeadWidth = 128, PieHeadHeight = 128;
 
-    private sealed record Triangle(Vector3 A, Vector3 B, Vector3 C, Vector2 Ta, Vector2 Tb, Vector2 Tc, Vector3 Na, Vector3 Nb, Vector3 Nc, Texture Image);
+    private readonly record struct Triangle(Vector3 A, Vector3 B, Vector3 C, Vector2 Ta, Vector2 Tb, Vector2 Tc, Vector3 Na, Vector3 Nb, Vector3 Nc, Texture Image);
     private sealed record Texture(int Width, int Height, byte[] Rgba);
 
     private static readonly (int R, int G, int B)[] RelationshipColours = [(208, 0, 0), (136, 44, 40), (64, 92, 88), (32, 144, 72), (0, 200, 56)];
@@ -171,16 +171,7 @@ internal static class SimPortrait
 
     internal static byte[] PieHeadPreview(IReadOnlyList<AvatarSceneGeometry.PosedHeadMesh> meshes, float yaw, float pitch, int resolutionScale = 1)
     {
-        if (!float.IsFinite(yaw) || !float.IsFinite(pitch) || Math.Abs(yaw) > 60 || Math.Abs(pitch) > 75)
-            throw new ArgumentException("Invalid pie head orientation");
-        var clampedScale = Math.Clamp(resolutionScale, 1, 2);
-        int outW = PieHeadWidth * clampedScale;
-        int outH = PieHeadHeight * clampedScale;
-        var pixels = RenderPieHeadMeshes(meshes, yaw, pitch, outW, outH, clampedScale);
-        var rgba = new byte[pixels.Length * 4];
-        for (var index = 0; index < pixels.Length; index++)
-            (rgba[index * 4], rgba[index * 4 + 1], rgba[index * 4 + 2], rgba[index * 4 + 3]) = ((byte)pixels[index].R, (byte)pixels[index].G, (byte)pixels[index].B, (byte)pixels[index].A);
-        return rgba;
+        return new PieHeadRenderer(meshes, resolutionScale).Render(yaw, pitch);
     }
 
     internal static (int Width, int Height, byte[] Rgba) SpeechIcon(IReadOnlyList<AvatarSceneGeometry.PosedHeadMesh> meshes, int size = 16)
@@ -281,39 +272,70 @@ internal static class SimPortrait
         return new Vector3((left + right) * 0.5f, (top + chin) * 0.5f, (front + back) * 0.5f);
     }
 
-    private static (int R, int G, int B, int A)[] RenderPieHeadMeshes(IReadOnlyList<AvatarSceneGeometry.PosedHeadMesh> meshes, float yaw, float pitch, int width, int height, int resolutionScale = 1)
+    internal sealed class PieHeadRenderer
     {
-        var unrotatedHead = ExtractHeadPoints(meshes);
-        var bonePivot = meshes.Select(m => m.HeadPivot).FirstOrDefault(p => p.HasValue);
-        var boneHeight = meshes.Select(m => m.HeadHeight).FirstOrDefault(h => h > 0f);
-        var pivot = bonePivot ?? ComputeBoundsCenter(unrotatedHead);
-        var headHeight = boneHeight > 0f ? boneHeight : unrotatedHead.Max(p => p.Y) - unrotatedHead.Min(p => p.Y);
+        private readonly record struct Part(AvatarSceneGeometry.PosedHeadMesh Mesh, Texture Image, Vector3[] Points, Vector3[] Normals);
 
-        var yawRad = yaw * MathF.PI / 180f;
-        var pitchRad = pitch * MathF.PI / 180f;
-        var view = Matrix4x4.CreateRotationX(-pitchRad) * Matrix4x4.CreateRotationY(yawRad);
-        var triangles = new List<Triangle>();
-        foreach (var mesh in meshes)
+        private readonly Part[] _parts;
+        private readonly Vector3 _pivot;
+        private readonly float _scale;
+        private readonly List<Triangle> _triangles = [];
+        private readonly RasterBuffers _buffers;
+        private readonly byte[] _rgba;
+        public int Width { get; }
+        public int Height { get; }
+
+        public PieHeadRenderer(IReadOnlyList<AvatarSceneGeometry.PosedHeadMesh> meshes, int resolutionScale = 2)
         {
-            var texture = Decode(mesh.Texture);
-            var points = new Vector3[mesh.Positions.Length];
-            var normals = new Vector3[points.Length];
-            for (var index = 0; index < points.Length; index++)
-            {
-                points[index] = Vector3.Transform(mesh.Positions[index] - pivot, view);
-                normals[index] = Vector3.TransformNormal(mesh.Normals[index], view);
-            }
-            foreach (var (a, b, c) in mesh.Faces)
-                triangles.Add(new Triangle(points[a], points[b], points[c],
-                    mesh.UVs[a], mesh.UVs[b], mesh.UVs[c],
-                    normals[a], normals[b], normals[c], texture));
+            var head = ExtractHeadPoints(meshes);
+            _pivot = meshes.Select(m => m.HeadPivot).FirstOrDefault(p => p.HasValue) ?? ComputeBoundsCenter(head);
+            var height = meshes.Select(m => m.HeadHeight).FirstOrDefault(h => h > 0f);
+            if (height <= 0f) height = head.Max(p => p.Y) - head.Min(p => p.Y);
+            _scale = 58f * 4 / (Math.Max(1e-4f, height) * 1.04f);
+            _parts = meshes.Select(m => new Part(m, Decode(m.Texture), new Vector3[m.Positions.Length], new Vector3[m.Normals.Length])).ToArray();
+            Width = PieHeadWidth * Math.Clamp(resolutionScale, 1, 2);
+            Height = PieHeadHeight * Math.Clamp(resolutionScale, 1, 2);
+            _buffers = new RasterBuffers(Width * Height, PieHeadWidth * PieHeadHeight * 16);
+            _rgba = new byte[Width * Height * 4];
         }
 
-        int samples = resolutionScale >= 2 ? 2 : 4;
-        const float NominalHeadFrameHeight = 58f;
-        int w = width * samples, h = height * samples;
-        var scale = (NominalHeadFrameHeight * resolutionScale * samples) / (headHeight * 1.04f);
-        return RasterizeProjected(triangles, width, height, w, h, p => new Vector3(w * 0.5f + p.X * scale, h * 0.5f - p.Y * scale, p.Z));
+        public byte[] Render(float yaw, float pitch)
+        {
+            if (!float.IsFinite(yaw) || !float.IsFinite(pitch) || Math.Abs(yaw) > 60 || Math.Abs(pitch) > 75)
+                throw new ArgumentException("Invalid pie head orientation");
+            var view = Matrix4x4.CreateRotationX(-pitch * MathF.PI / 180f) * Matrix4x4.CreateRotationY(yaw * MathF.PI / 180f);
+            _triangles.Clear();
+            foreach (var (mesh, image, points, normals) in _parts)
+            {
+                for (var index = 0; index < points.Length; index++)
+                {
+                    points[index] = Vector3.Transform(mesh.Positions[index] - _pivot, view);
+                    normals[index] = Vector3.TransformNormal(mesh.Normals[index], view);
+                }
+                foreach (var (a, b, c) in mesh.Faces)
+                    _triangles.Add(new Triangle(points[a], points[b], points[c],
+                        mesh.UVs[a], mesh.UVs[b], mesh.UVs[c], normals[a], normals[b], normals[c], image));
+            }
+            const int w = PieHeadWidth * 4, h = PieHeadHeight * 4;
+            var pixels = RasterizeProjected(_triangles, Width, Height, w, h,
+                p => new Vector3(w * 0.5f + p.X * _scale, h * 0.5f - p.Y * _scale, p.Z), smooth: true, buffers: _buffers);
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                var pixel = pixels[i];
+                _rgba[i * 4] = (byte)pixel.R;
+                _rgba[i * 4 + 1] = (byte)pixel.G;
+                _rgba[i * 4 + 2] = (byte)pixel.B;
+                _rgba[i * 4 + 3] = (byte)pixel.A;
+            }
+            return _rgba;
+        }
+    }
+
+    private sealed class RasterBuffers(int pixels, int samples)
+    {
+        public readonly Vector4[] Colour = new Vector4[samples];
+        public readonly float[] Depth = new float[samples];
+        public readonly (int, int, int, int)[] Result = new (int, int, int, int)[pixels];
     }
 
     private static Shot RasterizeFixedHeadWindow(List<Triangle> triangles, float headScale, bool sharp,
@@ -394,15 +416,16 @@ internal static class SimPortrait
     }
 
     private static (int R, int G, int B, int A)[] RasterizeProjected(
-        List<Triangle> triangles, int width, int height, int w, int h, Func<Vector3, Vector3> screen, bool smooth = false, bool even = false)
+        List<Triangle> triangles, int width, int height, int w, int h, Func<Vector3, Vector3> screen, bool smooth = false, bool even = false, RasterBuffers? buffers = null)
     {
         int samplesX = Math.Max(1, w / Math.Max(1, width));
         int samplesY = Math.Max(1, h / Math.Max(1, height));
         int sampleCount = samplesX * samplesY;
         var light = Vector3.Normalize(even ? new Vector3(0, 0.9f, 1) : new Vector3(-0.35f, 0.45f, 1));
         float ambient = even ? 0.9f : 0.7f, diffuse = even ? 0.15f : 0.45f;
-        var colour = new Vector4[w * h];
-        var depth = new float[w * h];
+        var colour = buffers?.Colour ?? new Vector4[w * h];
+        if (buffers is not null) Array.Clear(colour);
+        var depth = buffers?.Depth ?? new float[w * h];
         Array.Fill(depth, float.NegativeInfinity);
         foreach (var triangle in triangles)
         {
@@ -437,7 +460,7 @@ internal static class SimPortrait
                 colour[at] = new Vector4(image.Rgba[texel] * shade, image.Rgba[texel + 1] * shade, image.Rgba[texel + 2] * shade, 1);
             }
         }
-        var result = new (int, int, int, int)[width * height];
+        var result = buffers?.Result ?? new (int, int, int, int)[width * height];
         for (var y = 0; y < height; y++)
         for (var x = 0; x < width; x++)
         {

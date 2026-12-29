@@ -1207,6 +1207,15 @@ internal sealed partial class SimulationServer
                 Write(new { type = "response", id, operation = op, ok = false, error = error.Message, missingPacks = error.Packs });
                 return true;
             }
+            catch (Exception error) when (op is "moveInFamily" or "createHousehold" or "openLot" or "closeLot"
+                or "save" or "load" or "restoreBackup" or "neighborhood" or "warmup")
+            {
+                var playerMessage = PlayerProblem.Explain(error);
+                var blocking = world?.DialogRecords.FirstOrDefault(d => d.Visible && d.State < 2 && d.Blocking);
+                Console.Error.WriteLine($"Plumbob Engine: {op} failed, neighborhood={Neighborhoods.Current}, house={house}, speed={speed}, simulatorBlocked={simulatorBlocked}, blockingDialog={blocking?.Title ?? "none"}, suspendedHome={suspendedHomeLot?.HomeHouse ?? 0}. {error}");
+                Write(new { type = "response", id, operation = op, ok = false, error = error.Message, playerMessage });
+                return true;
+            }
             catch (Exception error)
             {
                 Write(new { type = "response", id, operation = op, ok = false, error = error.Message });
@@ -1223,7 +1232,7 @@ internal sealed partial class SimulationServer
 
     private object SaveLotToSlot(string slot, bool isCanonical, bool saveLot)
     {
-        if (world is null || lot is null) throw new InvalidOperationException("There is no native lot to save.");
+        if (world is null || lot is null) throw new PlayerProblem("There is no native lot to save.", "Open a lot before saving.");
         RefreshPendingPersonPortraits();
         UpdatePreSaveState(world, lot);
         if (world.SavedSimulationState is { } savedSimi)
@@ -1440,6 +1449,10 @@ internal sealed partial class SimulationServer
         neighborhood = setup.Neighborhood;
         activeFamilyChunkId = setup.ActiveFamilyChunkId;
         HydrateTypeAttributesFromNeighborhood(world, lot, neighborhood);
+        if (moveInFamily is not null && (effectiveHouse != requestedHouse || IsAwayLot(userData, effectiveHouse) ||
+            activeFamilyChunkId is not null || WorldBootstrap.HasResidentHouseholdSim(world)))
+            throw new PlayerProblem("Moving in requires a vacant residential lot",
+                "Choose an empty residential lot for this family.");
         if (activeFamilyChunkId is null && moveInFamily is null && !WorldBootstrap.HasResidentHouseholdSim(world))
         {
             world[SimulationGlobal.SimlessBuildMode] = 1;

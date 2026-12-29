@@ -11,6 +11,7 @@ public sealed class LightingPlugin : ISimsPlugin
     private const string ShadowsKey = "shadows";
     private const string AoKey = "ao";
     private const string AtmosphereKey = "atmosphere";
+    private const string GrassKey = "grass3d";
     private const string CycleKey = "cycle";
     private const string ChoicePrefix = "optIn.";
 
@@ -53,6 +54,7 @@ public sealed class LightingPlugin : ISimsPlugin
             case "toggle-shadows": Toggle(ShadowsKey); break;
             case "toggle-ao": Toggle(AoKey); break;
             case "toggle-atmosphere": Toggle(AtmosphereKey); break;
+            case "toggle-grass3d": Toggle(GrassKey); break;
             case "toggle-cycle": Toggle(CycleKey); break;
             default: return;
         }
@@ -75,13 +77,15 @@ public sealed class LightingPlugin : ISimsPlugin
         var ao = Flag(AoKey);
         var cycle = Flag(CycleKey);
         var atmosphere = Flag(AtmosphereKey);
-        var sig = $"{enabled}|{shadows}|{ao}|{cycle}|{atmosphere}";
+        var grass3d = Flag(GrassKey);
+        var sig = $"{enabled}|{shadows}|{ao}|{cycle}|{atmosphere}|{grass3d}";
         if (_publishedPanelSignature == sig) return;
         _publishedPanelSignature = sig;
         _context.SetPanelValue(PanelId, "enabled", enabled ? "on" : "off");
         _context.SetPanelValue(PanelId, "shadows", shadows ? "on" : "off");
         _context.SetPanelValue(PanelId, "ao", ao ? "on" : "off");
         _context.SetPanelValue(PanelId, AtmosphereKey, atmosphere ? "on" : "off");
+        _context.SetPanelValue(PanelId, GrassKey, grass3d ? "on" : "off");
         _context.SetPanelValue(PanelId, "cycle", cycle ? "on" : "off");
     }
 
@@ -104,7 +108,8 @@ public sealed class LightingPlugin : ISimsPlugin
         bool ao = Flag(AoKey);
         bool cycle = Flag(CycleKey);
         var atmosphere = Flag(AtmosphereKey);
-        string sig = $"{house}|{minutes}|{enabled}|{shadows}|{ao}|{cycle}|{atmosphere}";
+        var grass3d = Flag(GrassKey);
+        string sig = $"{house}|{minutes}|{enabled}|{shadows}|{ao}|{cycle}|{atmosphere}|{grass3d}";
         if (string.Equals(_publishedClientSignature, sig, StringComparison.Ordinal))
             return;
         _publishedClientSignature = sig;
@@ -118,6 +123,7 @@ public sealed class LightingPlugin : ISimsPlugin
             ao,
             cycle,
             atmosphere,
+            grass3d,
         });
         _context.PublishClientState(payload);
     }

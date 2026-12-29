@@ -266,6 +266,11 @@ internal static partial class SceneExporter
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool DiagonalOpening { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool WallSection { get; init; }
+
+        internal int? RimTexture { get; init; }
     }
     internal sealed record WallSide(int X, int Y, int Level, int Direction, int Cut = 0, int? Edge = null, int? Side = null);
     internal sealed record WallDepth(int X, int Y, int Level, int Configuration, ushort Pattern, ushort Style = 1,
@@ -302,7 +307,8 @@ internal static partial class SceneExporter
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int[]? FoundationSide = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int[]? FoundationTop = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LotFoundation.TreadSurface? Treads = null);
-    internal readonly record struct TerrainVertex(float X, float Y, int R, int G, int B, int Dr, int Dg, int Db, int Grass, float GrassDepth = 1f);
+    internal readonly record struct TerrainVertex(float X, float Y, int R, int G, int B, int Dr, int Dg, int Db, int Grass, float GrassDepth = 1f,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] byte GrassHalf = 0);
     internal sealed record WallStyleArt(IffFile? File, ushort SpriteBase, ushort BaseStyle,
         ObjectEntry? DiagonalPortal = null, bool Reverse = false, PanelLayout Layout = default,
         (int Start, int End) DoorGap = default, bool MirrorMask = false, int Sill = 0)
@@ -311,7 +317,7 @@ internal static partial class SceneExporter
     }
 
     internal sealed record CensorRect(float X, float Y, float Width, float Height, float Depth);
-    internal sealed record FoliageAnchor(float RootY, float Phase);
+    internal sealed record FoliageAnchor(float RootY, float LotX, float LotY);
     internal sealed record SceneSprite(int Texture, float X, float Y, int Width, int Height, bool Flip, short ObjectID, float Depth, int Layer,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DepthTexture = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] float? DepthNear = null,

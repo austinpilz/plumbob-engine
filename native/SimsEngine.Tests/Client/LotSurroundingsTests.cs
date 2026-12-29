@@ -165,6 +165,31 @@ public sealed class LotSurroundingsTests
     }
 
     [Fact]
+    public void WiderViewsUseTheNextUncoveredMarginWithinTheVertexBudget()
+    {
+        var canvas = new Vector2(2560, 1916);
+        int next = SimsSDL.LotRenderer.NextSurroundingsMargin(canvas, 2.5f, 64, 52, 52, 512 * 1024);
+        Assert.Equal(120, next);
+        int available = 512 * 1024 - LotSurroundings.TerrainVertexCount(52, 52, next);
+        Assert.Equal(178, SimsSDL.LotRenderer.NextSurroundingsMargin(canvas, 2.5f, next, 52, 52, available));
+        Assert.Equal(0, SimsSDL.LotRenderer.NextSurroundingsMargin(canvas, 2.5f, 178, 52, 52, available));
+        Assert.Equal(0, SimsSDL.LotRenderer.NextSurroundingsMargin(canvas, 2.5f, 64, 52, 52,
+            LotSurroundings.TerrainVertexCount(52, 52, next) - 1));
+    }
+
+    [Theory]
+    [InlineData(16, 16, 4)]
+    [InlineData(15, 23, 35)]
+    [InlineData(32, 19, 64)]
+    public void TerrainBudgetIncludesTheTransitionBetweenGridSizes(int width, int height, int margin)
+    {
+        var surroundings = new LotSurroundings(BuildTestScene(width, height), margin);
+        Assert.Equal(LotSurroundings.TerrainVertexCount(width, height, margin), surroundings.Terrain.Count);
+        Assert.Equal(surroundings.Terrain.Count, surroundings.Depths.Length);
+        Assert.False(surroundings.UsesLotSprites);
+    }
+
+    [Fact]
     public void TerrainEditsOnlyInvalidateSurroundingsAtTheBoundary()
     {
         var scene = BuildTestScene(16, 16);
@@ -174,6 +199,49 @@ public sealed class LotSurroundingsTests
         Assert.True(LotSurroundings.SameTerrainBoundary(scene, edited));
         vertices[6 * (8 * 16 + 2)] = new(0, 0, 0, 0, 0);
         Assert.False(LotSurroundings.SameTerrainBoundary(scene, edited));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void SurroundingGrassCoversBothTerrainGridsAndSkipsTheLotAndPaving(int rotation)
+    {
+        const int size = 16, margin = 14;
+        var scene = BuildTestScene(size, size, rotation);
+        var terrain = new LotSurroundings(scene, margin);
+        int width = terrain.SurfaceMaskWidth;
+        var vertices = terrain.Terrain.Select(v => new SimsSDL.TerrainVertex
+        {
+            Position = new(v.X, v.Y),
+            Dark = new(0, 0, 0, v.GrassDepth)
+        }).ToArray();
+        foreach (byte mask in new byte[] { 0x10, 0x20, 0x40, 0x80 })
+            terrain.SurfaceMask[margin * width + mask / 16] = mask;
+        var (grid, patches, frontStart) = SimsSDL.LotRenderer.SurroundingGrass(terrain, vertices, scene.Camera);
+        Assert.Equal(width * width - (size - 2) * (size - 2) - 4, patches.Length);
+        Assert.Equal(patches.Length, patches.Select(p => p.Index).Distinct().Count());
+        var order = new HashSet<(int, int)>();
+        for (int j = 0; j < patches.Length; j++)
+        {
+            var patch = patches[j];
+            int i = (int)patch.Index, x = i % (width + 1), y = i / (width + 1);
+            Assert.Equal(0, terrain.SurfaceMask[y * width + x]);
+            x -= margin;
+            y -= margin;
+            Assert.True(x < 1 || y < 1 || x >= size - 1 || y >= size - 1);
+            var view = scene.Camera.CameraPoint(new(x + 0.5f, y + 0.5f), new(size));
+            Assert.Equal(view.X >= size - 1 || view.Y >= size - 1, j >= frontStart);
+            int vx = (int)MathF.Floor(view.X), vy = (int)MathF.Floor(view.Y);
+            Assert.DoesNotContain((vx + 1, vy), order);
+            Assert.DoesNotContain((vx, vy + 1), order);
+            order.Add((vx, vy));
+            Assert.Equal(scene.Camera.ProjectedPoint(new Vector2(x, y), new Vector2(size)), grid[i].Position);
+            Assert.InRange(grid[i].Dark.W, 0.001f, 0.999f);
+        }
+        Assert.Empty(new LotSurroundings(scene with { TerrainFrost = 1f }, margin).GrassPoints);
+        Assert.Empty(new LotSurroundings(scene with { House = 28 }, margin).GrassPoints);
     }
 
     private static LotScene.Mesh RoadTileMesh(LotCamera camera, Vector2 lotSize, int x, int y, ushort pattern, int texture)
@@ -202,6 +270,96 @@ public sealed class LotSurroundingsTests
             level: 1,
             unlit: true,
             floor: new LotScene.FloorSurface(x, y, pattern, 0, level: 1));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void GrassUsesTheSameRootsWithOrWithoutSurroundings(int rotation)
+    {
+        var scene = BuildTestScene(8, 8, rotation);
+        var terrain = scene.TerrainVertices!.ToArray();
+        const int tile = 3 * 8 + 4;
+        int start = tile * 6;
+        for (int i = start; i < start + 6; i++) terrain[i] = terrain[i] with { GrassDepth = 0.5f };
+        Array.Fill(terrain, terrain[start], start + 6, 6);
+        scene = scene with { TerrainVertices = terrain };
+        var full = Assert.Single(SimsSDL.LotRenderer.GrassPatches(scene, false));
+        var inner = Assert.Single(SimsSDL.LotRenderer.GrassPatches(scene, true));
+        Assert.Equal((uint)tile, full.Index & 65535u);
+        Assert.Equal(2u * 6 + 3, inner.Index & 65535u);
+        Assert.Equal(0x0304u, inner.Index >> 16);
+        Assert.Equal(full.Index >> 16, inner.Index >> 16);
+        Assert.Equal(full.Bounds, inner.Bounds);
+        foreach (var corner in terrain[start..(start + 6)])
+        {
+            Assert.InRange(corner.X, full.Bounds.X, full.Bounds.Z);
+            Assert.InRange(corner.Y - 8f, full.Bounds.Y, full.Bounds.W);
+        }
+        var bed = new LotScene.Sprite
+        {
+            X = (terrain[start].X + terrain[start + 2].X) * 0.5f - 32,
+            Y = (terrain[start].Y + terrain[start + 2].Y) * 0.5f - 33,
+            Width = 64, Height = 49, Foliage = new(33, 4, 3), Level = 1, Texture = 0, Flip = false,
+        };
+        Assert.Empty(SimsSDL.LotRenderer.GrassPatches(scene with { Sprites = [bed] }, true));
+        Assert.Single(SimsSDL.LotRenderer.GrassPatches(scene with { Sprites = [bed with { Height = 35 }] }, true));
+        Assert.Empty(SimsSDL.LotRenderer.GrassPatches(scene with { UnflooredGround = [new(4, 3, 0, 1, 0)] }, true));
+        Assert.Empty(SimsSDL.LotRenderer.GrassPatches(scene with { TerrainVertices = [] }, true));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void SteepLawnStaysInCameraOrderEvenWhenTheFrontTileProjectsHigher(int rotation)
+    {
+        var scene = BuildTestScene(8, 8, rotation);
+        var terrain = scene.TerrainVertices!.ToArray();
+        int[] slots = [2 * 6 + 2, 2 * 6 + 3];
+        if (rotation >= 2) Array.Reverse(slots);
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int start = (3 * 8 + 1 + slots[i] % 6) * 6;
+            for (int j = start; j < start + 6; j++)
+                terrain[j] = terrain[j] with { GrassDepth = 0.5f, Y = terrain[j].Y - i * 24 };
+        }
+        var patches = SimsSDL.LotRenderer.GrassPatches(scene with { TerrainVertices = terrain }, true);
+        Assert.Equal(slots, patches.Select(p => (int)(p.Index & 65535u)));
+        Assert.True(patches[0].Bounds.W > patches[1].Bounds.W);
+    }
+
+    [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(1, 1, -1)]
+    [InlineData(2, -1, -1)]
+    [InlineData(3, -1, 1)]
+    public void OnlyForegroundLawnReachesAcrossGroundFloorEdges(int rotation, int dx, int dy)
+    {
+        var path = RoadTileMesh((LotCamera)rotation, new Vector2(8), 3, 3, 9, 0);
+        var scene = BuildTestScene(8, 8, rotation, [path]);
+        var terrain = scene.TerrainVertices!.ToArray();
+        scene = scene with { TerrainVertices = terrain };
+        void SetLawn(int x, int y)
+        {
+            int start = (y * 8 + x) * 6;
+            for (int i = start; i < start + 6; i++) terrain[i] = terrain[i] with { GrassDepth = 0.5f };
+        }
+
+        const int tile = 3 * 8 + 3;
+        SetLawn(3 - dx, 3);
+        SetLawn(3, 3 - dy);
+        Assert.Equal(Vector2.Zero, SimsSDL.LotRenderer.LawnBorders(scene)[tile]);
+        SetLawn(3 + dx, 3);
+        Assert.Equal(new Vector2(dx, 0), SimsSDL.LotRenderer.LawnBorders(scene)[tile]);
+        SetLawn(3, 3 + dy);
+        Assert.Equal(new Vector2(dx, dy), SimsSDL.LotRenderer.LawnBorders(scene)[tile]);
+        foreach (var excluded in new[] { path with { Raised = true }, path with { Level = 2 },
+            path with { Floor = path.Floor! with { Pattern = 65535 } }, path with { Floor = path.Floor! with { Half = 1 } } })
+            Assert.Equal(Vector2.Zero, SimsSDL.LotRenderer.LawnBorders(scene with { Meshes = [excluded] })[tile]);
     }
 
     [Theory]
@@ -331,6 +489,7 @@ public sealed class LotSurroundingsTests
             Sprites = [medianHedge],
         };
         var surroundings = new LotSurroundings(scene, margin: 18);
+        Assert.True(surroundings.UsesLotSprites);
 
         bool HasTileNear(int tx, int ty, int expectedTex)
         {

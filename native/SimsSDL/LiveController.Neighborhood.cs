@@ -107,11 +107,13 @@ internal sealed partial class LiveController
         int targetNeighborhood = _currentNeighborhood;
         _loadingNeighborhood = true;
         Renderer.LiveMode = false;
-        if (!_hasCompletedInitialLoad && Ui.Neighborhood is null && Ui.HouseholdCreation is null)
+        Renderer.DrawsLot = false;
+        if (Ui.Neighborhood is null && Ui.HouseholdCreation is null)
         {
-            Renderer.DrawsLot = false;
-            BeginStartupSplash(startingAt: 3);
-            if (Options.Audio && !_daemonMode && _startupLoadAudio is null && LoadLoopURL(Content) is { } loop)
+            if (!Ui.Loading || Ui.TravelLoadScreen is not null)
+                BeginStartupSplash(startingAt: 3);
+
+            if (!_hasCompletedInitialLoad && Options.Audio && !_daemonMode && _startupLoadAudio is null && LoadLoopURL(Content) is { } loop)
             {
                 try
                 {
@@ -119,18 +121,15 @@ internal sealed partial class LiveController
                     player.PlayLoadLoop(loop, LoadLoopVolume());
                     _startupLoadAudio = player;
                 }
-                catch
+                catch (Exception ex)
                 {
+                    AppLog.ReportFailure("Loading music", ex.ToString());
                 }
             }
         }
         else
         {
             Ui.Loading = false;
-            if (Ui.Neighborhood is not null || Ui.HouseholdCreation is not null)
-            {
-                Renderer.DrawsLot = false;
-            }
         }
 
         LotThumbnailGenerator? lotThumbnails = EnsureLotThumbnailGenerator();
@@ -350,10 +349,6 @@ internal sealed partial class LiveController
                     if (self._neighborhoodLoadGeneration == requestGen)
                     {
                         self._loadingNeighborhood = false;
-                        if (loaded || self.Ui.Neighborhood is not null || self._hasCompletedInitialLoad)
-                        {
-                            self.Ui.Loading = false;
-                        }
                         self._audio?.StopLoadLoop();
                     }
 
@@ -469,7 +464,6 @@ internal sealed partial class LiveController
             _openingNeighborhoodLot = false;
             _switchingLot = false;
             _awaitingLotSwitchChange = false;
-            Ui.Loading = false;
             Renderer.Pan = Vector2.Zero;
             LoadBaseNeighborhood(mode: targetMode);
         }
@@ -485,31 +479,22 @@ internal sealed partial class LiveController
     private void ShowNeighborhoodError(Exception error)
     {
         AppLog.Error($"Neighborhood/session error: {error}");
-        string summary = $"{error.GetType().Name}: {error.Message}";
-        if (AppLog.CurrentLogPath is { Length: > 0 } logPath)
-        {
-            summary += $"\n\nLog saved to:\n{logPath}";
-        }
-
-        PresentLocalFeedback(Strings.MoveInErrorTitle(), summary);
+        var fallback = error is InvalidOperationException && error.Message.Length is > 0 and <= 180
+            ? error.Message : $"Couldn’t complete the action in neighborhood {_currentNeighborhood}. Check the logs for details.";
+        PresentSupportNotice("Neighborhood Error", SimsSimulation.PlayerProblem.Explain(error) ?? fallback);
     }
 
     private void HandleInitialOrNeighborhoodError(Exception error)
     {
         AppLog.Error($"Startup/neighborhood failure: {error}");
         AppLog.SetStage($"Error: {error.GetType().Name}", isSteadyState: true);
-        if (!_hasCompletedInitialLoad && Ui.Neighborhood is null && (_currentHouse ?? 0) == 0)
+        if (Ui.Neighborhood is null && Ui.HouseholdCreation is null && !HasActiveLot)
         {
-            // Keep Loading = true so LiveUI renders the dialog over the splash screen rather than
-            // flipping ShowsLot to true over an empty black void with an hourglass cursor.
             Ui.Loading = true;
-            string summary = $"{error.GetType().Name}: {error.Message}";
+            string summary = SimsSimulation.PlayerProblem.Explain(error)
+                ?? $"Couldn’t open neighborhood {_currentNeighborhood}. Check your game files and enabled packs before restarting.";
             string? logPath = AppLog.CurrentLogPath;
             string? logsDir = AppLog.CurrentLogsDirectory;
-            if (!string.IsNullOrEmpty(logPath))
-            {
-                summary += $"\n\nLog saved to:\n{logPath}";
-            }
 
             if (!Options.AnswerDialogs && !string.IsNullOrEmpty(logsDir) && Directory.Exists(logsDir))
             {
@@ -1220,9 +1205,9 @@ internal sealed partial class LiveController
         self.Ui.Loading = false;
         failure?.Invoke();
         self.PlayUISound("ui_nhood_error");
-        self.PresentLocalFeedback(
+        self.PresentSupportNotice(
             errorMessage?.Title ?? self.Strings.MoveInErrorTitle(),
-            errorMessage?.Message ?? self.Strings.EvictFailedMessage());
+            SimsSimulation.PlayerProblem.Explain(error) ?? errorMessage?.Message ?? self.Strings.EvictFailedMessage());
         Log($"Neighborhood edit: {error}");
     }
 
@@ -1324,9 +1309,9 @@ internal sealed partial class LiveController
     private static void ReportWebExportFailure(LiveController self, Exception error)
     {
         self.PlayUISound("ui_nhood_error");
-        self.PresentLocalFeedback(
-            self.Strings.SorryTitle(),
-            $"The web pages could not be written: {error.Message}");
+        AppLog.ReportFailure("Web export", error.ToString());
+        self.PresentSupportNotice("Couldn’t Export Web Pages", SimsSimulation.PlayerProblem.Explain(error)
+            ?? "Check the destination folder and try again.");
     }
 
     private void WriteNeighborhoodWebPages(OriginalNeighborhoodOverlay neighborhood, bool open) =>
@@ -1578,7 +1563,7 @@ internal sealed partial class LiveController
         {
             AppLog.Warn($"Dropped file could not be installed: {ex}");
             PlayUISound("ui_nhood_error");
-            PresentLocalFeedback("Couldn’t Install Neighborhood", ex switch
+            PresentSupportNotice("Couldn’t Install Neighborhood", ex switch
             {
                 InvalidDataException => ex.Message,
                 SimsEngine.Formats.ResourceFormatException error => $"Couldn’t read {Path.GetFileName(error.File)}. Check the original download and try again.",
@@ -2033,7 +2018,7 @@ internal sealed partial class LiveController
 
     internal void TryPresentPendingUpdatePrompt()
     {
-        if (_updatePromptShownThisSession ||
+        if (_buildingWarning is not null || AppLog.Diagnostics?.HasNotice == true || _updatePromptShownThisSession ||
             _pendingUpdateRelease is not { } release ||
             !_hasCompletedInitialLoad ||
             _loadingNeighborhood ||

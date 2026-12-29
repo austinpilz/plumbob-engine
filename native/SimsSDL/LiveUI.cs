@@ -517,19 +517,7 @@ public sealed class LiveUI
         return null;
     }
 
-    private OriginalPieOverlay? _pieMenu;
-    public OriginalPieOverlay? PieMenu
-    {
-        get => _pieMenu;
-        set
-        {
-            if (!ReferenceEquals(_pieMenu, value))
-                PieHeadImage = null;
-            _pieMenu = value;
-        }
-    }
-
-    public OriginalGameplayOverlay.Image? PieHeadImage { get; private set; }
+    public OriginalPieOverlay? PieMenu { get; set; }
 
     public OriginalDialogOverlay? GameDialog { get; set; }
 
@@ -1071,37 +1059,6 @@ public sealed class LiveUI
         "canRedo",
         "housePanel"
     };
-
-    public void UpdatePieHeadPreview(IReadOnlyDictionary<string, JsonElement> result)
-    {
-        ArgumentNullException.ThrowIfNull(result);
-        if (!TryGetInt32(result, "width", out int width)
-            || !TryGetInt32(result, "height", out int height)
-            || width is < 1 or > 256
-            || height is < 1 or > 256
-            || !result.TryGetValue("pixels", out var pixelsEl)
-            || pixelsEl.ValueKind != JsonValueKind.String
-            || pixelsEl.GetString() is not { } encoded
-            || Encoding.UTF8.GetByteCount(encoded) > 400_000)
-        {
-            throw new ContentError("Invalid pie head preview");
-        }
-
-        byte[] pixels;
-        try
-        {
-            pixels = Convert.FromBase64String(encoded);
-        }
-        catch (FormatException)
-        {
-            throw new ContentError("Invalid pie head preview");
-        }
-
-        if (pixels.Length != width * height * 4)
-            throw new ContentError("Invalid pie head preview");
-
-        PieHeadImage = CreateOverlayImage(width, height, pixels);
-    }
 
     private readonly ArrayBufferWriter<byte> _panelStateBuffer = new(4096);
 
@@ -1762,7 +1719,7 @@ public sealed class LiveUI
         if (PieMenu is not null)
         {
             PieMenu.Prepare(size, scale);
-            if (PieMenu.CenterLabel is null && PieHeadImage is { } renderedHead && PieMenu.Layout is { } layoutFromHost)
+            if (PieMenu.CenterLabel is null && PieMenu.RenderHead(Gameplay.InterfaceEffects) is { } renderedHead && PieMenu.Layout is { } layoutFromHost)
             {
                 const double displayBoxSize = 152.0;
                 double aspect = renderedHead.Size.Height > 0

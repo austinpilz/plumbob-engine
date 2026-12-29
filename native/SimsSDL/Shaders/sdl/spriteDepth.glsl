@@ -1,3 +1,5 @@
+#include "spriteSampling.glsl"
+
 #ifdef SURFACE_INFO
 #define SPRITE_OUT(c) inTint
 #define SPRITE_DEPTH(z) max(0.0, (z) - 0.00001)
@@ -8,8 +10,10 @@
 #define SPRITE_OUT(c) (c)
 #define SPRITE_DEPTH(z) (z)
 #endif
+#ifndef SPRITE_MIP_BATCH
 layout(set = 2, binding = 0) uniform sampler2D art;
 layout(set = 2, binding = 1) uniform sampler2D depthMap;
+#endif
 #ifdef SPRITE_ATLAS
 layout(location = 0) in vec4 inRect;
 #else
@@ -68,7 +72,7 @@ vec4 fetchArt(ivec2 dims, ivec2 c) {
 float fetchDepth(ivec2 dims, ivec2 c) {
     return texelFetch(depthMap, ivec2(inAtlas.xy) + clamp(c, ivec2(0), dims - 1), 0).r;
 }
-#else
+#elif !defined(SPRITE_MIP_BATCH)
 vec4 fetchArt(ivec2 dims, ivec2 c) {
     return texelFetch(art, clamp(c, ivec2(0), dims - 1), 0);
 }
@@ -161,8 +165,7 @@ vec4 reshapeEdge(
 ) {
     float magnify = magnification(fw);
     float semiCount = semiTap(c00.a) + semiTap(c10.a) + semiTap(c01.a) + semiTap(c11.a);
-    float minA = min(min(c00.a, c10.a), min(c01.a, c11.a));
-    if (magnify <= 0.0 || semiCount > 2.5 || minA >= 0.99) {
+    if (magnify <= 0.0 || semiCount > 2.5) {
         return shaped;
     }
 
@@ -208,6 +211,9 @@ void main() {
     ivec2 depthDims = artDims;
     vec2 inUV = (gl_FragCoord.xy - inRect.xy) * inRect.zw;
     if (inAtlas.z < 0.0) inUV.x = 1.0 - inUV.x;
+#elif defined(SPRITE_MIP_BATCH)
+    ivec2 artDims = ivec2(inDimensions.xy);
+    ivec2 depthDims = ivec2(inDimensions.zw);
 #else
     ivec2 artDims = textureSize(art, 0);
     ivec2 depthDims = textureSize(depthMap, 0);
@@ -216,6 +222,10 @@ void main() {
     vec2 halfTexel = 0.5 / texSize;
     vec2 clampedUV = clamp(inUV, halfTexel, 1.0 - halfTexel);
     vec2 texel = clampedUV * texSize;
+#ifdef SPRITE_MIP_BATCH
+    vec2 dx = dFdx(clampedUV);
+    vec2 dy = dFdy(clampedUV);
+#endif
 #ifdef SPRITE_ATLAS
     vec2 fw = max(texSize * inRect.zw, vec2(1e-4));
 #else
@@ -253,6 +263,10 @@ void main() {
     vec2 f = p - vec2(i0);
 
     bool minified = max(fw.x, fw.y) > 1.05;
+    bool isEdgePass = inDepthInterval.w > 1.5;
+    bool depthFringe = isEdgePass && inDepthInterval.z < 0.0;
+    // The reduced core cutoff leaves no coverage between the depth fringe's lower and upper bounds.
+    if (depthFringe && minified) discard;
     vec4 c00 = vec4(0.0);
     vec4 c10 = vec4(0.0);
     vec4 c01 = vec4(0.0);
@@ -266,6 +280,8 @@ void main() {
     if (minified) {
 #ifdef SPRITE_ATLAS
         sampled = texture(art, (inAtlas.xy + clampedUV * texSize) / vec2(textureSize(art, 0)));
+#elif defined(SPRITE_MIP_BATCH)
+        sampled = sampleArt(clampedUV, dx, dy);
 #else
         sampled = texture(art, clampedUV);
 #endif
@@ -282,6 +298,8 @@ void main() {
         c11 = fetchArt(artDims, i0 + ivec2(1, 1));
         maxTapA = max(max(c00.a, c10.a), max(c01.a, c11.a));
         if (maxTapA < (1.0 / 255.0)) discard;
+        bool opaque = opaqueFootprint(c00, c10, c01, c11);
+        if (isEdgePass && maxTapA >= cutoff && (depthFringe || opaque)) discard;
         float semiX = mix(max(semiTap(c00.a), semiTap(c10.a)), max(semiTap(c01.a), semiTap(c11.a)), f.y);
         float semiY = mix(max(semiTap(c00.a), semiTap(c01.a)), max(semiTap(c10.a), semiTap(c11.a)), f.x);
         vec2 baseFw = min(fw, vec2(1.0));
@@ -331,16 +349,18 @@ void main() {
                 w11 += 0.5 * cut;
             }
         }
-        sampled = c00 * w00 + c10 * w10 + c01 * w01 + c11 * w11;
-        if (smoothEdgesRequested()) {
+        // Keep the depth weights continuous across overlapping sprite tiles.
+        sampled = opaque && max(fw.x, fw.y) < 1.0
+            ? nearestSpriteColor(f, c00, c10, c01, c11)
+            : c00 * w00 + c10 * w10 + c01 * w01 + c11 * w11;
+        if (smoothEdgesRequested() && !opaque) {
             sampled = reshapeEdge(sampled, c00, c10, c01, c11, texel, fw, artDims);
         }
     }
 
     float coreCutoff = (minified || maxTapA >= cutoff) ? min(cutoff, 0.49) : cutoff;
-    bool isEdgePass = inDepthInterval.w > 1.5;
     if (isEdgePass) {
-        float bandLow = inDepthInterval.z < 0.0 ? min(fringeDepthCoverage, coreCutoff) : (1.0 / 255.0);
+        float bandLow = depthFringe ? min(fringeDepthCoverage, coreCutoff) : (1.0 / 255.0);
         float bandHigh = inDepthInterval.z > 1.0 ? min(fringeDepthCoverage, coreCutoff) : coreCutoff;
         if (sampled.a >= bandHigh || sampled.a < bandLow) discard;
     } else {

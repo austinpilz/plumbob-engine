@@ -33,6 +33,8 @@ Texture2D<float4> lightMap : register(t0, space2);
 SamplerState _lightMap_sampler : register(s0, space2);
 Texture2D<float4> sunShadowMap : register(t3, space2);
 SamplerState _sunShadowMap_sampler : register(s3, space2);
+Texture2D<float4> builtSurfaceMap : register(t4, space2);
+SamplerState _builtSurfaceMap_sampler : register(s4, space2);
 
 static float4 gl_FragCoord;
 static float4 color;
@@ -355,43 +357,59 @@ void frag_main()
         color = float4(resolved.xyz, 1.0f);
         return;
     }
+    bool _1104 = ambient_extent.z < 0.5f;
+    bool _1115;
+    if (_1104)
+    {
+        _1115 = builtSurfaceMap.Load(int3(pixel, 0)).w > 0.875f;
+    }
+    else
+    {
+        _1115 = _1104;
+    }
+    if (_1115)
+    {
+        float3 section = lerp(1.0f.xxx, float3(0.62999999523162841796875f, 0.910000026226043701171875f, 1.7200000286102294921875f), (ambient_weather.w * 0.87999999523162841796875f).xxx);
+        color = float4(section * (0.5f * ambient_lamp.w), 1.0f);
+        return;
+    }
     int cls = int(resolved.w + 0.5f);
-    bool _1108 = cls > 0;
-    bool _1114;
-    if (_1108)
+    bool _1146 = cls > 0;
+    bool _1152;
+    if (_1146)
     {
-        _1114 = ambient_lamp.x > 0.5f;
+        _1152 = ambient_lamp.x > 0.5f;
     }
     else
     {
-        _1114 = _1108;
+        _1152 = _1146;
     }
-    bool _1120;
-    if (_1114)
+    bool _1158;
+    if (_1152)
     {
-        _1120 = ambient_lamp.z > 0.001000000047497451305389404296875f;
+        _1158 = ambient_lamp.z > 0.001000000047497451305389404296875f;
     }
     else
     {
-        _1120 = _1114;
+        _1158 = _1152;
     }
-    bool _1126;
-    if (_1120)
+    bool _1164;
+    if (_1158)
     {
-        _1126 = ambient_extent.z < 0.5f;
+        _1164 = ambient_extent.z < 0.5f;
     }
     else
     {
-        _1126 = _1120;
+        _1164 = _1158;
     }
-    if (_1126)
+    if (_1164)
     {
         int2 param = pixel;
         float4 param_1 = resolved;
-        float3 _1133 = groundLight(param, param_1);
-        resolved.x = _1133.x;
-        resolved.y = _1133.y;
-        resolved.z = _1133.z;
+        float3 _1171 = groundLight(param, param_1);
+        resolved.x = _1171.x;
+        resolved.y = _1171.y;
+        resolved.z = _1171.z;
     }
     int2 param_2 = pixel;
     float3 param_3 = resolved.xyz;
@@ -404,8 +422,8 @@ void frag_main()
     float3 param_5 = light;
     int2 param_6 = pixel;
     int param_7 = cls;
-    float3 _1169 = ditherOut(param_5, param_6, param_7);
-    color = float4(_1169, 1.0f);
+    float3 _1207 = ditherOut(param_5, param_6, param_7);
+    color = float4(_1207, 1.0f);
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)

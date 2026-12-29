@@ -69,16 +69,54 @@ void vert_main()
     outCoordinate = vertex.position;
     outLight = vertex.color;
     outDark = vertex.dark;
-    if (vertex.color.w < 0.0f)
+    if (vertex.color.w > 1.0f)
     {
-        float2 _126 = (-float2(vertex.color.w, vertex.dark.w)) - 1.0f.xx;
-        outColor.x = _126.x;
-        outColor.y = _126.y;
-        outDark.w = vertex.grass.y;
+        outLight.w = 1.0f;
+        outColor.w = quad_tint.w;
+        outDark.w = 1.0f;
+    }
+    else
+    {
+        if (vertex.color.w < 0.0f)
+        {
+            float2 _139 = (-float2(vertex.color.w, vertex.dark.w)) - 1.0f.xx;
+            outColor.x = _139.x;
+            outColor.y = _139.y;
+            outDark.w = vertex.grass.y;
+        }
     }
     outTint = quad_tint;
     outGrass = vertex.grass.x;
-    outDetail = float4(quad_uvRect.xy, 0.999599993228912353515625f, 0.99989998340606689453125f);
+    bool _158 = quad_uvRect.z > 0.0f;
+    bool _164;
+    if (_158)
+    {
+        _164 = vertex.dark.w > 0.0f;
+    }
+    else
+    {
+        _164 = _158;
+    }
+    bool _170;
+    if (_164)
+    {
+        _170 = vertex.dark.w < 1.0f;
+    }
+    else
+    {
+        _170 = _164;
+    }
+    bool lawn = _170;
+    float _173;
+    if (lawn)
+    {
+        _173 = -quad_uvRect.x;
+    }
+    else
+    {
+        _173 = quad_uvRect.x;
+    }
+    outDetail = float4(_173, quad_uvRect.y, 0.999599993228912353515625f, 0.99989998340606689453125f);
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)

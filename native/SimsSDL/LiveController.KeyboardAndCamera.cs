@@ -212,6 +212,11 @@ internal sealed partial class LiveController
                 : (wall.X, wall.Y);
         }
 
+        if (!Ui.ObjectEditing && Renderer.ObjectAt(Simd(point), SimdCanvas) is { } id
+            && TargetPosition(id) is { X: >= 0, Y: >= 0 } target && target.Level == Renderer.ViewLevel
+            && target.X < Renderer.Scene?.LotWidth && target.Y < Renderer.Scene?.LotHeight)
+            return ((int)target.X, (int)target.Y);
+
         return Renderer.GroundTileAt(Simd(point), SimdCanvas) is { } tile
             ? (tile.X, tile.Y)
             : null;
@@ -230,9 +235,15 @@ internal sealed partial class LiveController
             return;
         }
 
-        if (HasBlockingDialog || Ui.PieMenu is not null)
+        if (HasBlockingDialog)
         {
             ClearCutawayTracking();
+            return;
+        }
+
+        if (Ui.PieMenu is not null || _pendingMenu is not null || OverPanelControls(point))
+        {
+            _desiredCutaway = null;
             return;
         }
 
@@ -242,7 +253,7 @@ internal sealed partial class LiveController
             && nowMs - _edgeScrollStart >= 250.0;
         if (_rightOrigin is not null
             || Renderer.IsZoomInterpolating
-            || (wallpaperTool && (OverPanelControls(point) || _wallpaperStroke is not null))
+            || (wallpaperTool && _wallpaperStroke is not null)
             || activelyEdgeScrolling)
         {
             return;
@@ -705,7 +716,6 @@ internal sealed partial class LiveController
                         }
 
                         _lastPieHighlight = menu.Highlighted;
-                        RequestPieHeadPreview();
                     }
                 }
                 else

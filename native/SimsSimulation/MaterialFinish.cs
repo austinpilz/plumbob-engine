@@ -355,19 +355,21 @@ internal sealed partial class MaterialFinish
     private readonly byte[] source;
     private readonly int width;
     private readonly byte[]? depth;
-    private readonly int spriteId;
+    private readonly int spriteId, spriteY, zoom;
     private readonly Lazy<Palette> palette;
     private readonly Lazy<Regions> regions;
     internal UInt128 Current { get; }
     private sealed record Regions(byte[] Slots, float[]? Mix, float[]? Light, float[]? Stripe = null, float[]? Seam = null);
 
-    internal MaterialFinish(byte[] source, int width, byte[]? depth, Lazy<Palette> palette, int spriteId, UInt128 current)
+    internal MaterialFinish(byte[] source, int width, byte[]? depth, Lazy<Palette> palette, int spriteId, UInt128 current, int spriteY = 0, int zoom = 3)
     {
         this.source = source;
         this.width = width;
         this.depth = depth;
         this.palette = palette;
         this.spriteId = spriteId;
+        this.spriteY = spriteY;
+        this.zoom = zoom;
         Current = current;
         regions = new(Separate);
     }
@@ -753,6 +755,7 @@ internal sealed partial class MaterialFinish
         int n = source.Length / 4;
         var slots = new byte[n];
         var model = palette.Value;
+        if (model.ObjectGuid is 0x5e9e42fc or 0x3dcc1abe) return GrandPiano(slots, model.ObjectGuid == 0x5e9e42fc);
         if (model.ObjectGuid == 0x3089d8d2) return DoubleSleeper(slots);
         if (model.ObjectGuid == 0x17579980) return FourPoster(slots);
         if (model.ObjectGuid == 0x7c21272e) return Autocrat(slots);
@@ -1040,6 +1043,8 @@ internal sealed partial class MaterialFinish
                 oak.X -= .112f * lift * face;
                 color = Pack(Toned(oak, Lab(rgb).X, .41f, 1 - lift * (.66f - .11f * face)));
             }
+            else if (!classic && model.ObjectGuid == 0x5e9e42fc && dye != 0)
+                color = Pack(PianoLacquer(rgb, map.Light![i], Finishes[dye - 1]));
             else if (slot == 0 && map.Mix is not null && (dye != 0 || thread != 0))
             {
                 float intensity = map.Light![i], fraction = map.Mix[i];

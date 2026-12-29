@@ -81,6 +81,7 @@ internal sealed class InputScript
     {
         "lot", "adjacent-lots", "wide-map", "album", "illustrated", "scene", "menu", "head", "panel", "dialog", "outfit", "nodialog", "quiet", "ambience", "no-ambience",
         "neighborhood", "saves", "picker", "creation", "preview", "popup", "catalog", "placement", "cursor", "noheld",
+        "vehicle-braking", "vehicle-stopped", "vehicle-departing",
         "built", "lit", "unlit", "canundo", "canredo", "idle", "pip", "freewill", "appearance-override", "default-appearance"
     };
 
@@ -1394,6 +1395,9 @@ internal sealed class InputScript
                 return live.Ui.Buy.Selection.Target is null
                     && live.Ui.Build.SelectedObjectGUID is null
                     && (live.Ui.Build.Selected is null || live.Ui.Build.Kind == BuildCatalogPage.CatalogKind.Roof);
+            case "vehicle-braking": return live.Renderer.Scene?.Lighting?.Vehicles?.Any(v => v.Brake > 0) == true;
+            case "vehicle-stopped": return live.Renderer.Scene?.Lighting?.Vehicles?.Any(v => v.Motion == SimsNative.Plugins.PluginVehicleMotion.Stopped) == true;
+            case "vehicle-departing": return live.Renderer.Scene?.Lighting?.Vehicles?.Any(v => v.Motion == SimsNative.Plugins.PluginVehicleMotion.Departing) == true;
             case "built": return live.Renderer.SceneRevisionNumber > _revisionBefore;
             case "canundo": return live.Ui.Gameplay.State?.CanUndo == true;
             case "canredo": return live.Ui.Gameplay.State?.CanRedo == true;

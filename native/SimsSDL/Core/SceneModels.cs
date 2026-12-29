@@ -219,6 +219,9 @@ public sealed record SceneLighting
     [JsonPropertyName("phase")]
     public int? Phase { get; init; }
 
+    [JsonPropertyName("vehicles")]
+    public IReadOnlyList<SimsNative.Plugins.PluginVehiclePose>? Vehicles { get; init; }
+
     [JsonPropertyName("lights")]
     public IReadOnlyList<Light>? Lights { get; init; }
 

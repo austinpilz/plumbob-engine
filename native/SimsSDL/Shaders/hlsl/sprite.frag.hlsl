@@ -61,17 +61,17 @@ bool shouldBevelCorner(float4 K, float4 A, float4 B, float4 O, int2 minTexel, in
     float4 param_5 = B;
     float dKB = colorDist(param_4, param_5);
     float minDK = min(dKA, dKB);
-    bool _184 = dAB >= 0.2199999988079071044921875f;
-    bool _193;
-    if (!_184)
+    bool _241 = dAB >= 0.2199999988079071044921875f;
+    bool _250;
+    if (!_241)
     {
-        _193 = (dAB * 2.0f) >= minDK;
+        _250 = (dAB * 2.0f) >= minDK;
     }
     else
     {
-        _193 = _184;
+        _250 = _241;
     }
-    if (_193 || (minDK <= 0.07999999821186065673828125f))
+    if (_250 || (minDK <= 0.07999999821186065673828125f))
     {
         return false;
     }
@@ -85,17 +85,17 @@ bool shouldBevelCorner(float4 K, float4 A, float4 B, float4 O, int2 minTexel, in
     {
         return true;
     }
-    bool _228 = M.w > (K.w + 0.25f);
-    bool _237;
-    if (_228)
+    bool _285 = M.w > (K.w + 0.25f);
+    bool _294;
+    if (_285)
     {
-        _237 = O.w < (M.w - 0.25f);
+        _294 = O.w < (M.w - 0.25f);
     }
     else
     {
-        _237 = _228;
+        _294 = _285;
     }
-    if (_237)
+    if (_294)
     {
         return true;
     }
@@ -114,17 +114,17 @@ bool shouldBevelCorner(float4 K, float4 A, float4 B, float4 O, int2 minTexel, in
         float4 param_18 = K;
         float4 param_19 = S2;
         float dKS = min(colorDist(param_16, param_17), colorDist(param_18, param_19));
-        bool _279 = dKS < 0.23999999463558197021484375f;
-        bool _287;
-        if (_279)
+        bool _336 = dKS < 0.23999999463558197021484375f;
+        bool _344;
+        if (_336)
         {
-            _287 = (dKS * 1.7999999523162841796875f) < minDK;
+            _344 = (dKS * 1.7999999523162841796875f) < minDK;
         }
         else
         {
-            _287 = _279;
+            _344 = _336;
         }
-        return _287;
+        return _344;
     }
     return false;
 }
@@ -272,6 +272,27 @@ float4 catmullRomWeights(float t)
     return float4((((-0.5f) * t) + t2) - (0.5f * t3), (1.0f - (2.5f * t2)) + (1.5f * t3), ((0.5f * t) + (2.0f * t2)) - (1.5f * t3), ((-0.5f) * t2) + (0.5f * t3));
 }
 
+bool opaqueFootprint(float4 c00, float4 c10, float4 c01, float4 c11)
+{
+    return min(min(c00.w, c10.w), min(c01.w, c11.w)) >= 0.9900000095367431640625f;
+}
+
+float4 nearestSpriteColor(float2 f, float4 c00, float4 c10, float4 c01, float4 c11)
+{
+    float4 _126;
+    if (f.y < 0.5f)
+    {
+        bool4 _136 = (f.x < 0.5f).xxxx;
+        _126 = float4(_136.x ? c00.x : c10.x, _136.y ? c00.y : c10.y, _136.z ? c00.z : c10.z, _136.w ? c00.w : c10.w);
+    }
+    else
+    {
+        bool4 _144 = (f.x < 0.5f).xxxx;
+        _126 = float4(_144.x ? c01.x : c11.x, _144.y ? c01.y : c11.y, _144.z ? c01.z : c11.z, _144.w ? c01.w : c11.w);
+    }
+    return _126;
+}
+
 int spriteQualityBits()
 {
     return int(round(frac(inDepthInterval.w) * 8.0f));
@@ -370,34 +391,34 @@ float4 reshapeEdge(float4 shaped, float4 c00, float4 c10, float4 c01, float4 c11
     float screenSlope = (abs(field.y) * edgeFw.x) + (abs(field.z) * edgeFw.y);
     float coverage = clamp(((field.x - 0.5f) / max(screenSlope, 9.9999997473787516355514526367188e-05f)) + 0.5f, 0.0f, 1.0f);
     float4 bilinear = lerp(lerp(c00, c10, f.x.xxxx), lerp(c01, c11, f.x.xxxx), f.y.xxxx);
-    float4 _1220;
+    float4 _1274;
     if (shaped.w > 0.0199999995529651641845703125f)
     {
-        _1220 = shaped;
+        _1274 = shaped;
     }
     else
     {
-        bool4 _1231 = (bilinear.w > 0.0199999995529651641845703125f).xxxx;
-        _1220 = float4(_1231.x ? bilinear.x : spread.x, _1231.y ? bilinear.y : spread.y, _1231.z ? bilinear.z : spread.z, _1231.w ? bilinear.w : spread.w);
+        bool4 _1284 = (bilinear.w > 0.0199999995529651641845703125f).xxxx;
+        _1274 = float4(_1284.x ? bilinear.x : spread.x, _1284.y ? bilinear.y : spread.y, _1284.z ? bilinear.z : spread.z, _1284.w ? bilinear.w : spread.w);
     }
-    float4 source = _1220;
-    float4 _1238;
+    float4 source = _1274;
+    float4 _1291;
     if (source.w > 9.9999997473787516355514526367188e-05f)
     {
-        _1238 = float4((source.xyz / source.w.xxx) * coverage, coverage);
+        _1291 = float4((source.xyz / source.w.xxx) * coverage, coverage);
     }
     else
     {
-        _1238 = 0.0f.xxxx;
+        _1291 = 0.0f.xxxx;
     }
-    float4 rebuilt = _1238;
+    float4 rebuilt = _1291;
     return lerp(shaped, rebuilt, magnify.xxxx);
 }
 
 void frag_main()
 {
-    uint _1266_dummy_parameter;
-    int2 artDims = int2(spvTextureSize(art, uint(0), _1266_dummy_parameter));
+    uint _1319_dummy_parameter;
+    int2 artDims = int2(spvTextureSize(art, uint(0), _1319_dummy_parameter));
     float2 texSize = float2(artDims);
     float2 halfTexel = 0.5f.xx / texSize;
     float2 minUV = inUVRect.xy + halfTexel;
@@ -411,35 +432,35 @@ void frag_main()
     {
         if (max(fw.x, fw.y) > 1.0499999523162841796875f)
         {
-            bool _1357 = inUVRect.x <= 9.9999997473787516355514526367188e-05f;
-            bool _1363;
-            if (_1357)
+            bool _1410 = inUVRect.x <= 9.9999997473787516355514526367188e-05f;
+            bool _1416;
+            if (_1410)
             {
-                _1363 = inUVRect.y <= 9.9999997473787516355514526367188e-05f;
+                _1416 = inUVRect.y <= 9.9999997473787516355514526367188e-05f;
             }
             else
             {
-                _1363 = _1357;
+                _1416 = _1410;
             }
-            bool _1370;
-            if (_1363)
+            bool _1423;
+            if (_1416)
             {
-                _1370 = inUVRect.z >= 0.99989998340606689453125f;
+                _1423 = inUVRect.z >= 0.99989998340606689453125f;
             }
             else
             {
-                _1370 = _1363;
+                _1423 = _1416;
             }
-            bool _1376;
-            if (_1370)
+            bool _1429;
+            if (_1423)
             {
-                _1376 = inUVRect.w >= 0.99989998340606689453125f;
+                _1429 = inUVRect.w >= 0.99989998340606689453125f;
             }
             else
             {
-                _1376 = _1370;
+                _1429 = _1423;
             }
-            bool fullTexture = _1376;
+            bool fullTexture = _1429;
             if (fullTexture)
             {
                 color = art.Sample(_art_sampler, clampedUV) * inTint;
@@ -459,25 +480,25 @@ void frag_main()
             float2 i = floor(texel + 0.5f.xx);
             float2 f = texel - i;
             float2 sharp = (i + clamp(f / fw, (-0.5f).xx, 0.5f.xx)) / texSize;
-            float _1462;
+            float _1515;
             if (fw.x <= 1.0f)
             {
-                _1462 = sharp.x;
+                _1515 = sharp.x;
             }
             else
             {
-                _1462 = inUV.x;
+                _1515 = inUV.x;
             }
-            float _1474;
+            float _1527;
             if (fw.y <= 1.0f)
             {
-                _1474 = sharp.y;
+                _1527 = sharp.y;
             }
             else
             {
-                _1474 = inUV.y;
+                _1527 = inUV.y;
             }
-            float2 uv = clamp(float2(_1462, _1474), minUV, maxUV);
+            float2 uv = clamp(float2(_1515, _1527), minUV, maxUV);
             color = art.SampleLevel(_art_sampler, uv, 0.0f) * inTint;
             return;
         }
@@ -492,47 +513,47 @@ void frag_main()
         float4 param_5;
         float4 param_6;
         float4 param_7;
-        float4 _1523 = sampleBeveled(param, param_1, param_2, param_3, param_4, param_5, param_6, param_7);
+        float4 _1576 = sampleBeveled(param, param_1, param_2, param_3, param_4, param_5, param_6, param_7);
         float4 c00 = param_4;
         float4 c10 = param_5;
         float4 c01 = param_6;
         float4 c11 = param_7;
-        float4 beveled = _1523;
+        float4 beveled = _1576;
         float param_8 = f_1.x;
         float4 wx = catmullRomWeights(param_8);
         float param_9 = f_1.y;
         float4 wy = catmullRomWeights(param_9);
         float4 bicubic = 0.0f.xxxx;
-        float _1550;
-        float _1558;
-        float _1566;
+        float _1603;
+        float _1611;
+        float _1619;
         for (int dy = -1; dy <= 2; dy++)
         {
             if (dy == (-1))
             {
-                _1550 = wy.x;
+                _1603 = wy.x;
             }
             else
             {
                 if (dy == 0)
                 {
-                    _1558 = wy.y;
+                    _1611 = wy.y;
                 }
                 else
                 {
                     if (dy == 1)
                     {
-                        _1566 = wy.z;
+                        _1619 = wy.z;
                     }
                     else
                     {
-                        _1566 = wy.w;
+                        _1619 = wy.w;
                     }
-                    _1558 = _1566;
+                    _1611 = _1619;
                 }
-                _1550 = _1558;
+                _1603 = _1611;
             }
-            float ry = _1550;
+            float ry = _1603;
             int2 param_10 = minTexel;
             int2 param_11 = maxTexel;
             int2 param_12 = i0 + int2(-1, dy);
@@ -588,24 +609,50 @@ void frag_main()
     float4 param_35;
     float4 param_36;
     float4 param_37;
-    float4 _1756 = sampleBeveled(param_30, param_31, param_32, param_33, param_34, param_35, param_36, param_37);
+    float4 _1809 = sampleBeveled(param_30, param_31, param_32, param_33, param_34, param_35, param_36, param_37);
     float4 lc00 = param_34;
     float4 lc10 = param_35;
     float4 lc01 = param_36;
     float4 lc11 = param_37;
-    float4 beveled_1 = _1756;
-    if (smoothEdgesRequested())
+    float4 beveled_1 = _1809;
+    bool _1819 = max(fw.x, fw.y) < 1.0f;
+    bool _1831;
+    if (_1819)
     {
-        float4 param_38 = beveled_1;
-        float4 param_39 = lc00;
-        float4 param_40 = lc10;
-        float4 param_41 = lc01;
-        float4 param_42 = lc11;
-        float2 param_43 = texel;
-        float2 param_44 = fw;
-        int2 param_45 = minTexel;
-        int2 param_46 = maxTexel;
-        beveled_1 = reshapeEdge(param_38, param_39, param_40, param_41, param_42, param_43, param_44, param_45, param_46);
+        float4 param_38 = lc00;
+        float4 param_39 = lc10;
+        float4 param_40 = lc01;
+        float4 param_41 = lc11;
+        _1831 = opaqueFootprint(param_38, param_39, param_40, param_41);
+    }
+    else
+    {
+        _1831 = _1819;
+    }
+    if (_1831)
+    {
+        float2 param_42 = frac(texel - 0.5f.xx);
+        float4 param_43 = lc00;
+        float4 param_44 = lc10;
+        float4 param_45 = lc01;
+        float4 param_46 = lc11;
+        beveled_1 = nearestSpriteColor(param_42, param_43, param_44, param_45, param_46);
+    }
+    else
+    {
+        if (smoothEdgesRequested())
+        {
+            float4 param_47 = beveled_1;
+            float4 param_48 = lc00;
+            float4 param_49 = lc10;
+            float4 param_50 = lc01;
+            float4 param_51 = lc11;
+            float2 param_52 = texel;
+            float2 param_53 = fw;
+            int2 param_54 = minTexel;
+            int2 param_55 = maxTexel;
+            beveled_1 = reshapeEdge(param_47, param_48, param_49, param_50, param_51, param_52, param_53, param_54, param_55);
+        }
     }
     color = beveled_1 * inTint;
 }

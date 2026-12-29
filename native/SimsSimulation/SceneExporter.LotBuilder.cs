@@ -1,3 +1,4 @@
+using PluginVehicleMotion = SimsNative.Plugins.PluginVehicleMotion;
 using AvatarDirection = SimsEngine.Character.AvatarDirection;
 using System.Numerics;
 using System.Buffers.Binary;
@@ -183,6 +184,21 @@ internal static partial class SceneExporter
         float Lift(float x, float y, int level = 1) => StoryFoundation(level)?.PointLift(x, y) ?? 0f;
         float TileTop(int x, int y, int level = 1) => StoryFoundation(level)?.TileTopLift(x, y) ?? 0f;
         float EdgeLift(int ax, int ay, int bx, int by, int level = 1) => StoryFoundation(level)?.EdgeLift(ax, ay, bx, by) ?? 0f;
+        ushort? GroundWallStyle(LotArray? groundWalls, int x, int y, int direction)
+        {
+            if (groundWalls is null || x < 0 || y < 0 || x >= lotSize || y >= lotSize) return null;
+            if (direction < 0)
+            {
+                var tile = groundWalls.Element(x, y);
+                return (tile[0] & 0x30) != 0 ? WallStyle1(tile) : null;
+            }
+            var (dx, dy) = LotFoundation.Directions[direction];
+            var (ownerX, ownerY, side) = EdgeOwner(x, y, x + dx, y + dy);
+            if (ownerX < 0 || ownerY < 0 || ownerX >= lotSize || ownerY >= lotSize) return null;
+            var owner = groundWalls.Element(ownerX, ownerY);
+            if ((owner[0] & (side == 0 ? 1 : 2)) == 0) return null;
+            return side == 0 ? WallStyle0(owner) : WallStyle1(owner);
+        }
         float RoofLift(DrawnRoof roof) => FoundationAreaLift(foundation, roof.X, roof.Y, roof.Right, roof.Bottom);
         var roofCellLifts = new Dictionary<RoofGrid, float[]?>();
         float RoofCellLift(RoofGrid grid, int row, int column)
@@ -409,8 +425,8 @@ internal static partial class SceneExporter
         float thumbFootprintMaxY = float.MinValue;
 
         Dictionary<(ushort Pattern, WallStyleArt Style, int Frame, bool Down, int Zoom, bool SealTop), int>? exportedWallTextures = null;
-        Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim), int>? exportedWallJunctionTextures = null;
-        Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim), int>? exportedWallJunctionDepthTextures = null;
+        Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim, bool Cutaway), int>? exportedWallJunctionTextures = null;
+        Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim, int Ramp), int>? exportedWallJunctionDepthTextures = null;
         Dictionary<(int Configuration, int Width, int Height), int>? exportedWallDepthTextures = null;
         Dictionary<(int Texture, int Width, bool Right), int>? exportedWallStripTextures = null;
         Dictionary<(int Left, int Right), int>? exportedWallSplitTextures = null;
@@ -429,11 +445,11 @@ internal static partial class SceneExporter
             ? new Dictionary<(ushort Pattern, WallStyleArt Style, int Frame, bool Down, int Zoom, bool SealTop), int>(prevStatic.WallTextures)
             : new Dictionary<(ushort Pattern, WallStyleArt Style, int Frame, bool Down, int Zoom, bool SealTop), int>();
         var wallJunctionTextures = prevStatic is not null
-            ? new Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim), int>(prevStatic.WallJunctionTextures)
-            : new Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim), int>();
+            ? new Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim, bool Cutaway), int>(prevStatic.WallJunctionTextures)
+            : new Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim, bool Cutaway), int>();
         var wallJunctionDepthTextures = prevStatic is not null
-            ? new Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim), int>(prevStatic.WallJunctionDepthTextures)
-            : new Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim), int>();
+            ? new Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim, int Ramp), int>(prevStatic.WallJunctionDepthTextures)
+            : new Dictionary<(int Zoom, int Frame, bool LoweredSheet, ulong Trim, int Ramp), int>();
         var wallDepthTextures = prevStatic is not null
             ? new Dictionary<(int Configuration, int Width, int Height), int>(prevStatic.WallDepthTextures)
             : new Dictionary<(int Configuration, int Width, int Height), int>();
@@ -466,7 +482,7 @@ internal static partial class SceneExporter
             var name = $"cap-{Path.GetFileNameWithoutExtension(source.File)}-{(right ? "right" : "left")}-{width}.{source.Encoding}";
             files[name] = bytes;
             var result = textures.Count;
-            textures.Add(new Texture(name, width, source.Height, source.Encoding));
+            textures.Add(new Texture(name, width, source.Height, source.Encoding) { WallSection = source.WallSection });
             wallStripTextures[key] = result;
             return result;
         }
@@ -489,7 +505,8 @@ internal static partial class SceneExporter
         int JunctionTexture(int zoom, int frame, bool loweredSheet, ulong trim)
         {
             if (wallArtwork is null) { missingResources.Add("GameData/walls.iff"); return -1; }
-            var key = (zoom, frame, loweredSheet, trim);
+            var cutaway = wallMode == "cutaway" && !loweredSheet && frame < 15;
+            var key = (zoom, frame, loweredSheet, trim, cutaway);
             if (wallJunctionTextures.TryGetValue(key, out var cached)) return cached;
             var upperId = (ushort)(zoom switch { 0 => 4096, 2 => 4098, _ => 4097 });
             var loweredId = (ushort)(zoom switch { 0 => 5120, 2 => 5122, _ => 5121 });
@@ -508,29 +525,20 @@ internal static partial class SceneExporter
             var colors = Colors(wallArtwork, sprite);
             if (colors.Length == 0) { missingResources.Add($"wall-junction-palette:{artworkId}"); return -1; }
             var bytes = new byte[art.Width * art.Height * 4];
-            for (var pixel = 0; pixel < art.Indices.Length; pixel++)
-            {
-                if (!art.Opaque[pixel]) continue;
-                var color = colors[art.Indices[pixel]];
-                var at = pixel * 4;
-                bytes[at] = color.Red;
-                bytes[at + 1] = color.Green;
-                bytes[at + 2] = color.Blue;
-                bytes[at + 3] = 255;
-            }
+            CompositeCutawayRim(art, colors, zoom, bytes, smooth: cutaway, junction: true);
             if (trim != 0) TrimDoorJunction(bytes, art.Width, art.Height, trim);
             var suffix = trim == 0 ? "" : $"-{trim:x}";
-            var name = $"wall-junction-{(loweredSheet ? "down-" : "")}{zoom}-{frame}{suffix}.rgba";
+            var name = $"wall-junction-{(loweredSheet ? "down-" : cutaway ? "cut-" : "")}{zoom}-{frame}{suffix}.rgba";
             files[name] = bytes;
             var result = textures.Count;
-            textures.Add(new Texture(name, art.Width, art.Height, "rgba"));
+            textures.Add(new Texture(name, art.Width, art.Height, "rgba") { WallSection = true });
             wallJunctionTextures[key] = result;
             return result;
         }
-        int LoweredJunctionDepth(int zoom, int frame, bool loweredSheet, int fallbackConfiguration, int colorTexture, ulong trim)
+        int LoweredJunctionDepth(int zoom, int frame, bool loweredSheet, int fallbackConfiguration, int colorTexture, ulong trim, int ramp)
         {
             if (wallArtwork is null) return ArchitectureDepth(fallbackConfiguration, colorTexture);
-            var key = (zoom, frame, loweredSheet, trim);
+            var key = (zoom, frame, loweredSheet, trim, ramp);
             if (wallJunctionDepthTextures.TryGetValue(key, out var cached)) return cached;
             var maskId = (ushort)(zoom switch { 0 => 6144, 2 => 6146, _ => 6145 });
             var maskChunk = wallArtwork.Find(ResourceType.Spr1, maskId);
@@ -556,12 +564,20 @@ internal static partial class SceneExporter
             }
             var depths = ResolveLoweredJunctionDepthBytes(wallArtwork, zoom, frame, loweredSheet,
                 artSprite.Frames[frame], maskFrame);
-            if (trim != 0)
+            if (trim != 0 || ramp != 0) depths = (byte[])depths.Clone();
+            if (trim != 0) TrimDoorJunction(depths, colorDimensions.Width, colorDimensions.Height, trim, depth: true);
+            if (ramp != 0)
             {
-                depths = (byte[])depths.Clone();
-                TrimDoorJunction(depths, colorDimensions.Width, colorDimensions.Height, trim, depth: true);
+                for (int i = 0; i < depths.Length; i++)
+                {
+                    if (depths[i] == byte.MaxValue) continue;
+                    bool right = i % colorDimensions.Width >= colorDimensions.Width / 2;
+                    if ((ramp & (right ? 1 : 2)) != 0)
+                        depths[i] = (byte)Math.Min(254, depths[i] + WallHalfThickness);
+                }
             }
             var suffix = trim == 0 ? "" : $"-{trim:x}";
+            if (ramp != 0) suffix += $"-ramp{ramp}";
             var name = $"wall-junction-depth-{(loweredSheet ? "down-" : "")}{zoom}-{frame}{suffix}.depth8";
             files[name] = depths;
             var result = textures.Count;
@@ -731,8 +747,9 @@ internal static partial class SceneExporter
             {
                 var elevation = Elevation(cornerX, cornerY) + levelOffset + lift;
                 var point = camera.Project(cornerX, cornerY, elevation);
+                var bias = floorLevel == 1 && lift > 0 ? SceneDepth.RaisedFloorBias : SceneDepth.FloorBias;
                 var depth = floorLevel == 1 && pattern != 65535 && lift == 0 ? 1
-                    : camera.Depth(cornerX, cornerY, elevation / 40) + (pattern < 65534 ? SceneDepth.FloorBias : 0f);
+                    : camera.Depth(cornerX, cornerY, elevation / 40) + (pattern < 65534 ? bias : 0f);
                 var rotatedUv = camera.TexturePoint(u, v);
                 if (pattern is >= 9 and <= 11)
                     rotatedUv = camera.Orientation % 2 == 0 ? new(u, v) : new(1 - v, 1 - u);
@@ -756,6 +773,22 @@ internal static partial class SceneExporter
                     {
                         var altitude = (Elevation(tileX, tileY) + (foundation?.HalfLift(tileX, tileY, half) ?? 0f)) / 40f;
                         (unflooredGround ??= []).Add(new IndoorGround(tileX, tileY, half, id, altitude));
+                    }
+                    else if (floorLevel == 1 && half != 0 && grassLot && GrassCell(tileX, tileY) < 200 &&
+                        (foundation is null || (!foundation.IsSteps(tileX, tileY) && foundation.HalfLift(tileX, tileY, half) == 0)))
+                    {
+                        int start = (tileY * lotSize + tileX) * 6;
+                        byte exposed = terrain[start].GrassHalf == 0 ? (byte)half : (byte)0;
+                        for (int i = 0; i < 6; i++)
+                        {
+                            int vx = tileX + (i is 1 or 2 or 3 ? 1 : 0);
+                            int vy = tileY + (i is 2 or 3 or 4 ? 1 : 0);
+                            terrain[start + i] = terrain[start + i] with
+                            {
+                                GrassDepth = camera.Depth(vx, vy, Elevation(vx, vy) / 40f),
+                                GrassHalf = exposed,
+                            };
+                        }
                     }
                     return;
                 }
@@ -1256,17 +1289,6 @@ internal static partial class SceneExporter
                 return result;
             }
             var groundRooms = world.LotRoomMaps.TryGetValue(1, out var groundRoomMap) ? groundRoomMap : null;
-            var groundWalls = ReadWalls(lot, 1);
-            bool Walled(int x, int y, int direction)
-            {
-                if (groundWalls is null || x < 0 || y < 0 || x >= lotSize || y >= lotSize) return false;
-                if (direction < 0) return (groundWalls.Element(x, y)[0] & 0x30) != 0 && IsSolidWallStyle(WallStyle1(groundWalls.Element(x, y)));
-                var (dx, dy) = LotFoundation.Directions[direction];
-                var (ownerX, ownerY, side) = EdgeOwner(x, y, x + dx, y + dy);
-                if (ownerX < 0 || ownerY < 0 || ownerX >= lotSize || ownerY >= lotSize) return false;
-                var owner = groundWalls.Element(ownerX, ownerY);
-                return (owner[0] & (side == 0 ? 1 : 2)) != 0 && IsSolidWallStyle(side == 0 ? WallStyle0(owner) : WallStyle1(owner));
-            }
             FoundationTop TopTexture(ushort pattern)
             {
                 var near = FloorTexture(pattern, 2);
@@ -1274,7 +1296,8 @@ internal static partial class SceneExporter
                 return new FoundationTop(FloorTexture(pattern, 1), near >= 0 ? near : null, far >= 0 ? far : null);
             }
             EmitFoundations(foundation, camera, lotSize, Elevation, TopTexture,
-                FoundationSideTexture, (x, y) => (int?)groundRooms?.RoomAt(x, y), (x, y) => (int?)groundRooms?.RoomAtPosition(x, y), IsInThumbnailLot, Walled, meshes, meshVertices);
+                FoundationSideTexture, (x, y) => (int?)groundRooms?.RoomAt(x, y), (x, y) => (int?)groundRooms?.RoomAtPosition(x, y),
+                IsInThumbnailLot, (x, y, direction) => GroundWallStyle(groundFloorWalls, x, y, direction), meshes, meshVertices);
         }
         if (stairwells is not null)
         {
@@ -1665,6 +1688,7 @@ internal static partial class SceneExporter
                 }
             }
         }
+        var rampFaces = levelCutaway ? JoinCutawayRamps(upJunctions, downJunctions, camera) : null;
         foreach (var (vertex, arms) in doorArms)
             if (downJunctions[vertex] != 0 || upJunctions[vertex] != 0 || !BitOperations.IsPow2(arms))
                 downJunctions[vertex] |= arms;
@@ -1681,6 +1705,17 @@ internal static partial class SceneExporter
             bool IsWindowEdge(int ownerX, int ownerY, int side, ushort storedStyle) =>
                 wallObjectKinds.GetValueOrDefault((wallLevel, ownerX, ownerY, side)) == 2 ||
                 (!hasLiveObjects && storedStyle is 4 or 9 or 10 or 11 or (>= 16 and <= 22));
+            bool MeetsRaisedWall(int x, int y, int fenceFace)
+            {
+                if (wallLevel != 1 || foundation is not { Any: true }) return false;
+                var direction = camera.SourceWallDirection(1 - fenceFace);
+                var (dx, dy) = LotFoundation.Directions[direction];
+                return GroundWallStyle(walls, x, y, direction) is { } style && IsSolidWallStyle(style) &&
+                    EdgeLift(x, y, x + dx, y + dy) > 0;
+            }
+            bool EndsAtFence(int x, int y, int face) =>
+                WallTool.FencePattern(GroundWallStyle(walls, x, y, camera.SourceWallDirection(1 - face)) ?? 0) is not null &&
+                MeetsRaisedWall(x, y, 1 - face);
             ZoomImage? Zoom(ushort pattern, WallStyleArt wallStyle, int zoom, float scale,
                 (int X, int Y, int Width, int Height)[] rectangles, int configuration, int artFace, bool isDown, bool sealTop = false)
             {
@@ -1688,8 +1723,27 @@ internal static partial class SceneExporter
                 if (art < 0) return null;
                 var medium = WallRectangles[artFace];
                 var zoomed = rectangles[artFace];
+                var depth = ArchitectureDepth(configuration, art);
+                if (zoom == 2 && wallStyle.BaseStyle == 13 && MeetsRaisedWall(sourceX, sourceY, artFace))
+                {
+                    var width = zoomed.Width - 2;
+                    art = WallStrip(art, width, artFace == 1);
+                    depth = WallStrip(depth, width, artFace == 1);
+                }
                 return new ZoomImage(art, zoomed.X / scale - medium.X, zoomed.Y / scale - medium.Y,
-                    zoomed.Width / scale, zoomed.Height / scale, ArchitectureDepth(configuration, art));
+                    zoomed.Width / scale, zoomed.Height / scale, depth);
+            }
+            void AddWall(SceneSprite wall)
+            {
+                sprites.Add(wall);
+                if (textures[wall.Texture].RimTexture is not int rim) return;
+                ZoomImage? RimZoom(ZoomImage? image) =>
+                    image is not null && textures[image.Texture].RimTexture is int index ? image with { Texture = index } : null;
+                sprites.Add(wall with
+                {
+                    Texture = rim, Wall = null, ArchitectureDepth = null, Room = null,
+                    Near = RimZoom(wall.Near), Far = RimZoom(wall.Far)
+                });
             }
             void AddFace(int face, int neighbourX, int neighbourY)
             {
@@ -1716,6 +1770,8 @@ internal static partial class SceneExporter
                     : faceDown && IsWindowEdge(ownerX, ownerY, side, storedStyle)
                         ? WallStyleArt.Base(1)
                         : ResolveWallStyle(style, objectStyle);
+                if (levelCutaway && faceDown)
+                    wallStyle = CutawayStyle(wallStyle, camera, upJunctions, u, v, face);
                 var texture = WallTexture(pattern, wallStyle, face, faceDown, 1, sealTop);
                 if (texture < 0) return;
                 var altitude = (Elevation(sourceX, sourceY) + EdgeLift(sourceX, sourceY, neighbourX, neighbourY, wallLevel)) / 40f +
@@ -1734,7 +1790,7 @@ internal static partial class SceneExporter
                 var faceRoom = wallRooms is not null && sourceX >= 0 && sourceY >= 0 && sourceX < wallRooms.Width && sourceY < wallRooms.Height
                     ? wallRooms.RoomAtPosition(sourceX * 16 + faceSubX, sourceY * 16 + faceSubY)
                     : wallRooms?.RoomAt(sourceX, sourceY);
-                sprites.Add(new SceneSprite(texture, point.X - 34 + rectangle.X, point.Y - 158 + rectangle.Y,
+                AddWall(new SceneSprite(texture, point.X - 34 + rectangle.X, point.Y - 158 + rectangle.Y,
                     rectangle.Width, rectangle.Height, false, 0, camera.DepthOrderCamera(u, v) - 0.5f, 1,
                     ArchitectureDepth(face + 4, texture), interval.Near, interval.Far,
                     Wall: style == 1 ? new WallSide(sourceX, sourceY, wallLevel, sourceDirection) : null,
@@ -1762,15 +1818,19 @@ internal static partial class SceneExporter
                 var storedStyle = WallStyle1(owner);
                 var style = storedStyle;
                 var diagDown = style != ScaffoldWallStyle && (down || (wallLevel == viewLevel && IsSolidWallStyle(style) && cutawayMask is not null && cutawayMask[sourceY * lotSize + sourceX]));
+                if (diagDown && levelCutaway && face == 3 && EdgeOnBridge(camera, upJunctions, u, v) &&
+                    !IsDoorEdge(sourceX, sourceY, 1, storedStyle)) diagDown = false;
                 var sealTop = !diagDown && IsSolidWallStyle(style) &&
                     CoveredByUpperDiagonal(sourceX, sourceY, sourceDiag);
-                var extraDiagTop = face == 3 && sealTop ? 2 : 0;
                 var objectStyle = objectStyles.GetValueOrDefault((wallLevel, sourceX, sourceY, 1));
                 var wallStyle = diagDown && IsDoorEdge(sourceX, sourceY, 1, storedStyle)
                     ? LoweredDoorStyle(wallArtwork, objectStyle, storedStyle, face)
                     : diagDown && IsWindowEdge(sourceX, sourceY, 1, storedStyle)
                         ? WallStyleArt.Base(1)
                         : ResolveWallStyle(style, objectStyle);
+                if (levelCutaway && diagDown)
+                    wallStyle = CutawayStyle(wallStyle, camera, upJunctions, u, v, face);
+                var extraDiagTop = face != 3 ? 0 : sealTop ? 2 : diagDown && wallStyle.BaseStyle == 7 ? DiagonalRimLift : 0;
                 int DiagTexture(int zoom) => face == 3 && leftPattern != pattern
                     ? SplitVerticalWallTexture(WallTexture(leftPattern, wallStyle, face, diagDown, zoom, sealTop),
                         WallTexture(pattern, wallStyle, face, diagDown, zoom, sealTop), textures, files, wallSplitTextures, directory)
@@ -1797,7 +1857,7 @@ internal static partial class SceneExporter
                 var diagRoom = wallRooms is not null && sourceX >= 0 && sourceY >= 0 && sourceX < wallRooms.Width && sourceY < wallRooms.Height
                     ? wallRooms.RoomAtPosition(sourceX * 16 + diagSubX, sourceY * 16 + diagSubY)
                     : wallRooms?.RoomAt(sourceX, sourceY);
-                sprites.Add(new SceneSprite(texture, point.X - 34 + rectangle.X, point.Y - 158 + rectangle.Y - extraDiagTop,
+                AddWall(new SceneSprite(texture, point.X - 34 + rectangle.X, point.Y - 158 + rectangle.Y - extraDiagTop,
                     rectangle.Width, rectangle.Height + extraDiagTop, false, 0, camera.DepthOrderCamera(u, v) - 0.5f, 1,
                     ArchitectureDepth(face + 4, texture), interval.Near, interval.Far,
                     Wall: NormalizedWallStyle(storedStyle) == 1
@@ -1885,6 +1945,7 @@ internal static partial class SceneExporter
                         ? wallRooms.RoomAtPosition(patTileX * 16 + faceSubX, patTileY * 16 + faceSubY)
                         : wallRooms?.RoomAt(patTileX, patTileY);
                 }
+                if (spec.ArmBit is 0x04 or 0x08 && EndsAtFence(patTileX, patTileY, spec.ArtFace)) return;
                 var capStyle = WallStyleArt.Base(1);
                 var fullTexture = WallTexture(pattern, capStyle, spec.ArtFace, isDown, 1, sealCapTop);
                 if (fullTexture < 0) return;
@@ -1925,23 +1986,29 @@ internal static partial class SceneExporter
                 if (frameIndex < 0) return;
                 var useDownSheet = isDown && (flags & 0x50) == 0;
                 var trim = isDown ? doorTrims.GetValueOrDefault(sourceY * Size + sourceX) : 0;
+                var ramp = isDown && flags is 5 or 10 ? rampFaces?.GetValueOrDefault(sourceY * Size + sourceX) ?? 0 : 0;
                 var texture = JunctionTexture(1, frameIndex, useDownSheet, trim);
                 if (texture < 0) return;
                 var floorAltitude = (Elevation(sourceX, sourceY) + (StoryFoundation(wallLevel)?.VertexLift(sourceX, sourceY) ?? 0f)) / 40f + EntityTransform.StoryBase(wallLevel);
                 var altitude = floorAltitude + (isDown ? 0.3f : EntityTransform.StoryHeight);
                 var corner = camera.CameraPoint(sourceX, sourceY);
+                var (x, y) = camera.SourceTile((int)corner.X, (int)corner.Y);
+                var trimRight = flags is 4 or 6 && EndsAtFence(x, y, 0);
+                var trimLeft = flags is 8 or 9 && EndsAtFence(x, y, 1);
+                var width = trimRight || trimLeft ? 32 : 64;
+                int Clip(int index) => width == 64 ? index : WallStrip(index, textures[index].Width / 2, trimLeft);
                 var hasQuadrantMask = isDown && wallArtwork?.Find(ResourceType.Spr1, 6145) is not null;
                 var depthBias = !hasQuadrantMask && (flags & 0x40) != 0 ? 0.5f : -0.5f;
                 var interval = camera.SpriteDepthCamera(corner.X + depthBias, corner.Y + depthBias, altitude);
                 var point = camera.ProjectCamera(corner.X, corner.Y, altitude * 40);
                 int JunctionDepth(int zoom, int configuration, int art) =>
-                    isDown ? LoweredJunctionDepth(zoom, frameIndex, useDownSheet, configuration, art, trim) : ArchitectureDepth(configuration, art);
+                    isDown ? LoweredJunctionDepth(zoom, frameIndex, useDownSheet, configuration, art, trim, ramp) : ArchitectureDepth(configuration, art);
                 ZoomImage? JunctionZoom(int zoom, float scale, (int X, int Y) destination, int configuration)
                 {
                     var art = JunctionTexture(zoom, frameIndex, useDownSheet, trim);
                     if (art < 0) return null;
-                    return new ZoomImage(art, destination.X / scale - JunctionOrigin.X,
-                        destination.Y / scale - JunctionOrigin.Y, 64, 32, JunctionDepth(zoom, configuration, art));
+                    return new ZoomImage(Clip(art), destination.X / scale - JunctionOrigin.X,
+                        destination.Y / scale - JunctionOrigin.Y, width, 32, Clip(JunctionDepth(zoom, configuration, art)));
                 }
                 var junctionRoom = wallRooms is not null && sourceX >= 0 && sourceY >= 0 && sourceX < wallRooms.Width && sourceY < wallRooms.Height
                     ? (int?)wallRooms.RoomAt(sourceX, sourceY)
@@ -1949,8 +2016,8 @@ internal static partial class SceneExporter
                 bool roofedJunction = !isDown && prebuiltRoofCoverage is not null
                     && prebuiltRoofCoverage.TryGetValue(wallLevel, out var levelRoofGrid)
                     && IsJunctionCoveredByRoof(levelRoofGrid, sourceX, sourceY, sourceFlags);
-                sprites.Add(new SceneSprite(texture, point.X - 32, point.Y - (isDown ? 15 : 13), 64, 32, false, 0,
-                    camera.DepthOrderCamera(corner.X, corner.Y) - 0.5f, 1, JunctionDepth(1, 19, texture),
+                sprites.Add(new SceneSprite(Clip(texture), point.X - (trimLeft ? 0 : 32), point.Y - (isDown ? 15 : 13), width, 32, false, 0,
+                    camera.DepthOrderCamera(corner.X, corner.Y) - 0.5f, 1, Clip(JunctionDepth(1, 19, texture)),
                     interval.Near, interval.Far, Level: wallLevel, Room: junctionRoom,
                     Junction: new WallJunction(sourceX, sourceY, wallLevel, sourceFlags, frameIndex, isDown, roofedJunction),
                     Near: JunctionZoom(2, 2f, (4, isDown ? 318 : 317), 18), Far: JunctionZoom(0, 0.5f, (1, 80), 20)));
@@ -1964,7 +2031,8 @@ internal static partial class SceneExporter
             var rawUpJunction = upJunctions[sourceY * Size + sourceX];
             var downJunctionFlags = rawDownJunction != 0 ? camera.CameraJunction(rawDownJunction) : 0;
             var upJunctionFlags = rawUpJunction != 0 ? camera.CameraJunction(rawUpJunction) : 0;
-            AddVertexCap(upJunctionFlags, isDown: false, mixedDown: false, requiredArmMask: upJunctionFlags);
+            var connectedFaces = upJunctionFlags | ((rampFaces?.GetValueOrDefault(sourceY * Size + sourceX) ?? 0) & 12);
+            AddVertexCap(connectedFaces, isDown: false, mixedDown: false, requiredArmMask: connectedFaces);
             if (downJunctionFlags != 0)
                 AddVertexCap(downJunctionFlags | upJunctionFlags, isDown: true, mixedDown: upJunctionFlags != 0, requiredArmMask: downJunctionFlags);
             AddJunction(rawDownJunction, isDown: true);
@@ -1974,7 +2042,7 @@ internal static partial class SceneExporter
 
             int WallTexture(ushort pattern, WallStyleArt styleArt, int frame, bool down, int zoom, bool sealTop = false) =>
                 ResolveWallTexture(wallArtwork, gameRoot, lotWallMap, dynamicWallFiles, pattern, styleArt,
-                    frame, down, zoom, textures, files, wallTextures, missingResources, sealTop);
+                    frame, down, zoom, textures, files, wallTextures, missingResources, sealTop, separateRim: true);
         }
 
         }
@@ -2264,10 +2332,11 @@ internal static partial class SceneExporter
         {
             modifiedSpriteIds = kept.ModifiedSpriteObjectIds;
         }
+        List<SimsNative.Plugins.PluginVehiclePose>? vehicles = null;
         void EmitObject(ObjectEntry entry, uint guid, short id, float tileX, float tileY, int level, int direction,
             short graphic = 0, short[]? dynamicSpriteFlags = null, XObject? source = null,
             bool isDynamicShadow = false, bool suppressVoxelStamp = false, Vector3? explicitOrigin = null,
-            bool visualHidden = false)
+            bool visualHidden = false, PluginVehicleMotion motion = PluginVehicleMotion.Stopped, float brake = 0f)
         {
             var origin = explicitOrigin ?? (source is null
                 ? new Vector3(tileX, tileY,
@@ -2311,6 +2380,12 @@ internal static partial class SceneExporter
                 voxelStamps.Add(new VoxelStamp(entry.File, selGraphic, entry.Definition, direction, dynamicSpriteFlags, origin.X, origin.Y, origin.Z, level, groundAoScale, isBuildFoliage));
             }
             if (visualHidden) return;
+            if (!lotThumbnail && entry.Definition[ObjdField.SubIndex] == 0x100 &&
+                string.Equals(entry.SemiGlobal, "CarGlobals", StringComparison.OrdinalIgnoreCase))
+            {
+                var anchor = camera.CameraPoint(origin.X, origin.Y);
+                (vehicles ??= []).Add(new(guid, anchor.X, anchor.Y, origin.Z, ((direction >> 1) + camera.Orientation) & 3, motion, brake));
+            }
             var litLightSource = source is not null && (source[ObjectData.LightingContribution0100] != 0 ||
                 previewLamps && SceneLighting.PreviewStrength(source) > 0);
             UInt128 recolour = source?.Recolour ?? 0;
@@ -2356,7 +2431,7 @@ internal static partial class SceneExporter
                 var root = source.MultiTileMasterId != 0 && world.ObjectById(source.MultiTileMasterId) is { } master
                     ? ObjectPosition(master) : origin;
                 var basePoint = camera.Project(root.X, root.Y, root.Z * 40);
-                foliage = new FoliageAnchor(basePoint.Y, root.X * 0.53f + root.Y * 0.29f);
+                foliage = new FoliageAnchor(basePoint.Y, root.X, root.Y);
             }
             var baseGraphic = (ushort)entry.Definition[ObjdField.BaseGraphic];
             var selectedGraphic = SelectedGraphic(baseGraphic, graphic);
@@ -2384,7 +2459,7 @@ internal static partial class SceneExporter
             (DepthFrame? Frame, IndexedFrame? Legacy, int Width, int Height, int PaletteId) ReadPart(
                 DrawGroupSprite part, bool report) =>
                 ReadDgrpPart(entry.File, part, id, report ? missingResources : null);
-            int PartTexture(DrawGroupSprite part, DepthFrame? frame, IndexedFrame? legacy, int width, int height, int paletteId, byte[]? overrideRgba = null, int stageTag = 0)
+            int PartTexture(DrawGroupSprite part, int zoom, DepthFrame? frame, IndexedFrame? legacy, int width, int height, int paletteId, byte[]? overrideRgba = null, int stageTag = 0)
             {
                 var doubleAlpha = (part.Flags & 0x10) != 0;
                 var spriteKey = part.SpriteId | (doubleAlpha ? 0x1000000 : 0) | (stageTag << 25);
@@ -2399,7 +2474,7 @@ internal static partial class SceneExporter
                     ? $"sprite-{guid:x8}-{part.SpriteId}-{part.Frame}{stageSuffix}-a2.rgba"
                     : baseName;
                 var finish = new MaterialFinish(bytes, width, frame?.Depth, FinishPalette(entry),
-                    part.SpriteId, recolour);
+                    part.SpriteId, recolour, part.Y, zoom);
                 files[name] = finish.Render(recolour);
                 texture = textures.Count;
                 textures.Add(Texture.ObjectSprite(name, width, height, guid, part.SpriteId) with { Finish = finish });
@@ -2434,7 +2509,7 @@ internal static partial class SceneExporter
                 if (!FrameHasPixels(width, height)) continue;
                 SimsNative.Plugins.PluginObjectSpriteOverride? spriteOverride = spriteOverrides is not null && spriteOverrides.TryGetValue((id, index), out var wp) ? wp : null;
                 int stageTag = spriteOverride is not null ? spriteVariant : 0;
-                var texture = PartTexture(sprite, frame, legacy, width, height, paletteId, spriteOverride?.MediumRgba, stageTag);
+                var texture = PartTexture(sprite, image.Zoom, frame, legacy, width, height, paletteId, spriteOverride?.MediumRgba, stageTag);
                 if (texture < 0) continue;
                 var depthTexture = PartDepth(sprite, frame, width, height, spriteOverride?.MediumDepth, stageTag);
                 var (offsetX, offsetY) = RotateCardinalOffset(direction, sprite.Offset2, sprite.Offset3);
@@ -2455,7 +2530,7 @@ internal static partial class SceneExporter
                     if ((otherFrame is not null) != (frame is not null)) return null;
                     if (!FrameHasPixels(otherWidth, otherHeight)) return null;
                     var useStageTag = zoomRgbaOverride is not null ? stageTag : 0;
-                    var otherTexture = PartTexture(other, otherFrame, otherLegacy, otherWidth, otherHeight, otherPalette, zoomRgbaOverride, useStageTag);
+                    var otherTexture = PartTexture(other, zoomed.Zoom, otherFrame, otherLegacy, otherWidth, otherHeight, otherPalette, zoomRgbaOverride, useStageTag);
                     if (otherTexture < 0) return null;
                     var otherDepth = PartDepth(other, otherFrame, otherWidth, otherHeight, zoomDepthOverride, useStageTag, scale);
                     if (otherDepth.HasValue != depthTexture.HasValue) return null;
@@ -2926,6 +3001,7 @@ internal static partial class SceneExporter
         if (useSubTickCache)
         {
             sprites.AddRange(kept.CachedNonCarriedObjectSprites!);
+            if (kept.CachedStationaryVehicles is { } parked) vehicles = [.. parked];
             foreach (var item in world.WalkOrder)
             {
                 if (item is XPerson) continue;
@@ -2977,6 +3053,7 @@ internal static partial class SceneExporter
             }
             if (animating && directAnimation)
             {
+                kept.CachedStationaryVehicles = vehicles?.ToArray();
                 kept.CachedNonCarriedObjectSprites = sprites.Count == 0 ? Array.Empty<SceneSprite>() : sprites.ToArray();
             }
             if (carriedObjects is not null)
@@ -2993,6 +3070,9 @@ internal static partial class SceneExporter
             var leadObj = world.ObjectById(appVeh.LeadId);
             if (leadObj is null) continue;
             var interpLead = appVeh.InterpolatedLead(transitAlpha);
+            float brake = appVeh.BrakingStop
+                ? Math.Clamp((6.5f - Vector2.Distance(interpLead, new(appVeh.TargetLeadX, appVeh.TargetLeadY))) / 1.5f, 0f, 1f)
+                : 0f;
             foreach (var member in world.MultiTileMembers(leadObj))
             {
                 if (member[ObjectData.Hidden] != 0) continue;
@@ -3008,7 +3088,8 @@ internal static partial class SceneExporter
                     nonInteractiveIds.Add(member.Id);
                 EmitObject(mEntry, mGuid, member.Id, mx, my, appVeh.Level,
                     member[ObjectData.Direction], member[ObjectData.Graphic], member.DynamicSpriteFlags, member,
-                    isDynamicShadow: true, suppressVoxelStamp: true, explicitOrigin: new Vector3(mx, my, mz));
+                    isDynamicShadow: true, suppressVoxelStamp: true, explicitOrigin: new Vector3(mx, my, mz),
+                    motion: PluginVehicleMotion.Arriving, brake: brake);
             }
         }
         if (!lotThumbnail)
@@ -3026,7 +3107,8 @@ internal static partial class SceneExporter
                 float mz = EntityTransform.StoryBase(depVeh.Level) + ClampedElevation(mx + 0.5f, my + 0.5f) / 40f;
                 EmitObject(pEntry, part.Guid, depVeh.SyntheticObjectId, mx, my, depVeh.Level,
                     part.Direction, part.Graphic, part.DynamicSpriteFlags, null,
-                    isDynamicShadow: true, suppressVoxelStamp: true, explicitOrigin: new Vector3(mx, my, mz));
+                    isDynamicShadow: true, suppressVoxelStamp: true, explicitOrigin: new Vector3(mx, my, mz),
+                    motion: PluginVehicleMotion.Departing);
             }
         }
         Lap("items");
@@ -3843,6 +3925,7 @@ internal static partial class SceneExporter
             var animatedLighting = baseLighting is { } animatedBuilt
                 ? animatedBuilt with
                 {
+                    Vehicles = vehicles?.ToArray(),
                     Lights = shiftedLights,
                     Windows = cachedWindows is not null
                         ? cachedWindows
@@ -4285,6 +4368,7 @@ internal static partial class SceneExporter
         var lighting = baseLighting is { } built
             ? built with
             {
+                Vehicles = vehicles?.ToArray(),
                 Lights = lights.Select(light => light with { X = light.X + shiftX, Y = light.Y + shiftY }).ToArray(),
                 Windows = windows.ToArray(),
             }
@@ -4661,10 +4745,7 @@ internal static partial class SceneExporter
                     var tileIndex = index / 6;
                     var tx = tileIndex % payload.LotSize;
                     var ty = tileIndex / payload.LotSize;
-                    var v = (tx == 0 || tx == payload.LotSize - 1 || ty == 0 || ty == payload.LotSize - 1) ? payload.Terrain[tileIndex * 6] : vertex;
-                    return new TerrainVertex(
-                        v.X, v.Y, v.R, v.G, v.B,
-                        v.Dr, v.Dg, v.Db, v.Grass);
+                    return (tx == 0 || tx == payload.LotSize - 1 || ty == 0 || ty == payload.LotSize - 1) ? payload.Terrain[tileIndex * 6] : vertex;
                 }).ToArray()
                 : payload.Terrain,
             payload.Meshes,
@@ -4815,7 +4896,7 @@ internal static partial class SceneExporter
     private static readonly ConcurrentDictionary<(IffFile File, int Shadow, int Attenuation, int Zoom), (int Width, int Height, byte[]? Bytes)> floorShadowBytesCache = new();
     private static readonly ConcurrentDictionary<(int Configuration, int Width, int Height), byte[]> archDepthBytesCache = new();
     private static readonly ConcurrentDictionary<(IffFile File, int Zoom, int Frame, bool LoweredSheet), byte[]> loweredJunctionDepthBytesCache = new();
-    private static readonly ConcurrentDictionary<(IffFile PatternFile, ushort PatternChunkId, IffFile MaskFile, ushort MaskChunkId, int Frame, int Zoom, bool SealTop, uint? Window, bool Reverse, PanelLayout Layout, (int Start, int End) DoorGap, bool Mirror, int Sill), (int Width, int Height, byte[] Bytes, string MaskSuffix)> wallRgbaBytesCache = new();
+    private static readonly ConcurrentDictionary<(IffFile PatternFile, ushort PatternChunkId, IffFile MaskFile, ushort MaskChunkId, int Frame, int Zoom, bool SealTop, uint? Window, bool Reverse, PanelLayout Layout, (int Start, int End) DoorGap, bool Mirror, int Sill, bool SeparateRim), (int Width, int Height, byte[] Bytes, string MaskSuffix, byte[]? Rim)> wallRgbaBytesCache = new();
 
     private static void TrimCacheIfNeeded<TKey, TValue>(ConcurrentDictionary<TKey, TValue> cache, int maxEntries)
         where TKey : notnull

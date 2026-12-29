@@ -43,6 +43,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
     {
         public bool Valid;
         public StaticLightCacheKey Key;
+        public PluginPlacementOverlay? Placement;
         public long AnimSeq;
         public long DynSpriteSeq;
         public long PrintSeq;
@@ -149,6 +150,8 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         }
     }
 
+    private readonly record struct SceneCopyKey(long TermVersion, int ColorSignature, long Animation, long Sprites, float Seconds);
+
     private sealed class ViewCache
     {
         public int Width;
@@ -168,6 +171,8 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         public readonly long[] TermVersion = new long[CacheSlots];
         public readonly long[] LightVersions = new long[CacheSlots];
         public readonly CacheSlotState[] LightStates = new CacheSlotState[CacheSlots];
+        public SceneCopyKey? SceneCopy;
+        public bool CopyIsLit;
         public int LastPanHouse;
         public Vector2 LastPanOrigin;
         public float LastPanScale;
@@ -185,6 +190,18 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         public int NextSunBand;
         public int NextSunFrames;
         public bool WeatherDue;
+
+        public void InvalidateLighting()
+        {
+            Array.Clear(AmbSlots);
+            Array.Clear(SunSlots);
+            Array.Clear(AoSlots);
+            Array.Clear(LightStates);
+            SceneCopy = null;
+            AoDepthSlot = -1;
+            HasBounceCache = false;
+            NextMinutes = -1;
+        }
     }
 
     private IClientPluginContext _context = null!;
@@ -194,6 +211,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
     private bool _ao = true;
     private bool _cycle = true;
     private bool _atmosphere = true;
+    private bool _grass3d = true;
     private int _minutes = 720;
 
     private readonly ViewCache[] _views = [new(), new()];
@@ -236,6 +254,8 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 _cycle = cyEl.GetBoolean();
             if (root.TryGetProperty("atmosphere", out var air) && air.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 _atmosphere = air.GetBoolean();
+            if (root.TryGetProperty("grass3d", out var grass) && grass.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                _grass3d = grass.GetBoolean();
             if (root.TryGetProperty("minutes", out var mEl) && mEl.TryGetInt32(out int m))
                 _minutes = Math.Clamp(m, 0, 1439);
         }
@@ -273,6 +293,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         if (Sky("lighting.atmosphere", -1f) != air)
             _context.SetBlackboardValue("lighting.atmosphere", air);
         _context.SetBlackboardValue("lighting.active", _enabled ? 1f : 0f);
+        _context.SetBlackboardValue("lighting.grass3d", _enabled && _grass3d ? 1f : 0f);
         _context.SetBlackboardValue("lighting.shadows", _enabled ? shadowStrength : 0f);
         _context.SetBlackboardValue("lighting.sunUp", sun.X);
         _context.SetBlackboardValue("lighting.sunToward", sun.Y);
@@ -592,10 +613,10 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         }
         _lastRenderTimestamp = nowTs;
 
-        int baseScale = (sceneColor.Width > 1280 || sceneColor.Height > 900) ? 2 : 1;
-        int scaleFactor = scene.DebugViewMode > 0
-            ? 1
-            : Math.Min(3, baseScale + _adaptiveScaleBoost);
+        bool highResolution = sceneColor.Width > 1280 || sceneColor.Height > 900;
+        int baseScale = highResolution ? 2 : 1;
+        int scaleBoost = highResolution && scene.IsZoomInterpolating ? 1 : _adaptiveScaleBoost;
+        int scaleFactor = scene.DebugViewMode > 0 ? 1 : baseScale + scaleBoost;
         float ambScale = scaleFactor;
         int termW = (sceneColor.Width + scaleFactor - 1) / scaleFactor;
         int termH = (sceneColor.Height + scaleFactor - 1) / scaleFactor;
@@ -800,6 +821,9 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         }
 
         PluginTextureHandle term;
+        bool lightCacheable = !scene.HasBuildOverlay
+            || ((scene.CanCacheBuildLighting || scene.PlacementOverlay.HasValue) && !scene.IsZoomInterpolating && !hasFireLight);
+        bool placementChanged = false;
         bool skipAmbientCompute = false;
         Span<PluginPixelRect> termScissorsBuf = stackalloc PluginPixelRect[14];
         Span<PluginPixelRect> sunFilterScissorsBuf = stackalloc PluginPixelRect[14];
@@ -834,10 +858,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             term = scene.DebugViewMode == 1
                 ? render.GetOrCreateTarget("aoDbg0", sceneColor.Width, sceneColor.Height, PluginTextureFormat.ColorSrgb8, out _)
                 : sceneColor;
-            Array.Clear(_view.AmbSlots);
-            Array.Clear(_view.SunSlots);
-            Array.Clear(_view.AoSlots);
-            Array.Clear(_view.LightStates);
+            _view.InvalidateLighting();
         }
         else
         {
@@ -949,7 +970,9 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             }
 
             int exactAmbSlot = -1;
-            if (!scene.HasBuildOverlay)
+            bool needsBuildSun = scene.HasBuildOverlay && atmosphere && sunPoolReady;
+            ref var activeSun = ref _view.SunSlots[_view.ActiveSunSlot];
+            if (lightCacheable && (!needsBuildSun || (activeSun.Valid && activeSun.Key == nextSunStaticKey)))
             {
                 for (int i = 0; i < CacheSlots; i++)
                 {
@@ -971,7 +994,30 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 _view.ActiveAmbSlot = exactAmbSlot;
                 _view.AmbSlots[exactAmbSlot].UseStamp = ++_cacheUseClock;
                 term = termPool[exactAmbSlot];
-                skipAmbientCompute = true;
+                ref var cached = ref _view.AmbSlots[exactAmbSlot];
+                skipAmbientCompute = cached.Placement == scene.PlacementOverlay;
+                if (!skipAmbientCompute && scene.HasBuildOverlay && hasHeightFrame && sharedLift.Id == 0
+                    && cached.Placement is { } previousPlacement && scene.PlacementOverlay is { } placement)
+                {
+                    placementChanged = true;
+                    termScissorCount = PlacementRects(termScissorsBuf, previousPlacement, placement, scene, termW, termH, scaleFactor, bounceActive > 0.5f);
+                    if (termScissorCount > 0)
+                    {
+                        useAmbientScissor = true;
+                        lightDonor = exactAmbSlot;
+                        lightDonorState = cached;
+                        lightDonorVersion = _view.TermVersion[exactAmbSlot];
+                    }
+
+                    ref var ao = ref _view.AoSlots[_view.ActiveAoSlot];
+                    if (aoPoolReady && ao.Valid && !ao.HasPendingDirty && ao.Key == nextAoStaticKey
+                        && ao.AnimSeq == scene.AnimationSequence && ao.DynSpriteSeq == scene.DynamicSpriteSequence)
+                    {
+                        aoFilterScissorCount = PlacementRects(aoFilterScissorsBuf, previousPlacement, placement, scene, termW, termH, scaleFactor, false);
+                        useAoScissor = aoFilterScissorCount > 0;
+                        inPlaceAoSlot = _view.ActiveAoSlot;
+                    }
+                }
             }
             else
             {
@@ -1674,6 +1720,9 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         PluginTextureHandle sunShadowMap = render.AcquireSceneBuffer(SceneBufferKind.EmptyFloat16);
         if (!skipAmbientCompute)
         {
+            if (scene.HasBuildOverlay && !placementChanged)
+                _view.InvalidateLighting();
+
             var heightMap = render.AcquireSceneBuffer(SceneBufferKind.LotHeightMap);
             var footMap = render.AcquireSceneBuffer(SceneBufferKind.LotFootHeightMap);
             var worldDepth = render.AcquireSceneBuffer(SceneBufferKind.WorldShadowDepth);
@@ -1736,7 +1785,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 int sunH = scene.DebugViewMode > 0 ? sceneColor.Height : termH;
                 var sunRawMap = render.GetOrCreateTarget("sunRaw0", sunW, sunH, PluginTextureFormat.Float16Rgba, out bool sunRawCreated);
                 int exactSunSlot = -1;
-                if (scene.DebugViewMode == 0 && !scene.HasBuildOverlay && sunPoolReady)
+                if (scene.DebugViewMode == 0 && (!scene.HasBuildOverlay || placementChanged) && sunPoolReady)
                 {
                     for (int s = 0; s < CacheSlots; s++)
                     {
@@ -1815,7 +1864,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                         uniformBytes,
                         sunScissored ? sunRawScissorsBuf[..sunRawCount] : default,
                         sunScissors);
-                    if (scene.DebugViewMode == 0 && !scene.HasBuildOverlay && sunPoolReady)
+                    if (scene.DebugViewMode == 0 && lightCacheable && sunPoolReady)
                     {
                         _view.SunSlots[_view.ActiveSunSlot] = new CacheSlotState
                         {
@@ -1922,7 +1971,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                     bool aoDepthKept = aoInPlace && !aoDepthCreated && _view.AoDepthSlot == inPlaceAoSlot;
                     Span<PluginPixelRect> aoDepthScissorsBuf = stackalloc PluginPixelRect[8];
                     int aoDepthCount = 0;
-                    if (aoDepthKept)
+                    if (aoDepthKept && !placementChanged)
                     {
                         int inset = (int)MathF.Floor(AoReach * scene.ViewportScale);
                         for (int i = 0; i < aoScissors.Length; i++)
@@ -1986,7 +2035,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                         linearSamplerMask: 1u << 0,
                         scissors: aoScissors);
 
-                    if (scene.DebugViewMode == 0 && !scene.HasBuildOverlay && aoPoolReady)
+                    if (scene.DebugViewMode == 0 && lightCacheable && aoPoolReady)
                     {
                         _view.AoDepthSlot = aoInPlace || !aoScissored ? _view.ActiveAoSlot : -1;
                         _view.AoSlots[_view.ActiveAoSlot] = new CacheSlotState
@@ -2043,12 +2092,13 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 scissors: ambScissors);
             _view.TermVersion[_view.ActiveAmbSlot] = ++_termWriteClock;
 
-            if (scene.DebugViewMode == 0 && !scene.HasBuildOverlay)
+            if (scene.DebugViewMode == 0 && lightCacheable)
             {
                 _view.AmbSlots[_view.ActiveAmbSlot] = new CacheSlotState
                 {
                     Valid = true,
                     Key = nextAmbientStaticKey,
+                    Placement = scene.PlacementOverlay,
                     AnimSeq = scene.AnimationSequence,
                     DynSpriteSeq = scene.DynamicSpriteSequence,
                     PrintSeq = printDirtySeq,
@@ -2148,7 +2198,6 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             sourceMap = render.GetOrCreateTarget(LightKeys[sourceSlot], lightW, lightH, PluginTextureFormat.Float16Rgba, out sourceCreated);
 
         ref var sourceState = ref _view.LightStates[sourceSlot];
-        bool lightCacheable = !scene.HasBuildOverlay;
         bool lightCurrent = false;
         Span<PluginPixelRect> lightRects = stackalloc PluginPixelRect[12];
         int lightRectCount = 0;
@@ -2219,7 +2268,8 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                     uniforms[ext + 7] = new Vector4(previousView.ViewportOrigin, previousView.ViewportScale, 0f);
                 }
             }
-            ReadOnlySpan<PluginTextureHandle> resolveInputs = [term, sceneDepth, groundDepth, liftMap, simMask, previousLight];
+            ReadOnlySpan<PluginTextureHandle> resolveInputs = [term, sceneDepth, groundDepth, liftMap, simMask, previousLight,
+                render.AcquireSceneBuffer(SceneBufferKind.BuiltSurface)];
             render.DrawFullscreenPass(
                 Assets + "ambientBlur.frag",
                 lightMap,
@@ -2230,6 +2280,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 linearSamplerMask: 1u << 5,
                 scissors: lightRects[..lightRectCount]);
         }
+        render.ShareTexture("lighting.resolved", lightMap);
         _view.LightVersions[_view.ActiveAmbSlot] = _view.TermVersion[_view.ActiveAmbSlot];
         _view.LightStates[_view.ActiveAmbSlot] = new CacheSlotState
         {
@@ -2240,12 +2291,40 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             PrintSeq = printDirtySeq,
         };
 
-        var sceneColorCopy = render.GetOrCreateTarget("sceneColorCopy", sceneColor.Width, sceneColor.Height, PluginTextureFormat.ColorSrgb8, out _);
-        render.CopyTexture(sceneColor, sceneColorCopy);
+        var sceneColorCopy = render.GetOrCreateTarget("sceneColorCopy", sceneColor.Width, sceneColor.Height, PluginTextureFormat.ColorSrgb8, out bool copyCreated);
+        float headlights = cycleOn && scene.Vehicles.Count > 0
+            ? 1f - Smooth(hour - rise + 0.25f) * Smooth(set - hour + 0.25f)
+            : 0f;
+        SceneCopyKey? copyKey = lightCacheable && headlights <= 0f && !hasFireLight && !scene.IsZoomInterpolating
+            && scene.Speed == 0 && scene.DeltaSeconds == 0 && scene.SceneColorSignature is int signature
+            ? new SceneCopyKey(_view.TermVersion[_view.ActiveAmbSlot], signature, scene.AnimationSequence, scene.DynamicSpriteSequence, seconds)
+            : null;
+        var previousCopy = _view.SceneCopy;
+        _view.SceneCopy = null;
+        bool unchanged = lightCurrent && !copyCreated && copyKey.HasValue && previousCopy == copyKey;
+        if (unchanged && _view.CopyIsLit)
+        {
+            render.CopyTexture(sceneColorCopy, sceneColor);
+            _view.SceneCopy = copyKey;
+            return;
+        }
+
+        // Keep the unlit input while moving. On the first repeat, replace it with the finished frame.
+        if (!unchanged)
+        {
+            Span<PluginPixelRect> regions = stackalloc PluginPixelRect[2];
+            int count = 0;
+            if (placementChanged && !copyCreated && !_view.CopyIsLit && copyKey is { } key
+                && previousCopy == (key with { TermVersion = lightDonorVersion })
+                && lightDonorState.Placement is { } oldOverlay && scene.PlacementOverlay is { } newOverlay)
+                count = PlacementRects(regions, oldOverlay, newOverlay, scene, lightW, lightH, 1, false);
+            render.CopyTexture(sceneColor, sceneColorCopy, regions[..count]);
+        }
         if (atmosphere && skipAmbientCompute && sunPoolReady && _view.SunSlots[_view.ActiveSunSlot].Valid && _view.SunSlots[_view.ActiveSunSlot].Key == nextSunStaticKey)
             sunShadowMap = sunPool[_view.ActiveSunSlot];
         uniforms[10].Z = seconds;
-        ReadOnlySpan<PluginTextureHandle> applyInputs = [lightMap, sceneDepth, sceneColorCopy, sunShadowMap];
+        ReadOnlySpan<PluginTextureHandle> applyInputs = [lightMap, sceneDepth, sceneColorCopy, sunShadowMap,
+            render.AcquireSceneBuffer(SceneBufferKind.BuiltSurface)];
         render.DrawFullscreenPass(
             Assets + "ambientApply.frag",
             sceneColor,
@@ -2253,6 +2332,34 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             loadTarget: true,
             applyInputs,
             MemoryMarshal.AsBytes(uniforms));
+        if (headlights > 0f)
+            VehicleLights.Draw(render, sceneColor, sceneColorCopy, sceneDepth, groundDepth, lightMap, simMask, headlights, uniforms[0].W, shadowsOn);
+        if (unchanged)
+            render.CopyTexture(sceneColor, sceneColorCopy);
+        _view.CopyIsLit = unchanged;
+        _view.SceneCopy = copyKey;
+    }
+
+    private static int PlacementRects(Span<PluginPixelRect> rects, PluginPlacementOverlay previous, PluginPlacementOverlay current,
+        PluginLotRenderState scene, int width, int height, int scaleFactor, bool bounce)
+    {
+        // Cover three tile widths for radiance and room bounce. Elevation changes projected Y but never X.
+        const float bounceReach = 3f * 64f;
+        float scale = scene.ViewportScale / scaleFactor;
+        int pad = 4 + (int)MathF.Ceiling(MathF.Max(1f, scale) * 4f + (bounce ? bounceReach * scale : 0f));
+        Vector2 origin = scene.ViewportOrigin / scaleFactor;
+        int count = 0;
+        for (int i = 0; i < 2; i++)
+        {
+            Vector4 box = i == 0 ? previous.SceneBounds : current.SceneBounds;
+            int x0 = Math.Max(0, (int)MathF.Floor(origin.X + box.X * scale) - pad);
+            int y0 = bounce ? 0 : Math.Max(0, (int)MathF.Floor(origin.Y + box.Y * scale) - pad);
+            int x1 = Math.Min(width, (int)MathF.Ceiling(origin.X + box.Z * scale) + pad);
+            int y1 = bounce ? height : Math.Min(height, (int)MathF.Ceiling(origin.Y + box.W * scale) + pad);
+            if (x1 > x0 && y1 > y0)
+                rects[count++] = new PluginPixelRect(x0, y0, x1 - x0, y1 - y0);
+        }
+        return MergeRects(rects[..count], (long)width * height / 64);
     }
 
     private static PluginPixelRect UnionRect(PluginPixelRect a, PluginPixelRect b)

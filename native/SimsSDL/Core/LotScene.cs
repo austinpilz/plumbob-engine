@@ -41,6 +41,9 @@ public sealed record LotScene
 
         [JsonPropertyName("diagonalOpening")]
         public bool DiagonalOpening { get; init; }
+
+        [JsonPropertyName("wallSection")]
+        public bool WallSection { get; init; }
     }
 
     // X/Y in tile coordinates; Z altitude in medium-zoom pixels.
@@ -232,7 +235,7 @@ public sealed record LotScene
         public int? DepthTexture { get; init; }
     }
 
-    public sealed record FoliageAnchor(float RootY, float Phase);
+    public sealed record FoliageAnchor(float RootY, float LotX, float LotY);
 
     public sealed record Sprite
     {
@@ -683,6 +686,9 @@ public sealed record LotScene
 
         [JsonPropertyName("grassDepth")]
         public float GrassDepth { get; init; } = 1f;
+
+        [JsonPropertyName("grassHalf")]
+        public byte GrassHalf { get; init; }
     }
 
     public sealed record SceneryType
@@ -924,6 +930,9 @@ public sealed record LotScene
     [JsonPropertyName("meshes")]
     public IReadOnlyList<Mesh>? Meshes { get; init; }
 
+    [JsonPropertyName("missingResources")]
+    public IReadOnlyList<string> MissingResources { get; init; } = [];
+
     [JsonPropertyName("limitations")]
     public required IReadOnlyList<string> Limitations { get; init; }
 
@@ -1085,7 +1094,7 @@ public sealed record LotScene
             terrainVertices[i] = new TerrainVertex(
                 v.X, v.Y,
                 (byte)v.R, (byte)v.G, (byte)v.B,
-                (byte)v.Dr, (byte)v.Dg, (byte)v.Db, (byte)v.Grass) { GrassDepth = v.GrassDepth };
+                (byte)v.Dr, (byte)v.Dg, (byte)v.Db, (byte)v.Grass) { GrassDepth = v.GrassDepth, GrassHalf = v.GrassHalf };
         }
 
         var meshes = new Mesh[payload.Meshes.Length];
@@ -1162,6 +1171,7 @@ public sealed record LotScene
             OverheadFeedback = ToOverheadFeedback(payload.OverheadFeedback),
             SkillMeters = ToSkillMeters(payload.SkillMeters),
             Limitations = payload.Limitations,
+            MissingResources = payload.MissingResources,
             OverheadMap = payload.OverheadMap is { } om
                 ? new OverheadMapData(om.Width, om.Height, om.SamplesPerTile, om.Pixels)
                 : null,
@@ -1237,7 +1247,7 @@ public sealed record LotScene
             state.Phase,
             lights,
             windows,
-            new SceneLighting.RGB(state.Backdrop.R, state.Backdrop.G, state.Backdrop.B));
+            new SceneLighting.RGB(state.Backdrop.R, state.Backdrop.G, state.Backdrop.B)) { Vehicles = state.Vehicles };
     }
 
     internal static Texture[] ToTextures(SimsSimulation.SceneExporter.Texture[] source)
@@ -1253,6 +1263,7 @@ public sealed record LotScene
                 ProjectedArt = t.ProjectedArt,
                 PointSample = t.PointSample,
                 Finish = t.Finish,
+                WallSection = t.WallSection,
                 DiagonalOpening = t.DiagonalOpening
             };
         }
@@ -1324,7 +1335,7 @@ public sealed record LotScene
             Far = ToZoomImage(s.Far),
             HideAtFarZoom = s.HideAtFarZoom,
             DynamicShadow = s.DynamicShadow,
-            Foliage = s.Foliage is { } plant ? new FoliageAnchor(plant.RootY, plant.Phase) : null,
+            Foliage = s.Foliage is { } plant ? new FoliageAnchor(plant.RootY, plant.LotX, plant.LotY) : null,
             Shadow = s.Shadow,
             ShadowBrightness = s.ShadowBrightness,
             FloorShadow = ToZoomImage(s.FloorShadow),

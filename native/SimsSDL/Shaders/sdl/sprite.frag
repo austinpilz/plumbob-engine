@@ -1,4 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "spriteSampling.glsl"
+
 layout(set = 2, binding = 0) uniform sampler2D art;
 layout(location = 0) in vec2 inUV;
 layout(location = 1) flat in vec4 inTint;
@@ -298,7 +301,9 @@ void main() {
 
     vec4 lc00, lc10, lc01, lc11;
     vec4 beveled = sampleBeveled(texel, fw, minTexel, maxTexel, lc00, lc10, lc01, lc11);
-    if (smoothEdgesRequested()) {
+    if (max(fw.x, fw.y) < 1.0 && opaqueFootprint(lc00, lc10, lc01, lc11)) {
+        beveled = nearestSpriteColor(fract(texel - 0.5), lc00, lc10, lc01, lc11);
+    } else if (smoothEdgesRequested()) {
         beveled = reshapeEdge(beveled, lc00, lc10, lc01, lc11, texel, fw, minTexel, maxTexel);
     }
     color = beveled * inTint;

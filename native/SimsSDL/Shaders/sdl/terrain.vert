@@ -22,7 +22,11 @@ void main() {
     outCoordinate = vertex.position;
     outLight = vertex.color;
     outDark = vertex.dark;
-    if (vertex.color.a < 0.0) {
+    if (vertex.color.a > 1.0) {
+        outLight.a = 1.0;
+        outColor.a = quad.tint.a;
+        outDark.a = 1.0;
+    } else if (vertex.color.a < 0.0) {
         // Negative ramp alphas encode distances to the two lawn-facing floor edges.
         outColor.xy = -vec2(vertex.color.a, vertex.dark.a) - 1.0;
         outDark.a = vertex.grass.y;
@@ -30,5 +34,7 @@ void main() {
     outTint = quad.tint;
     outGrass = vertex.grass.x;
     // Reserve blade depth between SceneDepth.Project + FloorBias (<= 0.9995) and flat paths (1).
-    outDetail = vec4(quad.uvRect.xy, 0.9996, 0.9999);
+    // Negative detail keeps the soil but delegates blades to the depth-tested lawn.
+    bool lawn = quad.uvRect.z > 0.0 && vertex.dark.a > 0.0 && vertex.dark.a < 1.0;
+    outDetail = vec4(lawn ? -quad.uvRect.x : quad.uvRect.x, quad.uvRect.y, 0.9996, 0.9999);
 }

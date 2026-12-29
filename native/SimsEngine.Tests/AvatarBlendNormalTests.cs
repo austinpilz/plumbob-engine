@@ -10,7 +10,7 @@ namespace SimsEngine.Tests;
 public sealed class AvatarBlendNormalTests
 {
     [Fact]
-    public void BlendedVertex_BlendsPositionButKeepsPrimaryBoneNormal()
+    public void BlendedVertex_RebindsPrimaryNormalAndFollowsJointRotation()
     {
         var tempGameDir = Path.Combine(Path.GetTempPath(), $"sims-blend-normal-{Guid.NewGuid():N}");
         var skinsDir = Path.Combine(tempGameDir, "GameData", "Skins");
@@ -84,6 +84,19 @@ public sealed class AvatarBlendNormalTests
                 $"Expected blended vertex normal {blendedNormal} to match primary bone normal {unblendedNormal}.");
             Assert.True(verts[0].Y < verts[1].Y - 1f,
                 $"Expected blended vertex Y ({verts[0].Y}) to reflect PELVIS position blend relative to unblended vertex ({verts[1].Y}).");
+
+            var bent = geometry.Build(person, 1, 0, (_, _) => 0f, camera, studioPose: rig =>
+            {
+                var pose = Pose.BindPose(rig).ToArray();
+                pose[2] = pose[2] with { WorldRotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2) };
+                return pose;
+            })[0].Vertices;
+            var normal = new Vector3(bent[0].Nx, bent[0].Ny, bent[0].Nz);
+            Assert.InRange(normal.Length(), 0.999f, 1.001f);
+            var pelvisWeight = mesh.Blends[0].Weight / 32768f;
+            var expected = Vector3.Normalize(Vector3.Lerp(Vector3.UnitZ, Vector3.UnitY, pelvisWeight));
+            Assert.Equal(expected.Y, normal.Y, 4);
+            Assert.Equal(0f, bent[1].Ny, 4);
         }
         finally
         {

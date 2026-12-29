@@ -82,9 +82,9 @@ fragment main0_out main0(main0_in in [[stage_in]], texture2d<float> art [[textur
         _177 = float3(-0.3244428336620330810546875, 0.811107099056243896484375, -0.4866642653942108154296875);
     }
     float3 keyDir = _177;
-    float ndotl_1 = fast::clamp((dot(n, keyDir) * 0.680000007152557373046875) + 0.319999992847442626953125, 0.0, 1.0);
+    float ndotl_1 = 0.5 + (0.5 * dot(n, keyDir));
     float hemi_1 = 0.5 + (0.5 * n.y);
-    float light = (0.579999983310699462890625 + (0.3499999940395355224609375 * ndotl_1)) + (0.070000000298023223876953125 * hemi_1);
+    float light = (0.540000021457672119140625 + (0.37999999523162841796875 * ndotl_1)) + (0.07999999821186065673828125 * hemi_1);
     if (in.inTextureOnly < (-0.5))
     {
         light = mix(light, 1.0, 0.5);

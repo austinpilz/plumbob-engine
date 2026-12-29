@@ -7,6 +7,7 @@ public sealed partial class LotRenderer
     private const float SurfaceFlat = 0.25f;
     private const float SurfaceVertical = 0.5f;
     private const float SurfaceRoof = 0.75f;
+    private const float SurfaceWallSection = 1f;
 
     private GPUTexture? _surfaceInfoTexture;
     private GPUTexture? _drawnDepth;
@@ -15,12 +16,13 @@ public sealed partial class LotRenderer
     private static Vector4 SurfaceInfoTint(Vector3 normal, float kind) =>
         new(normal.X * 0.5f + 0.5f, normal.Y * 0.5f + 0.5f, normal.Z * 0.5f + 0.5f, kind);
 
-    private static Vector4? WallSurfaceTint(LotScene.Sprite sprite, bool diagonalOpening)
+    internal static Vector4? WallSurfaceTint(LotScene.Sprite sprite, bool diagonalOpening)
     {
         const float diagonal = 0.70710678f;
         if (diagonalOpening)
             return SurfaceInfoTint(new Vector3(diagonal, diagonal, 0f), SurfaceVertical);
-        if (sprite.Wall is null || sprite.ArchitectureDepth is not { } plane)
+        if (sprite.ArchitectureDepth is not { } plane ||
+            (sprite.Wall is null && SimsEngine.World.WallTool.FencePattern(plane.Style) is null))
             return null;
         return (plane.Configuration - 4) switch
         {
@@ -163,8 +165,12 @@ public sealed partial class LotRenderer
                 }
                 if (depthTexture is not int dt || (uint)texture >= (uint)_sceneTextures.Count || (uint)dt >= (uint)_sceneTextures.Count)
                     continue;
-                bool opening = scene.Textures[texture].DiagonalOpening;
-                if (WallSurfaceTint(sprite, opening) is not { } tint) continue;
+                var material = scene.Textures[texture];
+                if (scene.RoofsVisible == true && sprite.Junction is { Down: false, Roofed: true }) continue;
+                var surface = material.WallSection
+                    ? SurfaceInfoTint(Vector3.UnitZ, SurfaceWallSection)
+                    : WallSurfaceTint(sprite, material.DiagonalOpening);
+                if (surface is not { } tint) continue;
                 var screenRect = new Vector4(origin.X + rect.X * scale, origin.Y + rect.Y * scale, rect.Z * scale, rect.W * scale);
                 if (screenRect.X + screenRect.Z < 0f || screenRect.Y + screenRect.W < 0f || screenRect.X >= canvas.X || screenRect.Y >= canvas.Y)
                     continue;
@@ -184,7 +190,7 @@ public sealed partial class LotRenderer
                 };
                 SDL_PushGPUVertexUniformData(command, 0, (nint)(&quad), (uint)sizeof(Quad));
                 SDL_DrawGPUPrimitives(pass, 6, 1, 0, 0);
-                if (opening && scale >= 0.14f)
+                if ((material.DiagonalOpening || material.WallSection) && scale >= 0.14f)
                 {
                     quad.DepthInterval = quad.DepthInterval with { Z = -0.985f, W = SpriteFringeModeFlag };
                     SDL_PushGPUVertexUniformData(command, 0, (nint)(&quad), (uint)sizeof(Quad));
@@ -303,7 +309,6 @@ public sealed partial class LotRenderer
             SDL_BindGPUVertexStorageBuffers(pass, 0, &buffer, 1);
             var transform = new Quad(rect, canvas)
             {
-                Tint = new Vector4(SimsSimulation.SceneDepth.FloorBias, 0f, 0f, 0f),
                 DepthInterval = new Vector4(BitConverter.UInt32BitsToSingle(floor.Slice.FirstVertex), 0f, 0f, 0f),
             };
             SDL_PushGPUVertexUniformData(command, 0, (nint)(&transform), (uint)sizeof(Quad));

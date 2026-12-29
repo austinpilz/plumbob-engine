@@ -359,7 +359,7 @@ float3 ditherOut(thread float3& c, thread const int2& pixel, thread const int& c
     return fast::clamp(c + (stepLin * (tri * 0.2199999988079071044921875)), float3(0.0), float3(1.0));
 }
 
-fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<float> lightMap [[texture(0)]], texture2d<float> depthMap [[texture(1)]], texture2d<float> sceneColorMap [[texture(2)]], texture2d<float> sunShadowMap [[texture(3)]], sampler lightMapSmplr [[sampler(0)]], sampler depthMapSmplr [[sampler(1)]], sampler sceneColorMapSmplr [[sampler(2)]], sampler sunShadowMapSmplr [[sampler(3)]], float4 gl_FragCoord [[position]])
+fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<float> lightMap [[texture(0)]], texture2d<float> depthMap [[texture(1)]], texture2d<float> sceneColorMap [[texture(2)]], texture2d<float> sunShadowMap [[texture(3)]], texture2d<float> builtSurfaceMap [[texture(4)]], sampler lightMapSmplr [[sampler(0)]], sampler depthMapSmplr [[sampler(1)]], sampler sceneColorMapSmplr [[sampler(2)]], sampler sunShadowMapSmplr [[sampler(3)]], sampler builtSurfaceMapSmplr [[sampler(4)]], float4 gl_FragCoord [[position]])
 {
     main0_out out = {};
     int2 pixel = int2(gl_FragCoord.xy);
@@ -369,43 +369,59 @@ fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<floa
         out.color = float4(resolved.xyz, 1.0);
         return out;
     }
+    bool _1104 = ambient.extent.z < 0.5;
+    bool _1115;
+    if (_1104)
+    {
+        _1115 = builtSurfaceMap.read(uint2(pixel), 0).w > 0.875;
+    }
+    else
+    {
+        _1115 = _1104;
+    }
+    if (_1115)
+    {
+        float3 section = mix(float3(1.0), float3(0.62999999523162841796875, 0.910000026226043701171875, 1.7200000286102294921875), float3(ambient.weather.w * 0.87999999523162841796875));
+        out.color = float4(section * (0.5 * ambient.lamp.w), 1.0);
+        return out;
+    }
     int cls = int(resolved.w + 0.5);
-    bool _1108 = cls > 0;
-    bool _1114;
-    if (_1108)
+    bool _1146 = cls > 0;
+    bool _1152;
+    if (_1146)
     {
-        _1114 = ambient.lamp.x > 0.5;
+        _1152 = ambient.lamp.x > 0.5;
     }
     else
     {
-        _1114 = _1108;
+        _1152 = _1146;
     }
-    bool _1120;
-    if (_1114)
+    bool _1158;
+    if (_1152)
     {
-        _1120 = ambient.lamp.z > 0.001000000047497451305389404296875;
+        _1158 = ambient.lamp.z > 0.001000000047497451305389404296875;
     }
     else
     {
-        _1120 = _1114;
+        _1158 = _1152;
     }
-    bool _1126;
-    if (_1120)
+    bool _1164;
+    if (_1158)
     {
-        _1126 = ambient.extent.z < 0.5;
+        _1164 = ambient.extent.z < 0.5;
     }
     else
     {
-        _1126 = _1120;
+        _1164 = _1158;
     }
-    if (_1126)
+    if (_1164)
     {
         int2 param = pixel;
         float4 param_1 = resolved;
-        float3 _1133 = groundLight(param, param_1, ambient, lightMap, lightMapSmplr);
-        resolved.x = _1133.x;
-        resolved.y = _1133.y;
-        resolved.z = _1133.z;
+        float3 _1171 = groundLight(param, param_1, ambient, lightMap, lightMapSmplr);
+        resolved.x = _1171.x;
+        resolved.y = _1171.y;
+        resolved.z = _1171.z;
     }
     int2 param_2 = pixel;
     float3 param_3 = resolved.xyz;
@@ -418,7 +434,7 @@ fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<floa
     float3 param_5 = light;
     int2 param_6 = pixel;
     int param_7 = cls;
-    float3 _1169 = ditherOut(param_5, param_6, param_7, ambient);
-    out.color = float4(_1169, 1.0);
+    float3 _1207 = ditherOut(param_5, param_6, param_7, ambient);
+    out.color = float4(_1207, 1.0);
     return out;
 }

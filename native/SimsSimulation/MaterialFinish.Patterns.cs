@@ -129,6 +129,53 @@ internal sealed partial class MaterialFinish
         }
     }
 
+    private Regions GrandPiano(byte[] slots, bool ebony)
+    {
+        var light = ebony ? new float[slots.Length] : null;
+        int height = slots.Length / width;
+        int scale = 1 << (3 - zoom);
+        int radius = 6 / scale;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            if (source[4 * i + 3] == 0) continue;
+            int r = source[4 * i], g = source[4 * i + 1], b = source[4 * i + 2];
+            float level = (i / width + .5f - height + spriteY) * scale + (depth?[i] ?? 0) * (2f / 3);
+            bool fittings = ebony
+                ? r - b >= 34 || g > 130 || level is >= 50 and <= 53 &&
+                  Nearby(i, 2, 3, static (r, _, b) => r - b > 20)
+                : g < 60 || r - b >= Math.Clamp(.70f * r, 12, 112);
+            bool keys = spriteId is 102 or 103 && (ebony
+                ? level is >= 46.5f and <= 50.5f && Nearby(i, Math.Max(1, 4 / scale), 1, static (_, _, b) => b > 155)
+                : level is >= 44 and <= 56 && (level < 51 || g > 180) &&
+                  Nearby(i, radius, 1, static (r, _, _) => r < 65));
+            slots[i] = fittings || keys ? Protected : (byte)(ebony ? 0 : 2);
+            if (light != null)
+            {
+                float reflection = Math.Max(0, Math.Min(r, b) - 6) / 362f;
+                light[i] = .24f + reflection - .16f * Smooth((level - 33) / 105);
+            }
+        }
+        return new(slots, null, light);
+    }
+
+    private static Vector3 PianoLacquer(int rgb, float light, Vector3 dye)
+    {
+        int r = rgb >> 16, b = rgb & 255;
+        var finish = Toned(dye, light, .36f, .92f);
+        float wood = Math.Clamp((r - b - 4) / 30f, 0, 1);
+        return wood == 0 ? finish : Vector3.Lerp(finish, Lab(rgb), wood);
+    }
+
+    private static Vector3 GildedLacquer(int rgb, Vector3 dye)
+    {
+        int r = rgb >> 16, b = rgb & 255;
+        var original = Lab(rgb);
+        float gold = Math.Clamp((r - b - 7) / (Math.Clamp(.70f * r, 12, 112) - 7), 0, 1);
+        var lacquer = Toned(dye, original.X, .83f, .76f);
+        var trim = Vector3.Lerp(Lab(0xd19a39), original, gold);
+        return Vector3.Lerp(lacquer, trim, gold);
+    }
+
     private void SeparateStockDetails(uint guid, byte[] slots)
     {
         if (guid == 0x2fdf80dd)
@@ -179,7 +226,6 @@ internal sealed partial class MaterialFinish
             0x4596ee35 => (_, _, _, slot, _, _) => spriteId is 1200 or 1210 ? 4 : slot == 4 ? Protected : slot,
             0xf78ed967 => (_, _, _, slot, _, _) => spriteId < 130 ? slot == 0 ? 0 : Protected : slot == 2 ? 2 : Protected,
             0x8f300ef1 => (r, g, b, _, _, y) => (spriteId == 201 || y < .43f) && Math.Min(r, Math.Min(g, b)) >= 101 && Math.Abs(r - b) < 14 ? 3 : Protected,
-            0x3dcc1abe => (r, _, b, slot, _, y) => slot is 0 or 3 && r - b < 24 && !(spriteId is 102 or 103 && r > 216 && y > .515f && y < .76f) ? 2 : Protected,
             0x294a48ee => (_, _, _, slot, _, _) => slot is 7 or 8 ? 2 : slot == 3 ? 5 : slot,
             0x39262c4c => (_, _, _, slot, _, _) => slot == 2 ? 0 : slot,
             0x92c87dc0 => (_, _, _, slot, _, _) => slot == 0 ? 0 : Protected,
@@ -705,7 +751,6 @@ internal sealed partial class MaterialFinish
             (0xe23f9020, 1) => Solid(0.81f),
             (0x96cb67ae, 0) => Solid(0.625f),
             (0x182e7c24, 0) => Solid(0.399f),
-            (0x5e9e42fc, 0) => Solid(0.25f),
             (0x112039a0, 0) => Solid(0.61f),
             (0x7e1f25b1, 0) => Solid(0.53f),
             (0xce4b38cf, 2) => Solid(0.61f),
@@ -769,7 +814,7 @@ internal sealed partial class MaterialFinish
             (0x2b4502a2, 1) => Toned(dye, Lab(rgb).X, .412f, 1.21f),
             (0xd389c839, 0) => Toned(new(dye.X, dye.Y * .68f, dye.Z * .68f), Lab(rgb).X, .31f, 1.3f),
             (0x8f300ef1, 3) => Toned(dye, Lab(rgb).X, .94f, .79f),
-            (0x3dcc1abe, 2) => Toned(dye, Lab(rgb).X, .91f, .71f),
+            (0x3dcc1abe, 2) => GildedLacquer(rgb, dye),
             (0x4596ee35, 4) => Solid(.84f),
             (0xe542c148, 0) => Solid(.445f),
             (0xe14bfa66, 0) => Solid(.90f),

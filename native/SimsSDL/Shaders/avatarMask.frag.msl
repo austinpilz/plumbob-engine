@@ -11,6 +11,7 @@ struct main0_out
 struct main0_in
 {
     float2 inUV [[user(locn0)]];
+    float3 inNormal [[user(locn2)]];
 };
 
 fragment main0_out main0(main0_in in [[stage_in]], texture2d<float> art [[texture(0)]], sampler artSmplr [[sampler(0)]])
@@ -20,6 +21,16 @@ fragment main0_out main0(main0_in in [[stage_in]], texture2d<float> art [[textur
     {
         discard_fragment();
     }
-    out.color = float4(1.0);
+    float3 _37;
+    if (dot(in.inNormal, in.inNormal) > 9.9999999747524270787835121154785e-07)
+    {
+        _37 = fast::normalize(in.inNormal.xzy);
+    }
+    else
+    {
+        _37 = float3(0.0, 0.0, 1.0);
+    }
+    float3 n = _37;
+    out.color = float4(1.0, (n * 0.5) + float3(0.5));
     return out;
 }

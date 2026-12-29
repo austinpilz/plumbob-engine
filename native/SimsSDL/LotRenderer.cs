@@ -66,7 +66,7 @@ public sealed partial class LotRenderer : IDisposable
         public required Vector4[] AllMeshBounds { get; init; }
         public required Vector4[] StaticMeshBounds { get; init; }
         public GroundTilePicker? GroundPicker { get; init; }
-        public (int Margin, SimsSDL.Core.LotSurroundings Value)? Surroundings { get; set; }
+        public (int Margin, PreparedSurroundings Value)? Surroundings { get; set; }
     }
 
     private sealed class PreviewMeshes
@@ -176,7 +176,10 @@ public sealed partial class LotRenderer : IDisposable
     private IReadOnlyList<LotScene.Sprite> _surroundingsDecorations = [];
     private IReadOnlyList<SimsNative.Plugins.PluginSceneryInstance> _surroundingsScenery = [];
     private int _surroundingsMargin;
-    private (int Margin, SimsSDL.Core.LotSurroundings Value)? _preparedSurroundings;
+    private (int Margin, PreparedSurroundings Value)? _preparedSurroundings;
+    private readonly List<(int Margin, long Animation, Task<PreparedSurroundings?> Build)> _widerSurroundings = [];
+    private Task? _surroundingsWorker;
+    private float _surroundingsUiScale;
     private Vector2? _lastAmbientCanvas;
     private long _surroundingsGeneration;
     private List<MeshSlice?> _meshSlices = [];
@@ -570,6 +573,7 @@ public sealed partial class LotRenderer : IDisposable
 
     private void ClearPluginGpuResources()
     {
+        ReleasePausedLot();
         foreach (PluginTargetSizes sizes in _pluginRenderTargets.Values)
         {
             Retire(sizes.Recent);
@@ -734,7 +738,10 @@ public sealed partial class LotRenderer : IDisposable
         _neighborWindows.Clear();
         Collect(all, _neighborWindowDepth);
         Collect(all, _terrainBuffer);
+        Collect(all, _pausedColor);
+        Collect(all, _pausedDepth);
         Collect(all, _surroundingsTerrain);
+        Collect(all, _outerLawn);
         Collect(all, _surroundingsRoadBuffer);
         Collect(all, _surroundingsSurfaceMask);
         Collect(all, _placementBuffer);
@@ -844,6 +851,9 @@ public sealed partial class LotRenderer : IDisposable
         _surroundingsDecorations = [];
         _surroundingsScenery = [];
         _surroundingsMargin = 0;
+        _preparedSurroundings = null;
+        _widerSurroundings.Clear();
+        _surroundingsWorker = null;
         _surroundingsGeneration++;
         _sceneryProjDecorations = null;
         _sceneryShadowDecorations = null;
@@ -1364,9 +1374,9 @@ public sealed partial class LotRenderer : IDisposable
                 if (epoch == _sceneLoadEpoch && revision >= _newestRequestedRevision)
                 {
                     var decoded = LotScene.LoadMetadataWithRoot(path);
-                    Task<SimsSDL.Core.LotSurroundings>? surroundings =
+                    Task<PreparedSurroundings>? surroundings =
                         surroundingsMargin > 0 && (previousScene is null || !CanReuseSurroundings(previousScene, decoded.Scene))
-                            ? Task.Run(() => new SimsSDL.Core.LotSurroundings(decoded.Scene, surroundingsMargin))
+                            ? Task.Run(() => PrepareSurroundings(decoded.Scene, surroundingsMargin))
                             : null;
                     prepared = PrepareScene(decoded, path, cachedSpecs, deferMasks, gpu);
                     if (surroundings is not null)
@@ -1772,6 +1782,7 @@ public sealed partial class LotRenderer : IDisposable
 
         LotScene? previousScene = Scene;
         Scene = loaded.Scene;
+        _grassPatches = null;
         _pooledVertexFrames.Clear();
         if (previousScene is not null &&
                  previousScene.House == loaded.Scene.House &&
@@ -1810,6 +1821,7 @@ public sealed partial class LotRenderer : IDisposable
         }
 
         _preparedSurroundings = null;
+        _widerSurroundings.Clear();
         if (_surroundingsMargin > 0
             && _terrainBuffer is not null
             && previousScene is not null
@@ -1835,6 +1847,9 @@ public sealed partial class LotRenderer : IDisposable
             _terrainBuffer = MakeTerrain(loaded.Scene);
             Retire(_surroundingsTerrain);
             _surroundingsTerrain = null;
+            Retire(_outerLawn);
+            _outerLawn = null;
+            _outerPatches = [];
             Retire(_surroundingsRoadBuffer);
             _surroundingsRoadBuffer = null;
             Retire(_surroundingsSurfaceMask);
@@ -2094,6 +2109,7 @@ public sealed partial class LotRenderer : IDisposable
         }
 
         LotScene scene = previousScene with { Textures = textures, Sprites = sprites };
+        _widerSurroundings.Clear();
         Scene = scene;
         _sceneRevision = revision;
         _newestRequestedRevision = Math.Max(_newestRequestedRevision, revision);

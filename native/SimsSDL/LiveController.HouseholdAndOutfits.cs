@@ -51,7 +51,7 @@ internal sealed partial class LiveController
                 if (host is not int hostLot)
                 {
                     PlayUISound("ui_nhood_error");
-                    PresentLocalFeedback(Strings.SorryTitle(), Strings.MoveInErrorMessage());
+                    PresentLocalFeedback(Strings.SorryTitle(), "There are no residential lots available in this neighborhood.");
                     return;
                 }
 
@@ -137,8 +137,13 @@ internal sealed partial class LiveController
         int requiredMagiCoins = house is >= 90 and <= 92 ? (house == 91 ? 150 : 100) : 0;
         if (family.Budget < price || (family.MagiCoins ?? 0) < requiredMagiCoins)
         {
+            AppLog.Info($"Move-in declined: neighborhood={_currentNeighborhood}, house={house}, family={family.Id}, price={price}, budget={family.Budget}, requiredMagiCoins={requiredMagiCoins}, magiCoins={family.MagiCoins ?? 0}");
             PlayUISound("ui_nhood_error");
-            PresentLocalFeedback(Strings.SorryTitle(), Strings.CannotAffordMessage());
+            var reason = (family.MagiCoins ?? 0) < requiredMagiCoins
+                ? $"This lot requires {requiredMagiCoins} MagiCoins. Your family has {family.MagiCoins ?? 0}."
+                : price == int.MaxValue ? "The price of this lot is unavailable. Choose another lot."
+                : $"This lot costs {OriginalUIStrings.Simoleons(price)}. Your family has {OriginalUIStrings.Simoleons(family.Budget)}.";
+            PresentLocalFeedback(Strings.SorryTitle(), reason);
             return;
         }
 
@@ -156,8 +161,7 @@ internal sealed partial class LiveController
                 }
 
                 self.CloseFamilyPicker(returnsToMap: false);
-                self._pendingFamilyMoveIn = (house, family.Id, null);
-                self.OpenNeighborhoodHouse(house, createHousehold: false, retainNeighborhood: true);
+                self.OpenNeighborhoodHouse(house, createHousehold: false, moveInFamily: family.Id);
             });
     }
 
@@ -259,7 +263,7 @@ internal sealed partial class LiveController
         }
     }
 
-    private void OpenNeighborhoodHouse(int house, bool createHousehold, bool retainNeighborhood = false)
+    private void OpenNeighborhoodHouse(int house, bool createHousehold, int? moveInFamily = null)
     {
         if (Ui.Neighborhood is { } neighborhood)
         {
@@ -267,7 +271,7 @@ internal sealed partial class LiveController
             LotSaveDisabled = neighborhood.Mode == 1 && (neighborhood.ZoningIndex(house) != 0 || (house >= 93 && house <= 99));
         }
 
-        _neighborhoodBeforeHouseholdCreation = createHousehold || retainNeighborhood ? Ui.Neighborhood : null;
+        _neighborhoodBeforeHouseholdCreation = createHousehold || moveInFamily is not null ? Ui.Neighborhood : null;
         if (createHousehold)
         {
             Ui.Neighborhood = null;
@@ -288,15 +292,15 @@ internal sealed partial class LiveController
 
         if (!createHousehold && _daemonMode && _bridgeConnected && Bridge is not null)
         {
-            OpenDaemonLot(house);
+            OpenDaemonLot(house, moveInFamily);
         }
         else
         {
-            StartSimulation(house);
+            StartSimulation(house, moveInFamily);
         }
     }
 
-    private void OpenDaemonLot(int house)
+    private void OpenDaemonLot(int house, int? moveInFamily)
     {
         if (Bridge is not { } bridge)
         {
@@ -354,14 +358,16 @@ internal sealed partial class LiveController
         Ui.Loading = false;
         _openingNeighborhoodLot = true;
         _centresOnSelectedSim = Ui.OptionsPanel.PlayOptions.AutoCenter;
-        _pendingPieHead = null;
-        _desiredPieHead = null;
-        _checkedPieHead = null;
 
-        _ = OpenDaemonLotCoreAsync(house, bridge);
+        _ = OpenDaemonLotCoreAsync(house, bridge, moveInFamily);
     }
 
-    private async Task OpenDaemonLotCoreAsync(int house, SimulationBridge bridge)
+    private sealed class LotOpenError(string detail, string? playerMessage) : Exception(detail)
+    {
+        public string? PlayerMessage { get; } = playerMessage;
+    }
+
+    private async Task OpenDaemonLotCoreAsync(int house, SimulationBridge bridge, int? moveInFamily)
     {
         var weakSelf = new WeakReference<LiveController>(this);
         var weakBridge = new WeakReference<SimulationBridge>(bridge);
@@ -369,7 +375,13 @@ internal sealed partial class LiveController
         {
             AppLog.SetStage(FormattableString.Invariant($"Lot: opening house {house}"));
             var tcs = new TaskCompletionSource<DaemonOpenLotResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-            string requestId = bridge.Send("openLot", new Dictionary<string, object?>(StringComparer.Ordinal) { ["house"] = house });
+            var request = new Dictionary<string, object?> { ["house"] = house };
+            if (moveInFamily is int family)
+            {
+                request["moveInFamily"] = family;
+                AppLog.Info($"Move-in requested: neighborhood={_currentNeighborhood}, house={house}, family={family}");
+            }
+            string requestId = bridge.Send("openLot", request);
             _pendingDaemonOpenLotRequests[requestId] = tcs;
             DaemonOpenLotResult result = await tcs.Task.ConfigureAwait(false);
             AppLog.SetStage(FormattableString.Invariant($"Lot: awaiting initial scene for house {house}"));
@@ -406,6 +418,13 @@ internal sealed partial class LiveController
                 _ = self.Send("audio", new Dictionary<string, object?> { ["enabled"] = self._audio is not null });
                 _ = self.Send("stream", new Dictionary<string, object?> { ["enabled"] = true });
                 self.ApplyPlayOptions();
+                if (moveInFamily is not null)
+                {
+                    self._neighborhoodBeforeHouseholdCreation = null;
+                    Log("family moved in");
+                    _ = self.Send("modeMusic", new Dictionary<string, object?> { ["mode"] = "live" });
+                    self.RequestAutoCenterOnSelection(playErrorSound: false);
+                }
                 if (simless)
                 {
                     self.EnsureSimlessEditingMode();
@@ -438,13 +457,23 @@ internal sealed partial class LiveController
                 }
 
                 Log($"Open lot {house}: {error}");
-                self._currentHouse = 0;
                 self._openingNeighborhoodLot = false;
                 self._switchingLot = false;
                 self._awaitingLotSwitchChange = false;
-                self._pendingFamilyMoveIn = null;
+                if (moveInFamily is not null)
+                {
+                    self.CancelHouseholdCreation();
+                    AppLog.SetStage($"Ready: Neighborhood N{self._currentNeighborhood}", isSteadyState: true);
+                    self.PresentSupportNotice("Couldn’t Move In", (error as LotOpenError)?.PlayerMessage
+                        ?? "Check the family’s home on the neighborhood map before trying again. If this keeps happening, share latest.log.");
+                    return;
+                }
+                self._currentHouse = 0;
                 self.RestoreNeighborhoodAfterHouseholdCreation();
-                self.ShowNeighborhoodError(error);
+                if (error is LotOpenError { PlayerMessage: { } message })
+                    self.PresentSupportNotice("Couldn’t Open Lot", message);
+                else
+                    self.ShowNeighborhoodError(error);
             });
         }
     }
@@ -733,7 +762,8 @@ internal sealed partial class LiveController
                 targetCreation.BeginSubmission();
                 if (self.Bridge is not { } bridge)
                 {
-                    targetCreation.Failed(self.Strings.MoveInErrorMessage());
+                    AppLog.Warn("Create household: simulation connection is unavailable.");
+                    targetCreation.Failed("The game lost its connection to the neighborhood. Reopen the neighborhood and try again.");
                     return;
                 }
 
@@ -920,17 +950,6 @@ internal sealed partial class LiveController
         if (_pendingHouseholdCreation is int lot && house == lot && emptyLot && Ui.HouseholdCreation is null)
         {
             OpenHouseholdCreationOverlay(lot);
-        }
-
-        if (_pendingFamilyMoveIn is { } moveIn
-            && moveIn.Request is null
-            && house == moveIn.House
-            && emptyLot
-            && Bridge is { } bridge)
-        {
-            _ = bridge.Send("speed", new Dictionary<string, object?> { ["value"] = 0 });
-            string request = bridge.Send("moveInFamily", new Dictionary<string, object?> { ["family"] = moveIn.Family });
-            _pendingFamilyMoveIn = (moveIn.House, moveIn.Family, request);
         }
     }
 
@@ -1424,7 +1443,7 @@ internal sealed partial class LiveController
         }
         catch (Exception error)
         {
-            Log($"Neighborhood audio: {error}");
+            AudioUnavailable(error);
             return;
         }
 
@@ -2095,7 +2114,7 @@ internal sealed partial class LiveController
                     Log($"Household creation: {reason}");
                 }
 
-                Ui.HouseholdCreation?.Failed(Strings.MoveInErrorMessage());
+                Ui.HouseholdCreation?.Failed(evt.JsonString("playerMessage") ?? "Couldn’t save this family. Check the details in latest.log.");
             }
         }
 
@@ -2180,39 +2199,6 @@ internal sealed partial class LiveController
                     Renderer.ClearAppearancePreview();
                     Log($"Outfit preview: {error}");
                 }
-            }
-        }
-
-        if (_pendingFamilyMoveIn is { } moveIn && string.Equals(moveIn.Request, id, StringComparison.Ordinal))
-        {
-            _pendingFamilyMoveIn = null;
-            if (ok)
-            {
-                _neighborhoodBeforeHouseholdCreation = null;
-                HomeLotHouse = moveIn.House;
-                Log("family moved in");
-                _ = Send("modeMusic", new Dictionary<string, object?> { ["mode"] = "live" });
-                RequestAutoCenterOnSelection(playErrorSound: false);
-                if (Options.Speed is int speed)
-                {
-                    _liveModePaused = speed == 0;
-                    if (speed > 0)
-                    {
-                        _lastRunningSpeed = speed;
-                    }
-
-                    _ = Send("speed", new Dictionary<string, object?> { ["value"] = speed });
-                }
-            }
-            else
-            {
-                if (evt.JsonString("error") is { } reason)
-                {
-                    Log($"Move in: {reason}");
-                }
-
-                CancelHouseholdCreation();
-                PresentLocalFeedback(Strings.MoveInErrorTitle(), Strings.MoveInErrorMessage());
             }
         }
     }

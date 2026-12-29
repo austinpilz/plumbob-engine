@@ -440,7 +440,8 @@ internal sealed partial class SimulationServer
     private object CreateHousehold(JsonElement request)
     {
         if (speed != 0 || simulatorBlocked)
-            throw new InvalidOperationException("Household creation requires a paused residential lot without a blocking dialog or active trip");
+            throw new PlayerProblem("Household creation requires a paused residential lot without a blocking dialog or active trip",
+                "Finish any open prompts and pause the game before creating a family.");
 
         if (!request.TryGetProperty("familyName", out var familyNameElement) ||
             familyNameElement.ValueKind != JsonValueKind.String ||
@@ -576,7 +577,8 @@ internal sealed partial class SimulationServer
         {
             targetHouse = requestedHouse > 0 ? requestedHouse : house;
             if (targetHouse <= 0)
-                throw new InvalidOperationException("Moving in requires a target residential lot");
+                throw new PlayerProblem("Moving in requires a target residential lot",
+                    "Choose an empty residential lot for this family.");
             if (world?.SavedSimulationState is { } simi && targetHouse == house)
             {
                 var (furnishingsValue, architectureValue) = CurrentLotValuation(simi);
@@ -595,7 +597,8 @@ internal sealed partial class SimulationServer
                 }
             }
             if (lotPrice > 20_000)
-                throw new InvalidOperationException("The selected lot costs more than a new household can afford");
+                throw new PlayerProblem("The selected lot costs more than a new household can afford",
+                    "This lot costs more than §20,000. Choose a less expensive lot.");
             familyBudget = 20_000 - lotPrice;
         }
 
@@ -805,7 +808,8 @@ internal sealed partial class SimulationServer
     private object MoveInFamily(JsonElement request)
     {
         if (speed != 0 || simulatorBlocked || HasBlockingDialog(world))
-            throw new InvalidOperationException("Moving in requires a paused residential lot without a blocking dialog or active trip");
+            throw new PlayerProblem("Moving in requires a paused residential lot without a blocking dialog or active trip",
+                "Finish any open prompts and pause the game at home before moving in.");
         var requestedFamilyId = checked((ushort)request.GetProperty("family").GetInt32());
         var centerX = request.TryGetProperty("centerX", out var cxProp) && cxProp.TryGetInt32(out var cxVal)
             ? cxVal : LotWidth / 2;
@@ -824,10 +828,12 @@ internal sealed partial class SimulationServer
         neighborhood ??= IffFile.Open(nghPath);
         neighborhoodPath = nghPath;
         var famiChunk = neighborhood.Find(ResourceType.Parse("FAMI"), requestedFamilyId)
-            ?? throw new ArgumentException("The selected family does not exist");
+            ?? throw new PlayerProblem("The selected family does not exist",
+                "This family is no longer available. Choose another family.");
         var family = Family.Read(neighborhood, famiChunk);
         if (family.HouseNumber != 0)
-            throw new InvalidOperationException("The selected family already lives on a lot");
+            throw new PlayerProblem("The selected family already lives on a lot",
+                "This family already has a home. Choose another family.");
         var lotPrice = 0;
         if (world?.SavedSimulationState is { } simi)
         {
@@ -835,7 +841,8 @@ internal sealed partial class SimulationServer
             lotPrice = Math.Max(0, simi.Field0x9C + furnishingsValue + (int)(architectureValue * (world?.ArchitectureValueMultiplier ?? 0.7f)));
         }
         if (lotPrice > family.Budget)
-            throw new InvalidOperationException("The selected family cannot afford this lot");
+            throw new PlayerProblem("The selected family cannot afford this lot",
+                "This family can’t afford the lot. Choose a less expensive one.");
         var updatedFamily = family.WithHouseNumber(house).WithBudget(family.Budget - lotPrice).WithValue(lotPrice);
         neighborhood = neighborhood.WithAddedOrReplacedChunk(ResourceType.Parse("FAMI"), requestedFamilyId,
             updatedFamily.Write(requestedFamilyId), famiChunk.Flags, famiChunk.Label);

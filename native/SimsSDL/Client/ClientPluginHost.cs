@@ -308,7 +308,7 @@ public sealed class ClientPluginHost : IDisposable
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                AppLog.Warn($"Client plugin {pack.Manifest.Id} failed to initialize: {Unwrap(ex).Message}");
+                ReportPluginFailure(pack.Manifest.Id, "initialize", ex);
                 loadContext?.Unload();
             }
         }
@@ -413,8 +413,7 @@ public sealed class ClientPluginHost : IDisposable
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                plugin.Failed = true;
-                AppLog.Warn($"Client plugin {plugin.PackId} failed in TransformNeighborhoodTexture: {Unwrap(ex).Message}");
+                Fail(plugin, "TransformNeighborhoodTexture", ex);
                 copy = rgba.ToArray();
             }
         }
@@ -549,7 +548,14 @@ public sealed class ClientPluginHost : IDisposable
     private static void Fail(LoadedClientPlugin plugin, string op, Exception ex)
     {
         plugin.Failed = true;
-        AppLog.Warn($"Client plugin {plugin.PackId} failed in {op}: {Unwrap(ex).Message}");
+        ReportPluginFailure(plugin.PackId, op, ex);
+    }
+
+    private static void ReportPluginFailure(string id, string op, Exception ex)
+    {
+        AppLog.ReportFailure($"Client plugin {id}", $"{op}: {Unwrap(ex)}");
+        AppLog.Diagnostics?.NotifyOnce("Pack Error",
+            $"The {id} pack couldn’t run. Some features may be missing. Check for an update before continuing with this save.");
     }
 
     private static Exception Unwrap(Exception error) =>

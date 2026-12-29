@@ -10,6 +10,62 @@ namespace SimsEngine.Tests.Client;
 [Collection("UI rendering")]
 public sealed class ClientCoreLayoutAndSceneTests
 {
+    [Fact]
+    public void PieHeadTurnsInRealTimeAndSettlesAtTheCenter()
+    {
+        var rest = new Vector2(0, 8);
+        var right = new Vector2(45, 16);
+        var first = OriginalPieOverlay.TurnTowards(rest, right, 1.0 / 60);
+        Assert.InRange(first.X, 1, 44);
+        var second = OriginalPieOverlay.TurnTowards(first, right, 1.0 / 60);
+        var slower = OriginalPieOverlay.TurnTowards(rest, right, 1.0 / 30);
+        Assert.InRange(Vector2.Distance(slower, second), 0, 0.0001f);
+        var reverse = OriginalPieOverlay.TurnTowards(second, rest, 1.0 / 60);
+        Assert.InRange(reverse.X, 1f, second.X - 1f);
+        Assert.Equal(rest, OriginalPieOverlay.TurnTowards(reverse, rest, 0.3));
+    }
+
+    [InstalledTheory]
+    [InlineData(1.0)]
+    [InlineData(1.65)]
+    [InlineData(4.0)]
+    public void PieChoiceRemainsImmediateWhileTheHeadTurns(double scale)
+    {
+        var content = new GameContent(TestGameLocator.Locate()!);
+        var font = new SimsBitmapFont(content.Read("UIGraphics/Fonts/variablesans_12.ffn"));
+        var entry = new SimInteraction(1, 0, false, "Serve Breakfast");
+        var menu = new OriginalPieOverlay([entry, new SimInteraction(2, 0, false, "Talk.../Chat")],
+            2, 1, new CGPoint(400, 180), font, new UIDevice());
+        var canvas = new CGSize(800 * scale, 600 * scale);
+        menu.Prepare(canvas, scale);
+        var point = menu.Point("Serve Breakfast", scale)!.Value;
+        menu.Hover(point, scale);
+        Assert.Equal(0, menu.Highlighted);
+        Assert.Same(entry, menu.Choose(point, scale).Action);
+        Assert.True(menu.Choose(menu.Point("Talk...", scale)!.Value, scale).KeepOpen);
+        menu.Prepare(canvas, scale);
+        Assert.NotNull(menu.CenterLabel);
+        Assert.NotNull(menu.Point("Chat", scale));
+        var center = menu.Layout!.Center;
+        Assert.True(menu.Choose(new CGPoint(center.X * scale, center.Y * scale), scale).KeepOpen);
+        menu.Prepare(canvas, scale);
+        Assert.Null(menu.CenterLabel);
+        Assert.Equal(point, menu.Point("Serve Breakfast", scale));
+    }
+
+    [Fact]
+    public void GrassThinsInTwoStepsBeyondMedium()
+    {
+        foreach (var zoom in new[] { LotZoom.Closest, LotZoom.Closer, LotZoom.Near, LotZoom.Medium })
+            Assert.Equal((1u, 0f), LotRenderer.GrassDetail(zoom.Factor()));
+        Assert.InRange(LotRenderer.GrassDetail(0.60f).Lod, 0.5f, 0.55f);
+        Assert.Equal(2u, LotRenderer.GrassDetail(0.53f).Stride);
+        Assert.Equal(4u, LotRenderer.GrassDetail(0.36f).Stride);
+        Assert.Equal((2u, 1f), LotRenderer.GrassDetail(LotZoom.Far.Factor()));
+        Assert.InRange(LotRenderer.GrassDetail(0.415f).Lod, 1.49f, 1.51f);
+        Assert.Equal((4u, 2f), LotRenderer.GrassDetail(LotZoom.Farthest.Factor()));
+    }
+
     [Theory]
     [InlineData(161, 182, 80.5)]
     [InlineData(190, 200, 95)]
@@ -40,17 +96,39 @@ public sealed class ClientCoreLayoutAndSceneTests
     public void FoliagePartsShareAPlantedRootAndWindPhase()
     {
         var crown = new SimsSimulation.SceneExporter.SceneSprite(0, 0, 10, 48, 70, false, 1, 0, 1,
-            Foliage: new(100, 2.4f));
-        var trunk = crown with { Y = 80, Height = 30, Foliage = new(30, 2.4f) };
+            Foliage: new(100, 0, 0));
+        var trunk = crown with { Y = 80, Height = 30, Foliage = new(30, 0, 0) };
         var sprites = LotScene.ToSprites([crown, trunk, crown with { Foliage = null }]);
         var top = Assert.IsType<LotScene.FoliageAnchor>(sprites[0].Foliage);
         var bottom = Assert.IsType<LotScene.FoliageAnchor>(sprites[1].Foliage);
         Assert.Null(sprites[2].Foliage);
         Assert.Equal(sprites[0].Y + top.RootY, sprites[1].Y + bottom.RootY);
-        float lean = LotRenderer.FoliageSlope(1.0f, top.Phase, 0.02f, 0.18f);
-        Assert.Equal(lean, LotRenderer.FoliageSlope(1.0f, bottom.Phase, 0.02f, 0.18f));
-        Assert.NotEqual(lean, LotRenderer.FoliageSlope(2.0f, top.Phase, 0.02f, 0.18f));
-        Assert.Equal(0f, LotRenderer.FoliageSlope(1.0f, top.Phase, 0f, 0.18f));
+        var wind = LotRenderer.LotWind.Sample(Vector2.UnitX, 0, 0, 0);
+        float lean = wind.FoliageSlope(top, 0);
+        Assert.True(lean > 0);
+        Assert.Equal(lean, wind.FoliageSlope(bottom, 0));
+        Assert.Equal(-lean, wind.FoliageSlope(top, 2));
+        Assert.Equal(0f, wind.FoliageSlope(top with { LotX = 2f }, 0));
+        Assert.True(LotRenderer.LotWind.Sample(Vector2.UnitX, 0, 0, 1f).FoliageSlope(top with { LotX = 2f }, 0) > 0);
+    }
+
+    [Fact]
+    public void FoliageIsStillWithoutWindAndBendsMoreInRainAndThunder()
+    {
+        var tree = new LotScene.FoliageAnchor(100, 18, 40);
+        Vector2 direction = new(0.3f, 0.12f);
+        float clear = 0, rain = 0, storm = 0;
+        for (int i = 0; i < 180; i++)
+        {
+            float t = i / 30f;
+            float Lean(Vector2 wind, float wet, float thunder) =>
+                MathF.Abs(LotRenderer.LotWind.Sample(wind, wet, thunder, t).FoliageSlope(tree, 0));
+            Assert.Equal(0f, Lean(Vector2.Zero, 1, 1));
+            clear += Lean(direction, 0, 0);
+            rain += Lean(direction, 0.56f, 0);
+            storm += Lean(direction, 0.89f, 1);
+        }
+        Assert.True(clear > 0 && clear < rain && rain < storm);
     }
 
     [Theory]

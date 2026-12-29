@@ -1431,7 +1431,7 @@ internal static unsafe partial class Program
                                     ushort inactiveMods = SDL_GetModState();
                                     if (IsRevealLogsShortcut(inactiveEv.key_key, inactiveMods))
                                     {
-                                        RevealLogsFromShortcut();
+                                        RevealLogsFromShortcut(live);
                                     }
                                     else if (hotReloader is not null && IsReloadShadersShortcut(inactiveEv.key_key, inactiveMods))
                                     {
@@ -1590,7 +1590,7 @@ internal static unsafe partial class Program
                                 ushort mods = SDL_GetModState();
                                 if (IsRevealLogsShortcut(ev.key_key, mods))
                                 {
-                                    RevealLogsFromShortcut();
+                                    RevealLogsFromShortcut(live);
                                     break;
                                 }
                                 if (hotReloader is not null && IsReloadShadersShortcut(ev.key_key, mods))
@@ -2763,10 +2763,10 @@ internal static unsafe partial class Program
             && !InstallLocator.IsStandaloneDistribution(workspace);
     }
 
-    private static void RevealLogsFromShortcut()
+    private static void RevealLogsFromShortcut(LiveController? live)
     {
-        AppLog.Info("User triggered Reveal Logs hotkey (Ctrl/Cmd+Shift+L).");
-        AppLog.Flush();
+        live?.RecordGameContext(force: true);
+        AppLog.Capture("Ctrl/Cmd+Shift+L");
         AppLog.RevealLogInFileManager(AppLog.CurrentLogPath, AppLog.CurrentLogsDirectory);
     }
 

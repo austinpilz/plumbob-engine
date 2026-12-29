@@ -112,6 +112,32 @@ float floorAt(ivec2 at, int row, float fallback) {
     return code == 0 ? fallback : ambient.contact.w + float(row) * STORY_HEIGHT + float(code - 1) / 8.0;
 }
 
+float foundationFenceAO(vec3 here, vec2 normal, float groundZ) {
+    vec2 at = here.xy + ambient.frame.w;
+    ivec2 post = ivec2(floor(at + 0.5));
+    vec2 delta = at - vec2(post);
+    float depthShift = dot(delta, normal) / (normal.x + normal.y);
+    vec2 offset = delta - depthShift;
+    float dist = length(offset);
+    const float REACH = 0.26;
+    if (dist >= REACH) return 0.0;
+
+    bool diagonal = min(normal.x, normal.y) > 0.5;
+    int outward = diagonal ? 0x05 : normal.x > 0.5 ? 0x04 : 0x01;
+    int fences = maskCatAt(post, 4, 0);
+    if ((fences & (outward | 0x10)) == 0) return 0.0;
+    ivec2 slab = ivec2(floor(vec2(post) + offset - normal * 0.04));
+    if ((maskCatAt(slab, 2, 0) & 0x08) == 0) return 0.0;
+    float z = here.z - 0.8 * depthShift;
+    if (z > floorAt(slab, 0, groundZ) + 0.02) return 0.0;
+
+    float base = floorAt(post, 0, groundZ);
+    float height = z - base;
+    float coverage = smoothstep(-0.06, 0.02, height) * (1.0 - smoothstep(1.02, 1.18, height));
+    float soft = 1.0 - dist / REACH;
+    return coverage * (0.36 * exp(-dist / 0.055) + 0.24 * soft * soft) * (1.0 - smoothstep(0.16, REACH, dist));
+}
+
 float indoors(vec3 lot) {
     ivec2 mSize = textureSize(indoorMap, 0);
     int bandH = indoorBandH(mSize);

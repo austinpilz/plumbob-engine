@@ -60,6 +60,7 @@ public sealed partial class SeasonsPlugin
 
     public string? OnCheat(string command, string[] args)
     {
+        if (command is not ("season" or "weather")) return null;
         if (FollowingExternal)
             return "The Seasons Controller decides the season and weather on this lot.";
         if (!SeasonsEnabled) return "Turn on Seasons in Play Options first.";

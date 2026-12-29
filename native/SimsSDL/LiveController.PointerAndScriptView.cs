@@ -447,11 +447,7 @@ internal sealed partial class LiveController
         && _pendingBuildCursor is null
         && _checkedBuildCursor == _desiredBuildCursor;
 
-    public bool ScriptPieHeadSettled =>
-        Ui.PieHeadImage is not null
-        && _desiredPieHead is not null
-        && _pendingPieHead is null
-        && _checkedPieHead == _desiredPieHead;
+    public bool ScriptPieHeadSettled => Ui.PieMenu?.HeadSettled == true;
 
     public bool ScriptPlacementChecked =>
         _desiredPlacement is not null
@@ -1699,6 +1695,8 @@ internal sealed partial class LiveController
                     SavePlayOptions(Ui.OptionsPanel.PlayOptions with { Lighting = true }, suppressSound: true);
                 if (pluginOption.Action is null || TryFanSeasonsAction(pluginOption.PackId, pluginOption.PanelId, pluginOption.Action))
                     return;
+                if (pluginOption is { PackId: "local.lighting", Key: "grass3d" })
+                    Renderer.Grass3DOverride = null;
                 _ = Send("pluginAction", new Dictionary<string, object?>
                 {
                     ["packId"] = pluginOption.PackId,
@@ -2420,7 +2418,6 @@ internal sealed partial class LiveController
             }
 
             Ui.PieMenu?.Hover(point, Scale);
-            RequestPieHeadPreview();
             int? highlighted = Ui.PieMenu?.Highlighted;
             if (highlighted is { } hi && hi != _lastPieHighlight)
             {
@@ -2835,11 +2832,6 @@ internal sealed partial class LiveController
         }
 
         FollowPanelAnchor();
-        if (Ui.PieMenu is { } menu && _pendingPieHead is null && Ui.PieHeadImage is not null && menu.TickDeadzoneRotation())
-        {
-            RequestPieHeadPreview();
-        }
-
         double now = CurrentUptime() * 1000.0;
         if (UsesNativeEngine && HasActiveLot && Ui.ShowsLot && Ui.GenericSimsCallPicker is null
             && _pendingGenericSimsCallChoice is null && _pendingGenericSimsCallPoll is null

@@ -164,6 +164,60 @@ public sealed class ObjectRecolourTests
         }
     }
 
+    [InstalledTheory]
+    [InlineData(0x5e9e42fcu, 0, 71, 83, 88, 122)]
+    [InlineData(0x3dcc1abeu, 2, 70, 134, 44, 191)]
+    public void GrandPianoLacquerCoversLidAndBenchButSparesKeysAndPedals(
+        uint guid, int slot, int keyX, int keyY, int pedalX, int pedalY)
+    {
+        var entry = SimsEngine.Content.ObjectRegistry.Scan(E2EHarness.RequireGameDir()).Find(guid)!;
+        var file = entry.File;
+        var paint = StockFinishes.Find(guid)!.Paint(1);
+        foreach (ushort groupId in new ushort[] { 102, 103, 104 })
+        {
+            var group = DrawGroup.Read(file, file.Find(ResourceType.Dgrp, groupId)!);
+            for (int zoom = 1; zoom <= 3; zoom++)
+            {
+                var image = Assert.Single(group.Images, image => image.Direction == 4 && image.Zoom == zoom);
+                var part = Assert.Single(image.Sprites);
+                var (frame, legacy, width, height, palette) = SceneExporter.ReadDgrpPart(file, part, 0, null);
+                Assert.NotNull(frame);
+                var source = SceneExporter.GetPartRgbaBytes(file, part, frame, legacy, width, height, palette)!;
+                var finish = new MaterialFinish(source, width, frame.Depth, SceneExporter.FinishPalette(entry),
+                    part.SpriteId, 0, part.Y, zoom);
+                var painted = finish.Render(paint);
+                if (groupId == 103)
+                {
+                    if (image.Zoom != 3) continue;
+                    foreach (int pixel in new[] { keyY * frame.Width + keyX, pedalY * frame.Width + pedalX })
+                    {
+                        Assert.Null(finish.Sample(pixel));
+                        Assert.Equal(source.AsSpan(pixel * 4, 4), painted.AsSpan(pixel * 4, 4));
+                    }
+                    continue;
+                }
+                int center = height / (groupId == 102 ? 6 : 4) * width + width / 2;
+                Assert.Equal(slot, finish.Sample(center));
+                Assert.NotEqual(source[4 * center], painted[4 * center]);
+                if (groupId == 104 && guid == 0x5e9e42fc && zoom == 3)
+                    Assert.True(painted[4 * center] > painted[4 * (66 * width + 25)] + 40);
+            }
+        }
+    }
+
+    [InstalledFact]
+    public void GoldInlayBlendsIntoTheDarkLacquerWithoutAWhiteFringe()
+    {
+        const uint guid = 0x3dcc1abe;
+        byte[] source = [253,253,253,255, 249,245,233,255, 217,201,176,255, 207,175,96,255, 136,76,6,255];
+        var entry = SimsEngine.Content.ObjectRegistry.Scan(E2EHarness.RequireGameDir()).Find(guid)!;
+        var finish = new MaterialFinish(source, 5, null, SceneExporter.FinishPalette(entry), 104, 0);
+        var painted = finish.Render(StockFinishes.Find(guid)!.Paint(1));
+        Assert.True(painted[0] < painted[4] && painted[4] < painted[8] && painted[8] < painted[12]);
+        Assert.True(painted[8] < 170);
+        Assert.Equal(source.AsSpan(16), painted.AsSpan(16));
+    }
+
     [InstalledFact]
     public void StockFinishesTargetTheCurvedCabinetAndWovenQuilt()
     {

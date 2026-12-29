@@ -84,6 +84,164 @@ public class CutawayVisibilityTests
     }
 
     [Fact]
+    public void OutdoorSimDoesNotAddAnExtraCutawayRectangleAtTheIndoorCursor()
+    {
+        const int size = 64;
+        var map = RoomMap.Build(CreateLotWithIndoorAndOutdoorRooms(), 1, size, size);
+        var outside = map.RoomAt(2, 2);
+        for (int rotation = 0; rotation < 4; rotation++)
+        {
+            var camera = new LotCamera(rotation, size, size);
+            var expected = SceneExporter.CutawayMatrix(map, camera, size, [map.RoomAt(12, 12)],
+                SceneExporter.CutawayRectangle(camera, 2, 2, size));
+            var actual = SceneExporter.ComputeCutawayMask(map, camera, size, "cutaway",
+                (15, 15), [outside], (2, 2), 2, new float[size * size], 0);
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    [Fact]
+    public void CutawayCapsMeetTheHighEndOfTheRampOnly()
+    {
+        const int size = SceneExporter.Size;
+        var up = new int[size * size];
+        var down = new int[size * size];
+        int corner = 12 * size + 12;
+        up[corner] = 2;
+        up[corner + 1] = 4;
+        down[corner] = 64 | 8;
+        down[corner + size + 1] = 16;
+        down[corner + 1] = 2;
+        SceneExporter.JoinCutawayRamps(up, down, new LotCamera(0, size, size));
+        Assert.Equal(2 | 64, up[corner]);
+        Assert.Equal(8, down[corner]);
+        Assert.Equal(16, down[corner + size + 1]);
+        Assert.Equal(2, down[corner + 1]);
+    }
+
+    [Fact]
+    public void CutawayRimSmoothsBothBoundariesWithoutBlurringTheWall()
+    {
+        const int width = 32, height = 24;
+        var rim = new IndexedFrame
+        {
+            BoundsLeft = 0, BoundsTop = 0, Width = width, Height = height,
+            Indices = new byte[width * height], Opaque = new bool[width * height]
+        };
+        var source = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            int i = y * width + x;
+            int edge = y < height / 2 ? 8 : 9;
+            rim.Opaque[i] = x >= edge && x < edge + 10;
+            if (x < edge + 10) continue;
+            source[i * 4] = (byte)(190 + x);
+            source[i * 4 + 3] = 255;
+        }
+        foreach (int zoom in new[] { 0, 1, 2 })
+        {
+            var pixels = source.ToArray();
+            SceneExporter.CompositeCutawayRim(rim, [new PaletteColor(128, 96, 64)], zoom, pixels);
+            int At(int x) => (height / 2 * width + x) * 4;
+            Assert.Equal(0, pixels[At(1) + 3]);
+            Assert.InRange(pixels[At(8) + 3], 1, 127);
+            Assert.InRange(pixels[At(9) + 5 * width * 4 + 3], 128, 254);
+            Assert.Equal(128, pixels[At(13)]);
+            Assert.InRange(pixels[At(18)], 129, 208);
+            Assert.Equal(255, pixels[At(18) + 3]);
+            Assert.Equal(source[At(20)..At(31)], pixels[At(20)..At(31)]);
+        }
+    }
+
+    [Fact]
+    public void EdgeOnDiagonalStaysUpBetweenTwoStandingWalls()
+    {
+        const int size = SceneExporter.Size;
+        for (int rotation = 0; rotation < 4; rotation++)
+        {
+            var camera = new LotCamera(rotation, size, size);
+            var inverse = new LotCamera((4 - rotation) % 4, size, size);
+            int Vertex(int u, int v)
+            {
+                var point = camera.SourcePoint(u, v);
+                return (int)point.Y * size + (int)point.X;
+            }
+            int back = Vertex(26, 28), front = Vertex(27, 29);
+            var up = new int[size * size];
+            var down = new int[size * size];
+            up[back] = inverse.CameraJunction(1);
+            down[back] = inverse.CameraJunction(64);
+            down[front] = inverse.CameraJunction(16);
+            Assert.False(SceneExporter.EdgeOnBridge(camera, up, 26, 28));
+            up[front] = inverse.CameraJunction(4);
+            SceneExporter.JoinCutawayRamps(up, down, camera);
+            Assert.True(SceneExporter.EdgeOnBridge(camera, up, 26, 28));
+            Assert.Equal(65, camera.CameraJunction(up[back]));
+            Assert.Equal(20, camera.CameraJunction(up[front]));
+            Assert.Equal(0, down[back] | down[front]);
+        }
+    }
+
+    [Fact]
+    public void FrontCutawayCurvesSupplyTheirOwnCornerFaceAndRim()
+    {
+        const int size = SceneExporter.Size;
+        for (int rotation = 0; rotation < 4; rotation++)
+        foreach (var face in new[] { 4, 8 })
+        {
+            var camera = new LotCamera(rotation, size, size);
+            int Vertex(int u, int v)
+            {
+                var point = camera.SourcePoint(u, v);
+                return (int)point.Y * size + (int)point.X;
+            }
+            int SourceArm(int arm) => new LotCamera((4 - rotation) % 4, size, size).CameraJunction(arm);
+            var corner = Vertex(12, 12);
+            var foot = face == 4 ? Vertex(12, 13) : Vertex(13, 12);
+            var up = new int[size * size];
+            var down = new int[size * size];
+            up[corner] = SourceArm(12 ^ face);
+            down[corner] = SourceArm(face);
+            down[foot] = SourceArm(face | (face >> 2));
+            var curves = SceneExporter.JoinCutawayRamps(up, down, camera);
+            Assert.Equal(12, camera.CameraJunction(up[corner]) | curves[corner]);
+            Assert.Equal(12 ^ face, camera.CameraJunction(up[corner]));
+            Assert.Equal(0, down[corner]);
+            Assert.Equal(face >> 2, curves[foot]);
+        }
+    }
+
+    [Fact]
+    public void CutawayRampsFollowTheStandingEndAcrossAllCameraRotations()
+    {
+        const int size = SceneExporter.Size;
+        var plain = SceneExporter.WallStyleArt.Base(1);
+        var door = plain with { DoorGap = (12, 90) };
+        for (int rotation = 0; rotation < 4; rotation++)
+        foreach (var (face, left, right) in new[] { (0, (12, 14), (12, 13)), (1, (12, 13), (13, 13)), (2, (12, 14), (13, 13)), (3, (13, 14), (12, 13)) })
+        {
+            var camera = new LotCamera(rotation, size, size);
+            var junctions = new int[size * size];
+            int Index((int X, int Y) vertex)
+            {
+                var point = camera.SourcePoint(vertex.X, vertex.Y);
+                return (int)point.Y * size + (int)point.X;
+            }
+            SceneExporter.WallStyleArt Cut(SceneExporter.WallStyleArt art) =>
+                SceneExporter.CutawayStyle(art, camera, junctions, 12, 13, face);
+            Assert.Same(plain, Cut(plain));
+            junctions[Index(left)] = 1;
+            Assert.Equal(8, Cut(plain).BaseStyle);
+            Assert.Same(door, Cut(door));
+            junctions[Index(right)] = 4;
+            Assert.Same(plain, Cut(plain));
+            junctions[Index(left)] = 0;
+            Assert.Equal(7, Cut(plain).BaseStyle);
+        }
+    }
+
+    [Fact]
     public void WallCutawayMaskTransitionsAndMaskId()
     {
         Assert.Equal(2, SceneExporter.WallMaskId(1, down: false, zoom: 0));

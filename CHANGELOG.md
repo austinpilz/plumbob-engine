@@ -2,6 +2,30 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.10.3] - 2026-12-29
+
+### Lighting and weather
+
+- With Enhanced Lighting on, grass sways in the wind and changes with the seasons. Set Terrain Detail to Medium or High to see individual blades at every zoom level in Live Mode. You can turn off **3D Grass** under **Options → Graphics → Enhanced Graphics**.
+- At night, headlights sweep across the road and lawn as vehicles arrive and leave. Brake lights brighten as they slow down. With Dynamic Shadows on, Sims and objects in the beams cast shadows.
+- Rain splashes on the pavement and leaves small ripples. Snow covers the grass in winter.
+- Smoothed the shading on Sims’ arms and legs and fixed shadows around furniture and walls when zooming out or switching lighting back on.
+- Reduced repeated drawing while paused and when placing objects. Wider views of the neighborhood load ahead of time as you zoom out.
+
+### Around the house
+
+- Plant flowers and shrubs under windows. Shift-drag to draw a rectangular room, including on a foundation.
+- Fixed flooring showing through porch edges, gaps at cutaway corners and uneven shading where fences meet foundations.
+- Cutaway walls stay put while you choose an interaction. The face in the menu follows the pointer more smoothly and turns back when you move to the center.
+- Recoloring a grand piano changes the lid and bench while leaving the keys and pedals alone.
+
+### Households and troubleshooting
+
+- Moving a family into an empty house now finishes before the Help System prompt appears.
+- Fixed Seasons intercepting age cheats intended for Generations.
+- Plumbob Engine can find building files and interface text in more installation layouts. If walls or floors are missing, the game tells you which files to check.
+- Clearer messages explain problems with opening lots, moving in and saving. Use **Open Logs** on an error message or press **Ctrl+Shift+L** (**Command+Shift+L** on Mac) to find the latest log.
+
 ## [0.10.2] - 2026-12-28
 
 ### Building

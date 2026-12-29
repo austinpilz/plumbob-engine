@@ -2040,6 +2040,8 @@ void main() {
         float upperFloorCrease = step(0.5, storyIdx) * inside * exp(-storyRelZ / 0.09) * (1.0 - smoothstep(0.20, 0.42, storyRelZ));
         float baseAO = 1.0 - aoStr * clamp(0.22 * groundCrease + 0.14 * upperFloorCrease, 0.0, 0.32);
         float cornerOcc = worldSpaceAO ? wallCornerAO(hereWall, horizN) : 0.0;
+        if (worldSpaceAO && builtKind == 2)
+            cornerOcc = max(cornerOcc, foundationFenceAO(here, horizN, hereWall.z - wallRelZ));
         float cornerAO = 1.0 - 0.34 * aoStr * cornerOcc;
         float wallFloorZ = (hereWall.z - wallRelZ) + storyIdx * STORY_HEIGHT;
         float staticWallOcc = (hasVoxels && worldSpaceAO)

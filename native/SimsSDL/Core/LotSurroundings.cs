@@ -38,6 +38,24 @@ public sealed class LotSurroundings
     public int SurfaceMaskMargin { get; }
     public byte[] SurfaceMask { get; }
 
+    internal int[] GrassPoints { get; } = [];
+    internal bool UsesLotSprites { get; }
+
+    private readonly record struct EdgeSample(float Elevation, float Regional, float Slope, float Grass);
+    private sealed record EdgeProfile(float[] Elevation, float[] Slope, float[] Grass, EdgeSample[] Straight, EdgeSample[] Corner);
+
+    internal static int TerrainVertexCount(int width, int height, int margin)
+    {
+        int innerWidth = ((width + 7) & ~1) + 6;
+        int innerHeight = ((height + 7) & ~1) + 6;
+        int outerWidth = ((width + margin + 7) & ~1) + ((margin + 7) & ~1);
+        int outerHeight = ((height + margin + 7) & ~1) + ((margin + 7) & ~1);
+        int innerCells = (innerWidth - 2) * (innerHeight - 2) - (width - 2) * (height - 2);
+        long outerCells = ((long)outerWidth * outerHeight - innerWidth * innerHeight) / 4;
+        int transitionTriangles = 3 * (innerWidth + innerHeight - 8) + 16;
+        return (int)Math.Min(int.MaxValue, 6 * (innerCells + outerCells) + 3 * transitionTriangles);
+    }
+
     internal readonly record struct StreetMap(byte[] Mask, int Width, int Height, int Margin)
     {
         // Beyond the generated terrain the exit lanes continue straight, even at the closest zoom.
@@ -1483,6 +1501,41 @@ public sealed class LotSurroundings
             return sum / weightSum;
         }
 
+        const float maxRadius = 18f;
+        static EdgeSample SmoothEdge(float[] elevation, float[] slope, float[] grass, int center, float radius, bool corner)
+        {
+            int end = elevation.Length - 1;
+            float edgeRadius = corner ? radius + 2f : radius;
+            float slopeRadius = corner ? radius + 3f : MathF.Max(2f, radius);
+            return new EdgeSample(
+                SampleArraySmooth(elevation, 1, end, center, edgeRadius),
+                SampleArraySmooth(elevation, 1, end, center, 24f),
+                SampleArraySmooth(slope, 1, end, center, slopeRadius),
+                SampleArraySmooth(grass, 1, end, center, edgeRadius));
+        }
+
+        static EdgeProfile Profile(float[] elevation, float[] slope, float[] grass)
+        {
+            var straight = new EdgeSample[elevation.Length];
+            var corner = new EdgeSample[elevation.Length];
+            for (int i = 1; i < elevation.Length; i++)
+            {
+                straight[i] = SmoothEdge(elevation, slope, grass, i, maxRadius, false);
+                corner[i] = SmoothEdge(elevation, slope, grass, i, maxRadius, true);
+            }
+            return new EdgeProfile(elevation, slope, grass, straight, corner);
+        }
+
+        static EdgeSample Sample(EdgeProfile edge, int center, float radius, bool corner = false) =>
+            radius == maxRadius
+                ? (corner ? edge.Corner : edge.Straight)[center]
+                : SmoothEdge(edge.Elevation, edge.Slope, edge.Grass, center, radius, corner);
+
+        var left = Profile(leftElev, leftSlope, leftGrass);
+        var right = Profile(rightElev, rightSlope, rightGrass);
+        var top = Profile(topElev, topSlope, topGrass);
+        var bottom = Profile(bottomElev, bottomSlope, bottomGrass);
+
         uint houseSeed = unchecked((uint)(scene.House * 2654435761u));
         float phaseA = (houseSeed & 0xFFu) * 0.02454369f;
         float phaseB = ((houseSeed >> 8) & 0xFFu) * 0.02454369f;
@@ -1499,59 +1552,29 @@ public sealed class LotSurroundings
             int dyOut = y < 1 ? 1 - y : (y > height - 1 ? y - (height - 1) : 0);
 
             float dist = MathF.Sqrt(dxOut * dxOut + dyOut * dyOut);
-            float nearRadius = MathF.Min(18f, dist * 0.85f);
-            const float regionalRadius = 24f;
-
-            float smoothEdgeElev;
-            float regionalElev;
-            float smoothOutSlope;
-            float smoothEdgeGrass;
-
+            float nearRadius = MathF.Min(maxRadius, dist * 0.85f);
+            var vertical = x < 1 ? left : right;
+            var horizontal = y < 1 ? top : bottom;
+            EdgeSample sample;
             if (dyOut == 0)
-            {
-                float[] eArr = x < 1 ? leftElev : rightElev;
-                float[] sArr = x < 1 ? leftSlope : rightSlope;
-                float[] gArr = x < 1 ? leftGrass : rightGrass;
-                smoothEdgeElev = SampleArraySmooth(eArr, 1, height - 1, by, nearRadius);
-                regionalElev = SampleArraySmooth(eArr, 1, height - 1, by, regionalRadius);
-                smoothOutSlope = SampleArraySmooth(sArr, 1, height - 1, by, MathF.Max(2f, nearRadius));
-                smoothEdgeGrass = SampleArraySmooth(gArr, 1, height - 1, by, nearRadius);
-            }
+                sample = Sample(vertical, by, nearRadius);
             else if (dxOut == 0)
-            {
-                float[] eArr = y < 1 ? topElev : bottomElev;
-                float[] sArr = y < 1 ? topSlope : bottomSlope;
-                float[] gArr = y < 1 ? topGrass : bottomGrass;
-                smoothEdgeElev = SampleArraySmooth(eArr, 1, width - 1, bx, nearRadius);
-                regionalElev = SampleArraySmooth(eArr, 1, width - 1, bx, regionalRadius);
-                smoothOutSlope = SampleArraySmooth(sArr, 1, width - 1, bx, MathF.Max(2f, nearRadius));
-                smoothEdgeGrass = SampleArraySmooth(gArr, 1, width - 1, bx, nearRadius);
-            }
+                sample = Sample(horizontal, bx, nearRadius);
             else
             {
-                float[] xEArr = x < 1 ? leftElev : rightElev;
-                float[] xSArr = x < 1 ? leftSlope : rightSlope;
-                float[] xGArr = x < 1 ? leftGrass : rightGrass;
-                float[] yEArr = y < 1 ? topElev : bottomElev;
-                float[] ySArr = y < 1 ? topSlope : bottomSlope;
-                float[] yGArr = y < 1 ? topGrass : bottomGrass;
                 int shiftY = y < 1 ? Math.Min(height - 1, 1 + dyOut / 2) : Math.Max(1, height - 1 - dyOut / 2);
                 int shiftX = x < 1 ? Math.Min(width - 1, 1 + dxOut / 2) : Math.Max(1, width - 1 - dxOut / 2);
-                float eX = SampleArraySmooth(xEArr, 1, height - 1, shiftY, nearRadius + 2f);
-                float eY = SampleArraySmooth(yEArr, 1, width - 1, shiftX, nearRadius + 2f);
-                float rX = SampleArraySmooth(xEArr, 1, height - 1, shiftY, regionalRadius);
-                float rY = SampleArraySmooth(yEArr, 1, width - 1, shiftX, regionalRadius);
-                float sX = SampleArraySmooth(xSArr, 1, height - 1, shiftY, nearRadius + 3f);
-                float sY = SampleArraySmooth(ySArr, 1, width - 1, shiftX, nearRadius + 3f);
-                float gX = SampleArraySmooth(xGArr, 1, height - 1, shiftY, nearRadius + 2f);
-                float gY = SampleArraySmooth(yGArr, 1, width - 1, shiftX, nearRadius + 2f);
+                var a = Sample(vertical, shiftY, nearRadius, corner: true);
+                var b = Sample(horizontal, shiftX, nearRadius, corner: true);
                 float sumD = dxOut + dyOut;
-                smoothEdgeElev = (dxOut * eX + dyOut * eY) / sumD;
-                regionalElev = (dxOut * rX + dyOut * rY) / sumD;
-                smoothOutSlope = (dxOut * sX + dyOut * sY) / sumD;
-                smoothEdgeGrass = (dxOut * gX + dyOut * gY) / sumD;
+                sample = new EdgeSample(
+                    (dxOut * a.Elevation + dyOut * b.Elevation) / sumD,
+                    (dxOut * a.Regional + dyOut * b.Regional) / sumD,
+                    (dxOut * a.Slope + dyOut * b.Slope) / sumD,
+                    (dxOut * a.Grass + dyOut * b.Grass) / sumD);
             }
 
+            var (smoothEdgeElev, regionalElev, smoothOutSlope, smoothEdgeGrass) = sample;
             float slopeCarry = smoothOutSlope * 4.5f * (1f - MathF.Exp(-dist / 4.5f));
             float farTarget = regionalElev * 0.80f + medianPerimeterElev * 0.20f;
             float settleT = 1f - MathF.Exp(-dist * dist / (42f * 42f));
@@ -1713,17 +1736,44 @@ public sealed class LotSurroundings
             return result;
         }
 
-        List<LotScene.TerrainVertex> terrain = [];
-        List<float> depths = [];
+        int innerLo = -6;
+        int innerHiX = (width + 7) & ~1;
+        int innerHiY = (height + 7) & ~1;
+        int outerLo = Math.Min(innerLo - 2, -((clampedMargin + 7) & ~1));
+        int outerHiX = Math.Max(innerHiX + 2, (width + clampedMargin + 7) & ~1);
+        int outerHiY = Math.Max(innerHiY + 2, (height + clampedMargin + 7) & ~1);
+
+        int estimatedVertices = TerrainVertexCount(width, height, clampedMargin);
+        List<LotScene.TerrainVertex> terrain = new(estimatedVertices);
+        List<float> depths = new(estimatedVertices);
+        bool grassLand = terrainType is 0 or 2 or 4 or 5 or 6 && scene.TerrainFrost < 0.5f;
+        if (grassLand) GrassPoints = new int[(surfMaskW + 1) * (surfMaskH + 1)];
+
+        void EmitPoint(int x, int y)
+        {
+            var (vertex, depth) = Point(x, y);
+            if (grassLand)
+            {
+                int col = x + clampedMargin, row = y + clampedMargin;
+                if ((uint)col <= surfMaskW && (uint)row <= surfMaskH)
+                    GrassPoints[row * (surfMaskW + 1) + col] = terrain.Count + 1;
+                Vector2 camera = scene.Camera.CameraPoint(new Vector2(x, y), size);
+                float altitude = ((camera.X + camera.Y) * 16f + 158f - originY - vertex.Y) / 40f;
+                vertex = vertex with
+                {
+                    GrassDepth = Math.Clamp(0.62f - 0.003f * (camera.X + camera.Y + altitude * 0.81649658f), 0.001f, 0.999f),
+                    GrassHalf = 0
+                };
+            }
+            terrain.Add(vertex);
+            depths.Add(depth);
+        }
 
         void EmitTri(int x0, int y0, int x1, int y1, int x2, int y2)
         {
-            var p0 = Point(x0, y0);
-            var p1 = Point(x1, y1);
-            var p2 = Point(x2, y2);
-            terrain.Add(p0.Vertex); depths.Add(p0.Depth);
-            terrain.Add(p1.Vertex); depths.Add(p1.Depth);
-            terrain.Add(p2.Vertex); depths.Add(p2.Depth);
+            EmitPoint(x0, y0);
+            EmitPoint(x1, y1);
+            EmitPoint(x2, y2);
         }
 
         void EmitCellQuad(int x0, int y0, int x1, int y1)
@@ -1731,13 +1781,6 @@ public sealed class LotSurroundings
             EmitTri(x0, y0, x1, y0, x1, y1);
             EmitTri(x1, y1, x0, y1, x0, y0);
         }
-
-        int innerLo = -6;
-        int innerHiX = (width + 7) & ~1;
-        int innerHiY = (height + 7) & ~1;
-        int outerLo = Math.Min(innerLo - 2, -((clampedMargin + 7) & ~1));
-        int outerHiX = Math.Max(innerHiX + 2, (width + clampedMargin + 7) & ~1);
-        int outerHiY = Math.Max(innerHiY + 2, (height + clampedMargin + 7) & ~1);
 
         for (int y = innerLo + 1; y < innerHiY - 1; y++)
         {
@@ -1833,7 +1876,8 @@ public sealed class LotSurroundings
         List<SimsNative.Plugins.PluginSceneryInstance> sceneryInstances = [];
         List<(float X, float Y)> placedPositions = [];
 
-        if (boulevardMedians.Count > 0 && scene.Sprites is { Count: > 0 } lotSprites)
+        UsesLotSprites = boulevardMedians.Count > 0;
+        if (UsesLotSprites && scene.Sprites is { Count: > 0 } lotSprites)
         {
             Dictionary<int, List<LotScene.Sprite>> spritesByObj = new();
             for (int i = 0; i < lotSprites.Count; i++)

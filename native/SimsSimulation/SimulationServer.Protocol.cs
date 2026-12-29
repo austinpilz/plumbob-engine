@@ -17,6 +17,20 @@ namespace SimsSimulation;
 internal sealed partial class SimulationServer
 {
 
+    internal Action<string, SimPortrait.PieHeadRenderer>? DirectPieHeadSink { get; set; }
+
+    private List<AvatarSceneGeometry.PosedHeadMesh> PieHeadMeshes()
+    {
+        var person = SelectedPerson();
+        if (pieHead is null || pieHead.Value.Sim != person.Id || pieHead.Value.Tick != updates)
+        {
+            var geometry = AvatarSceneGeometry.For(game, registry ?? throw new InvalidOperationException("There is no loaded native object catalog."));
+            var built = geometry.BuildHeadMeshes(person, viewLevel, cameraOrientation, (x, y) => 0f, new LotCamera(cameraOrientation, LotWidth, LotHeight));
+            pieHead = (person.Id, updates, built);
+        }
+        return pieHead.Value.Meshes;
+    }
+
     private bool HandleCore(JsonElement request, string id, string op)
     {
         object? result = null;
@@ -258,16 +272,8 @@ internal sealed partial class SimulationServer
             {
                 var yaw = request.TryGetProperty("yaw", out var yv) && yv.TryGetSingle(out var y) ? y : 0f;
                 var pitch = request.TryGetProperty("pitch", out var pv) && pv.TryGetSingle(out var p) ? p : 0f;
-                var person = SelectedPerson();
-                if (person is null) throw new InvalidOperationException("No Sim is selected for pie-head preview.");
-                var avatarGeometry = AvatarSceneGeometry.For(game, registry ?? throw new InvalidOperationException("There is no loaded native object catalog."));
-                if (pieHead is null || pieHead.Value.Sim != person.Id || pieHead.Value.Tick != updates)
-                {
-                    var built = avatarGeometry.BuildHeadMeshes(person, viewLevel, cameraOrientation, (x, y) => 0f, new LotCamera(cameraOrientation, LotWidth, LotHeight));
-                    pieHead = (person.Id, updates, built);
-                }
                 const int pieHeadHiDpi = 2;
-                var rgba = SimPortrait.PieHeadPreview(pieHead.Value.Meshes, yaw, pitch, resolutionScale: pieHeadHiDpi);
+                var rgba = SimPortrait.PieHeadPreview(PieHeadMeshes(), yaw, pitch, resolutionScale: pieHeadHiDpi);
                 result = new
                 {
                     width = SimPortrait.PieHeadWidth * pieHeadHiDpi,
@@ -1708,7 +1714,7 @@ internal sealed partial class SimulationServer
                 var envelopePath = SaveEnvelopePath(slot);
                 var path = SavePath(slot);
                 if (!File.Exists(envelopePath) && !File.Exists(path))
-                    throw new InvalidOperationException($"No native save '{slot}' exists.");
+                    throw new PlayerProblem($"No native save '{slot}' exists.", "No save was found for this slot. Check the selected neighborhood or save your game first.");
                 var activeRegistry = EnsureRegistry();
                 SaveEnvelope? envelope = null;
                 SaveCompatibility.Result? compatibility = null;
@@ -1721,9 +1727,16 @@ internal sealed partial class SimulationServer
                     if (envelope.House > 0)
                         house = envelope.House;
                     var removePacks = request.TryGetProperty("removePacks", out var removeValue) && removeValue.ValueKind == JsonValueKind.True;
-                    compatibility = SaveCompatibility.Check(envelope.PackFingerprint, envelope.Packs,
-                        packFingerprint, plugins?.MigratedPacks ?? [], removePacks,
-                        envelope.CorePackFingerprint, corePackFingerprint);
+                    try
+                    {
+                        compatibility = SaveCompatibility.Check(envelope.PackFingerprint, envelope.Packs,
+                            packFingerprint, plugins?.MigratedPacks ?? [], removePacks,
+                            envelope.CorePackFingerprint, corePackFingerprint);
+                    }
+                    catch (InvalidDataException ex)
+                    {
+                        throw new PlayerProblem(ex.Message, "This save needs different content. Restore the pack versions used when you saved and try again.", ex);
+                    }
                     var removedPackIds = compatibility.Removed
                         .Select(item => item.Split('@', 2)[0])
                         .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -1890,6 +1903,14 @@ internal sealed partial class SimulationServer
             default:
                 error = $"native engine does not implement '{op}'";
                 break;
+        }
+        if (op is "menu" or "groundMenu" && result is object[] { Length: > 0 } && DirectPieHeadSink is { } sendHead)
+        {
+            try { sendHead(id, new SimPortrait.PieHeadRenderer(PieHeadMeshes())); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Console.Error.WriteLine($"Plumbob Engine: Pie menu portrait unavailable. {ex.Message}");
+            }
         }
         if (error is not null) Write(new { type = "response", id, operation = op, ok = false, error });
         else Write(new { type = "response", id, operation = op, ok = true, result });

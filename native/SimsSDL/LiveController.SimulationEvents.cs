@@ -265,8 +265,9 @@ internal sealed partial class LiveController
                 }
                 else
                 {
-                    daemonNeighborhoodEntry.Continuation.TrySetException(
-                        new ContentError(evt.JsonString("error") ?? "The neighborhood could not be loaded."));
+                    string detail = evt.JsonString("error") ?? "The neighborhood could not be loaded.";
+                    daemonNeighborhoodEntry.Continuation.TrySetException(evt.JsonString("playerMessage") is { } message
+                        ? new SimsSimulation.PlayerProblem(detail, message) : new ContentError(detail));
                 }
 
                 return;
@@ -288,7 +289,7 @@ internal sealed partial class LiveController
                 else
                 {
                     openLotContinuation.TrySetException(
-                        new ContentError(evt.JsonString("error") ?? "The lot could not be opened."));
+                        new LotOpenError(evt.JsonString("error") ?? "The lot could not be opened.", evt.JsonString("playerMessage")));
                 }
 
                 return;
@@ -304,7 +305,8 @@ internal sealed partial class LiveController
                         Log($"Save: {reason}");
                     }
 
-                    PresentLocalFeedback(Strings.SaveHouseTitle(), Strings.SaveFailedMessage());
+                    PresentSupportNotice(Strings.SaveHouseTitle(), "Save failed. " +
+                        (evt.JsonString("playerMessage") ?? "Keep the game open and check the logs before trying again."));
                 }
                 else if (Ui.OptionsPanel.PlayOptions.ExportHTML
                     && !_simlessBuildMode
@@ -416,6 +418,8 @@ internal sealed partial class LiveController
                 Log($"Plugin {pluginPackID}: {pluginState}{reasonSuffix}");
                 if (string.Equals(pluginState, "failed", StringComparison.Ordinal))
                 {
+                    AppLog.ReportFailure("Simulation plugin", pluginPackID + reasonSuffix);
+                    AppLog.Diagnostics?.NotifyOnce("Pack Error", $"The {pluginPackID} pack stopped working. Check for an update before continuing with this save.");
                     Ui.HudStrips.RemoveAll(s => s.PackId == pluginPackID);
                     if (Ui.PluginPanel?.PackId == pluginPackID) Ui.PluginPanel = null;
                 }
@@ -798,7 +802,7 @@ internal sealed partial class LiveController
                             pendingMenu.Caller,
                             pendingMenu.Anchor,
                             Ui.Font,
-                            Ui.Device);
+                            Ui.Device) { HeadRenderer = pendingMenu.Head };
                         Ui.PieMenu = pieMenu;
                         pieMenu.Prepare(_canvas, Scale);
                         if (pieMenu.Layout?.Center is { } center)
@@ -817,8 +821,6 @@ internal sealed partial class LiveController
                                 pieMenu.Hover(target, Scale);
                             }
                         }
-
-                        RequestPieHeadPreview();
                     }
                     else
                     {
@@ -834,22 +836,6 @@ internal sealed partial class LiveController
             if (type == "response" && id is not null && id == _inFlightCutawayId)
             {
                 _inFlightCutawayId = null;
-            }
-
-            if (type == "response" && _pendingPieHead is { } pendingPieHead && id == pendingPieHead.Id)
-            {
-                _pendingPieHead = null;
-                _checkedPieHead = pendingPieHead.Key;
-                if (Ui.PieMenu is { } menu
-                    && ReferenceEquals(menu, pendingPieHead.Key.Menu)
-                    && menu.SelectedSim == _selectedSim
-                    && ok
-                    && evt.JsonDict("result") is { } pieResult)
-                {
-                    Ui.UpdatePieHeadPreview(pieResult);
-                }
-
-                RequestPieHeadPreview();
             }
 
             if (type == "response" && id is not null && id == _pendingAudioState)
@@ -952,6 +938,7 @@ internal sealed partial class LiveController
                 string? refusal = ok ? BuildRefusalText(evt.JsonDict("result")) : null;
                 if (refusal is not null)
                 {
+                    AppLog.Diagnostics?.RecordBuildRefusal(refusal);
                     ShowBuildRefusal(refusal);
                     PlayUISound("ui_error");
                 }
@@ -1121,7 +1108,7 @@ internal sealed partial class LiveController
                 }
                 catch (Exception audioError)
                 {
-                    Log($"audio: {audioError}");
+                    AppLog.ReportFailure("Sound playback", audioError.ToString());
                 }
             }
 
@@ -1131,12 +1118,12 @@ internal sealed partial class LiveController
                     ?? (evt.TryGetValue("error", out JsonElement errEl) && errEl.ValueKind != JsonValueKind.Null
                         ? errEl.GetRawText()
                         : "unknown sound error");
-                Log($"audio: {audioErr}");
+                AppLog.ReportFailure("Sound playback", audioErr);
             }
 
             if (type == "error")
             {
-                Log($"host error {JsonSerializer.Serialize(evt)}");
+                AppLog.Diagnostics?.NotifyOnce("Simulation Error", "The simulation reported a problem. Check the logs before continuing with this save.");
                 Ui.Loading = false;
                 _switchingLot = false;
                 _openingNeighborhoodLot = false;
@@ -1144,26 +1131,27 @@ internal sealed partial class LiveController
                 _audio?.StopLoadLoop();
             }
 
-            if (evt.JsonBool("ok") == false && evt.JsonString("operation") != "audioEvent")
-            {
-                if (Ui.GameDialog is not null)
-                {
-                    Ui.GameDialog.Submitting = false;
-                }
-
-                string opName = evt.JsonString("operation") ?? "request";
-                string errText = evt.JsonString("error") ?? string.Empty;
-                Log($"{opName} failed: {errText}");
-            }
+            if (evt.JsonBool("ok") == false && evt.JsonString("operation") != "audioEvent" && Ui.GameDialog is not null)
+                Ui.GameDialog.Submitting = false;
         }
         catch (Exception error)
         {
-            Log($"{error}");
+            AppLog.ReportFailure($"Processing {evt.JsonString("type") ?? "event"}", error.ToString());
         }
     }
 
     private void SceneInstalled(long revision)
     {
+        if (Renderer.Scene is { House: > 0 } scene)
+        {
+            var view = (_currentNeighborhood, scene.House, scene.SelectedLevel, scene.WallMode);
+            if (_lastLoggedView != view || _openingNeighborhoodLot && revision == 1)
+            {
+                _lastLoggedView = view;
+                BuildingDiagnostics.RecordLot(_currentNeighborhood, scene);
+            }
+        }
+
         if (_pendingViewRequestID is null
             && _pendingViewSceneRevision is long targetRevision
             && revision >= targetRevision)

@@ -596,6 +596,13 @@ public static class SpritePixels
             return output;
         }
 
+        PremultiplyInPlace(output);
+        return output;
+    }
+
+    internal static void PremultiplyInPlace(byte[] output)
+    {
+        float[] linear = SrgbToLinear;
         for (int offset = 0; offset < output.Length; offset += 4)
         {
             byte alpha = output[offset + 3];
@@ -607,8 +614,6 @@ public static class SpritePixels
                 output[offset + 2] = EncodeSrgb(linear[output[offset + 2]] * alphaScale);
             }
         }
-
-        return output;
     }
 
     internal static byte[] DownsamplePremultipliedSrgbBox(byte[] src, int srcWidth, int srcHeight)
