@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using SimsSDL.Client;
+using AppearanceSelection = (string Gender, string Age, string Skin, string HeadChoice, string BodyChoice);
 
 namespace SimsSDL;
 
@@ -383,8 +384,9 @@ internal sealed partial class LiveController
     private string? _pendingHouseholdPreviewRequest;
     private (string Gender, string Age, string Skin, string Head, string Body)? _queuedAppearancePreviewRequest;
     private int _pendingHouseholdPreviewKey;
-    private string _pendingHouseholdPreviewSignature = string.Empty;
-    private Dictionary<int, string> _familyPortraits = new();
+    private AppearanceSelection _pendingHouseholdSelection;
+    private readonly Dictionary<int, AppearanceSelection> _familyPortraits = new();
+    private IReadOnlyDictionary<int, AppearanceSelection>? _wardrobePage;
 
     private OriginalFamilyPickerOverlay.Family? _familyPlacement;
     private OriginalFamilyPickerOverlay.Family? FamilyPlacement
@@ -1416,7 +1418,7 @@ internal sealed partial class LiveController
 
     public void DismissMenu() => DismissMenu(keepFinishes: false);
 
-    private void DismissMenu(bool keepFinishes)
+    private void DismissMenu(bool keepFinishes, bool keepMovingObject = false)
     {
         CancelCatalogFinishPress();
         if (!keepFinishes && Ui.CatalogPopup.Finishes != null) ShowCatalogPopup(null);
@@ -1431,7 +1433,10 @@ internal sealed partial class LiveController
         }
 
         _pendingMoveClearRevision = null;
-        Ui.Buy.CancelSelection();
+        if (!keepMovingObject)
+        {
+            Ui.Buy.CancelSelection();
+        }
         Ui.Build.CancelSelection();
         SyncDisposePanel();
         Ui.CatalogPopup.ShowPlacementError(null);
@@ -1697,29 +1702,10 @@ internal sealed partial class LiveController
         }
 
         ushort? pattern = Ui.Build.SelectedItem?.Id;
-        // An object held in Buy/Build mode stays in hand on the new floor; only Esc or Delete (sell) drop it.
-        var heldObject = Ui.Buy.Selection.Target;
-        int heldDirection = Ui.Buy.Selection.Direction;
-        DismissMenu();
+        DismissMenu(keepFinishes: false, keepMovingObject: Ui.Buy.Selection.Target?.PlacedObject is { Movable: true });
         if (pattern is { } kept)
         {
             Ui.Build.Choose(kept);
-        }
-
-        if (heldObject is { } held)
-        {
-            if (held.IsPlaced && held.PlacedObject is { } placed)
-            {
-                Ui.Buy.Selection.ChooseObject(placed);
-            }
-            else if (held.IsCatalog)
-            {
-                Ui.Buy.Selection.ChooseCatalog(held.CatalogGuid);
-                Ui.Buy.Selection.ChooseFinish(held.Finish);
-            }
-
-            Ui.Buy.Selection.SetDirection(heldDirection);
-            SyncDisposePanel();
         }
 
         CancelRoofStroke();
@@ -1728,8 +1714,6 @@ internal sealed partial class LiveController
             _levelBeforeRoofTool = null;
         }
 
-        Ui.Buy.Selection.Cancel();
-        try { Renderer.UpdateFloorBrush(null); } catch { }
         _pendingViewLevel = level;
         _pendingRoofsVisible = keepRoofs;
         _pendingViewSceneRevision = null;

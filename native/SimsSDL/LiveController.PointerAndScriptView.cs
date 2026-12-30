@@ -712,15 +712,14 @@ internal sealed partial class LiveController
                 return false;
             }
 
-            if (!creation.ShowsFamilyPage)
+            if (!creation.ShowsFamilyPage && !creation.Browsing)
             {
                 return creation.AppearancePreviewSelection() is not null;
             }
 
             foreach (var (key, selection) in creation.MemberPreviewSelections())
             {
-                if (!_familyPortraits.TryGetValue(key, out string? sig)
-                    || !string.Equals(sig, Signature(selection), StringComparison.Ordinal))
+                if (!_familyPortraits.TryGetValue(key, out var loaded) || loaded != selection)
                 {
                     return false;
                 }

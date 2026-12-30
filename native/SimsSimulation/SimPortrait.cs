@@ -25,7 +25,7 @@ internal static class SimPortrait
     private static readonly (int Left, int Top, int Right, int Bottom) PetHeadWindow = (76, 40, 122, 120);
 
     public const int SharpScale = 4;
-    private const float PortraitPitch = -6f;
+    internal const float PortraitPitch = -6f;
     private static Shot RelationshipShot(IReadOnlyList<AvatarSceneGeometry.PosedHeadMesh> meshes, bool sharp = false) =>
         meshes.Any(m => m.Pet)
             ? PrepareShot(meshes, 0, 0, useFixedHeadWindow: true, sharp)
@@ -146,6 +146,10 @@ internal static class SimPortrait
         Strip(RelationshipShot(meshes, sharp: true), 40 * SharpScale, 40 * SharpScale, 5,
             frame => RelationshipColours[frame]);
 
+    internal static byte[] HeadTile(IReadOnlyList<AvatarSceneGeometry.PosedHeadMesh> meshes) =>
+        Strip(PrepareShot(meshes, 0, PortraitPitch, useFixedHeadWindow: false, sharp: true, includeAccessories: true),
+            35 * SharpScale, 41 * SharpScale, 1, _ => Navy);
+
     internal static byte[] FaceBitmap(IReadOnlyList<AvatarSceneGeometry.PosedHeadMesh> meshes) =>
         Strip(PrepareShot(meshes, 0, PortraitPitch, useFixedHeadWindow: true), 35, 41, 1, _ => Navy);
 
@@ -191,7 +195,7 @@ internal static class SimPortrait
     }
 
     private static Shot PrepareShot(IReadOnlyList<AvatarSceneGeometry.PosedHeadMesh> meshes, float yaw, float pitch, bool useFixedHeadWindow,
-        bool sharp = false, float roll = 0, (int Left, int Top, int Right, int Bottom)? window = null)
+        bool sharp = false, float roll = 0, (int Left, int Top, int Right, int Bottom)? window = null, bool includeAccessories = false)
     {
         var unrotatedHead = ExtractHeadPoints(meshes);
         var headOrigin = useFixedHeadWindow ? meshes.Select(m => m.HeadOrigin).FirstOrDefault(p => p.HasValue) : null;
@@ -216,7 +220,7 @@ internal static class SimPortrait
                 points[index] = Vector3.Transform(position, view);
                 var normal = mesh.Normals[index];
                 normals[index] = Vector3.TransformNormal(normal, view);
-                if (mesh.OnHead[index]) headPoints.Add(points[index]);
+                if (includeAccessories || mesh.OnHead[index]) headPoints.Add(points[index]);
             }
             foreach (var (a, b, c) in mesh.Faces)
                 triangles.Add(new Triangle(points[a], points[b], points[c],

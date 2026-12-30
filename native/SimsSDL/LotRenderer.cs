@@ -75,8 +75,8 @@ public sealed partial class LotRenderer : IDisposable
         public required List<GPUBuffer?> Buffers { get; init; }
         public required List<int> VertexCounts { get; init; }
         public required CGRect Bounds { get; init; }
-        public float PreviewScale { get; init; }
         public float MaxTurntableSpan { get; init; }
+        public (float Top, float Span) HeadFrame { get; init; }
     }
 
     private sealed record CachedObjectHit(
@@ -433,15 +433,20 @@ public sealed partial class LotRenderer : IDisposable
 
     private const float PreviewTurntableAmplitudeRadians = MathF.PI * 0.25f;
     private const float PreviewTurntablePeriodSeconds = 10f;
+    private const float PortraitPitch = -SimsSimulation.SimPortrait.PortraitPitch * MathF.PI / 180f;
+    private static readonly float PortraitDepth = MathF.Sin(PortraitPitch);
+    private static readonly float PortraitHeight = MathF.Cos(PortraitPitch) / MathF.Cos(MathF.PI / 6f);
     private bool _previewTurntableActive;
+    private bool _previewHead;
     private float _previewTurntableSeconds;
 
     public float PreviewTurntableYaw => _previewTurntableActive
         ? PreviewTurntableAmplitudeRadians * MathF.Sin(MathF.Tau * _previewTurntableSeconds / PreviewTurntablePeriodSeconds)
         : 0f;
 
-    public void AdvancePreviewTurntable(float dtSeconds, bool active)
+    public void AdvancePreviewTurntable(float dtSeconds, bool active, bool head = false)
     {
+        _previewHead = head;
         if (!active)
         {
             _previewTurntableActive = false;
@@ -2804,10 +2809,13 @@ public sealed partial class LotRenderer : IDisposable
         float previewScale,
         float maxProjectedY,
         float centerV,
-        out float maxTurntableSpan)
+        float minY,
+        out float maxTurntableSpan,
+        out (float Top, float Span) headFrame)
     {
         bool hasTurntableBasis = previewScale > 0f && float.IsFinite(previewScale) && float.IsFinite(maxProjectedY) && float.IsFinite(centerV);
         float maxRadius = 0f;
+        float headRadius = 0f, top = float.PositiveInfinity;
         List<GPUBuffer?> result = new(meshes.Count);
         foreach (LotScene.Mesh mesh in meshes)
         {
@@ -2824,6 +2832,9 @@ public sealed partial class LotRenderer : IDisposable
                     float su = v.X - 0.5f;
                     float radius = MathF.Sqrt(su * su + sv * sv);
                     if (radius > maxRadius) maxRadius = radius;
+                    float height = v.Y - .5f * sv;
+                    top = MathF.Min(top, height * PortraitHeight - radius * PortraitDepth);
+                    if (height <= minY + .12f) headRadius = MathF.Max(headRadius, radius);
                     padding = new Vector2(sv, previewScale);
                 }
 
@@ -2840,6 +2851,7 @@ public sealed partial class LotRenderer : IDisposable
         }
 
         maxTurntableSpan = maxRadius * 2f;
+        headFrame = (float.IsFinite(top) ? top : minY, headRadius * 2f);
         return result;
     }
 }

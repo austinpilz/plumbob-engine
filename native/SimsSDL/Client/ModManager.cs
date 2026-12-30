@@ -675,20 +675,9 @@ public static class ModManager
 
     public static void OpenUserModsDirectory(string dataRoot)
     {
-        string dir = UserPacksDirectory(dataRoot);
-        Directory.CreateDirectory(dir);
-        try
-        {
-            if (OperatingSystem.IsMacOS())
-                Process.Start(new ProcessStartInfo("open", dir) { UseShellExecute = false });
-            else if (OperatingSystem.IsWindows())
-                Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true });
-            else
-                Process.Start(new ProcessStartInfo("xdg-open", dir) { UseShellExecute = false });
-        }
-        catch
-        {
-        }
+        string dir = Directory.CreateDirectory(UserPacksDirectory(dataRoot)).FullName;
+        string launcher = OperatingSystem.IsMacOS() ? "open" : OperatingSystem.IsWindows() ? "explorer.exe" : "xdg-open";
+        using var process = Process.Start(new ProcessStartInfo(launcher) { ArgumentList = { dir } });
     }
 
     private static DiscoveredMod InspectPackDirectory(string canonicalDir, bool defaultEnabled, bool forceEnabled = false)

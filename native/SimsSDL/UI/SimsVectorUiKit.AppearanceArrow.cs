@@ -29,14 +29,60 @@ public static partial class SimsVectorUiKit
             return 1 - SmoothStep(-.65f / scale, .65f / scale, Math.Max(front, back));
         }
 
-        const int stride = width * scale * 4;
+        return AppearanceStrip(key, width, height, scale, Coverage);
+    }
+
+    internal const int AppearanceIconSize = 30;
+
+    private static readonly SelectorFace AppearanceFace = new(AppearanceIconSize, AppearanceIconSize, default,
+        default, 0, 0, new(AppearanceIconSize / 2f - 2), default, new(2));
+    private static readonly Lazy<Image> RoundRecess = new(() =>
+        ToOverlayImage(RenderDeboss(AppearanceIconSize, AppearanceIconSize, AppearanceFace.Distance)));
+    internal static Image AppearanceRecess => RoundRecess.Value;
+
+    internal static Image AppearanceButton(string glyph, bool sharp)
+    {
+        int scale = sharp ? 4 : 1;
+        string key = $"appearance-button:{glyph}:{scale}";
+        if (Cache.TryGetValue(key, out var saved)) return ToOverlayImage(saved);
+        int size = glyph == "Nbhd.hanger" ? 22 : 24;
+        var icon = SvgIconRenderer.RenderSingle(glyph, size, size, scale);
+        int inset = (AppearanceIconSize - size) * scale / 2;
+        Vector2 Sample(int x, int y, bool _)
+        {
+            x -= inset;
+            y -= inset;
+            if ((uint)x >= icon.PixelWidth || (uint)y >= icon.PixelHeight) return default;
+            return new(icon.Rgba[(y * icon.PixelWidth + x) * 4 + 3] / 255f, 0);
+        }
+
+        var result = RenderSelector("round", AppearanceFace, glyph, scale, Sample);
+        Cache[key] = result;
+        return ToOverlayImage(result);
+    }
+
+    internal static Image AppearanceIcon(string glyph, bool sharp)
+    {
+        int scale = sharp ? 4 : 1;
+        string key = $"appearance-icon:{glyph}:{scale}";
+        if (Cache.TryGetValue(key, out var saved)) return ToOverlayImage(saved);
+        const int size = AppearanceIconSize;
+        var icon = SvgIconRenderer.RenderSingle(glyph, size, size, scale);
+        float Coverage(float x, float y) => x < 0 || y < 0 ? 0
+            : icon.Rgba[((int)(y * scale) * icon.PixelWidth + (int)(x * scale)) * 4 + 3] / 255f;
+        return AppearanceStrip(key, size, size, scale, Coverage);
+    }
+
+    private static Image AppearanceStrip(string key, int width, int height, int scale, Func<float, float, float> coverage)
+    {
+        int stride = width * scale * 4;
         var pixels = new byte[stride * height * scale * 4];
         ReadOnlySpan<Vector3> colors = [new(204, 211, 216), new(0, 255, 255), new(255), new(118, 124, 161)];
         for (int py = 0; py < height * scale; py++)
         for (int px = 0; px < width * scale; px++)
         {
             float x = (px + .5f) / scale, y = (py + .5f) / scale;
-            float face = Coverage(x, y), shifted = Coverage(x - 1, y - 1);
+            float face = coverage(x, y), shifted = coverage(x - 1, y - 1);
             for (int state = 0; state < 4; state++)
             {
                 float ink = state == 1 ? shifted : face;

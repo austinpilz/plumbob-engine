@@ -33,7 +33,7 @@ public static partial class SimsVectorUiKit
                 : SelectorStrip(content, device, shape, glyph, sharp: true, deboss: deboss);
         }
         else
-            result = ToOverlayImage(RenderSelector(shape, slot, glyph, scale, drawing));
+            result = ToOverlayImage(RenderSelector(shape, SelectorGeometry(shape, slot), glyph, scale, drawing: drawing));
         cache[(shape, glyph, scale)] = result;
         return result;
     }
@@ -466,7 +466,9 @@ public static partial class SimsVectorUiKit
         var baseColor = new Vector3(0, 96, 165) * brightness;
         float end = SmoothStep(4, 11, face.Width - x);
         float shine;
-        if (PluginSelectorFrame.IsFamily(shape))
+        if (shape == "round")
+            shine = (41 + 129 * Bell((nx - ny) / .4f)) * SmoothStep(.25f, 1.15f, -nx - ny) * Bell((d + 2.45f) / .46f);
+        else if (PluginSelectorFrame.IsFamily(shape))
             shine = FamilyReflection(shape, face, x, y);
         else if (shape is "toddler" or "child" or "ageChild" or "ageAdult" or "ageExtra")
         {
@@ -494,11 +496,12 @@ public static partial class SimsVectorUiKit
         return baseColor + new Vector3(shine);
     }
 
-    private static VectorBannerRenderer.RasterImage RenderSelector(string shape, PluginSelectorFrame slot, string glyph, int scale, PluginGlyph? drawing = null)
+    private static VectorBannerRenderer.RasterImage RenderSelector(string shape, SelectorFace face, string glyph, int scale,
+        Func<int, int, bool, Vector2>? sample = null, PluginGlyph? drawing = null)
     {
-        var face = SelectorGeometry(shape, slot);
-        var symbol = new SelectorSymbol(glyph, face, shape == glyph && !PluginSelectorFrame.IsAgeRow(shape), scale, drawing);
-        int width = slot.Width * scale, height = slot.Height * scale;
+        sample ??= new SelectorSymbol(glyph, face, shape == glyph && !PluginSelectorFrame.IsAgeRow(shape), scale, drawing).Sample;
+        int width = face.Width * scale, height = face.Height * scale;
+        int travel = shape == "round" ? 1 : 2;
         var rgba = new byte[width * height * 16];
         Vector3[] ink = [new(204, 211, 216), new(0, 255, 255), new(255), new(93, 154, 198)];
         if (PluginSelectorFrame.IsFamily(glyph) || PluginSelectorFrame.IsPicker(glyph)) ink[3] = new(96, 155, 199);
@@ -517,16 +520,16 @@ public static partial class SimsVectorUiKit
                 if (d * scale > .5f) continue;
                 float alpha = Math.Clamp(.5f - d * scale, 0, 1);
                 var color = d < -7 ? new Vector3(0, 96, 165) : SelectorBevel(face, shape, x, y, d);
-                var mask = symbol.Sample(px, py);
-                float shadow = symbol.Sample(px - scale, py - scale, shadow: true).X;
+                var mask = sample(px, py, false);
+                float shadow = sample(px - scale, py - scale, true).X;
                 for (int state = 0; state < 4; state++)
                 {
-                    int shift = state == 1 ? 2 * scale : 0;
+                    int shift = state == 1 ? travel * scale : 0;
                     if (px + shift >= width || py + shift >= height) continue;
                     float a = alpha;
                     if (shift > 0 && d > -4)
                     {
-                        float clip = face.Distance(x + 2, y + 2);
+                        float clip = face.Distance(x + travel, y + travel);
                         if (shape == "addPerson") clip = Math.Max(clip, (x - y - 59.95f) * .707107f);
                         if (shape == "deletePerson")
                             clip = Math.Max(clip, Vector2.Distance(new(x + 2, y + 2), new(-26.545f, 48.74f)) - 171.869f);
@@ -542,7 +545,7 @@ public static partial class SimsVectorUiKit
                 }
             }
         });
-        return new(width * 4, height, rgba, new(slot.Width * 4, slot.Height));
+        return new(width * 4, height, rgba, new(face.Width * 4, face.Height));
     }
 
     internal static bool SelectorContains(Image strip, CGRect rect, CGPoint point)

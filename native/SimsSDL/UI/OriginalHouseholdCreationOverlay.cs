@@ -8,7 +8,7 @@ using PersonalityMeters = SimsSDL.UI.SimsVectorUiKit.PersonalityMeters;
 
 namespace SimsSDL.UI;
 
-public sealed class OriginalHouseholdCreationOverlay
+public sealed partial class OriginalHouseholdCreationOverlay
 {
     private sealed class Draft
     {
@@ -85,7 +85,7 @@ public sealed class OriginalHouseholdCreationOverlay
         get
         {
             var stage = Sim["preview"];
-            return new(stage.X + 11, stage.Y + 10, stage.Width - 16, stage.Height - 40);
+            return new(stage.X + 59, stage.Y + 45, stage.Width - 112, stage.Height - 75);
         }
     }
 
@@ -173,6 +173,10 @@ public sealed class OriginalHouseholdCreationOverlay
         SimsBitmapFont loadedTooltip = TryLoadFont(content, "UIGraphics/Fonts/variablesans_07.ffn") ?? loaded9;
         _font = loaded10;
         _nameEditor = new(_font, device);
+        _search = new(_font, device, 80);
+        _classic = new(device, _font);
+        _wells = new(content);
+        _smallButton = Upload(device, new SimsBitmap(content.Read(ClassicUi.DialogButtonResource)), true);
         FocusName();
         _tooltipFont = loadedTooltip;
         _captions = new(content, device, _font);
@@ -202,6 +206,13 @@ public sealed class OriginalHouseholdCreationOverlay
 
         PrepareControls(Family, _familyRecesses);
         PrepareControls(SimLayout, _selectorRecesses);
+        foreach (var icon in BrowserIcons)
+        {
+            _buttonSheets[icon.Key] = SimsVectorUiKit.AppearanceButton(icon.Sheet, false);
+            _sharpButtons[icon.Key] = SimsVectorUiKit.AppearanceButton(icon.Sheet, true);
+            _buttonSheets[icon.Sheet] = SimsVectorUiKit.AppearanceIcon(icon.Sheet, false);
+            _sharpButtons[icon.Sheet] = SimsVectorUiKit.AppearanceIcon(icon.Sheet, true);
+        }
 
         void PrepareControls(HouseholdCreationLayout layout, List<DrawItem> recesses)
         {
@@ -232,6 +243,7 @@ public sealed class OriginalHouseholdCreationOverlay
         if (peopleBitmap.Width != size * 4 || peopleBitmap.Height != size)
             throw new ContentError("PeopleTemplate.bmp is not 180×45");
 
+        PrepareWardrobe(content, peopleBitmap);
         byte[] peoplePixels = (byte[])peopleBitmap.Rgba.Clone();
         for (int col = 0; col < 4; col++)
         for (int y = 0; y < height; y++)
@@ -294,7 +306,7 @@ public sealed class OriginalHouseholdCreationOverlay
         (double left, double top, double factor) = Transform(canvas, uiScale);
         double panelWidth = 800.0 * factor;
         double panelHeight = 600.0 * factor;
-        var background = SimsBitmapFont.SharpTextEnabled ? CreationWells.Background
+        var background = Browsing || SimsBitmapFont.SharpTextEnabled ? CreationWells.Background
             : _page == Page.Family ? _familyBackground : _simBackground;
         List<DrawItem> items = [new DrawItem(background, new CGRect(left, top, panelWidth, panelHeight))];
 
@@ -332,6 +344,15 @@ public sealed class OriginalHouseholdCreationOverlay
                 AddPart(_captions.Draw(text, Layout[id], style ?? Layout.Controls[id].LabelStyle!, color ?? DefaultTextColor));
         }
 
+        if (Browsing)
+        {
+            DrawWardrobe(AddPart);
+            previewAfter = items.Count - 1;
+            if (BrowsingHeads) AddPart(_wells.PortraitRim(Stage, SimsBitmapFont.SharpTextEnabled));
+            DrawFavorites(AddPart);
+            if (RolloverTooltip(left, top, factor) is { } wardrobeTip) items.Add(wardrobeTip);
+            return items;
+        }
         if (SimsBitmapFont.SharpTextEnabled)
         {
             foreach (var recess in _page == Page.Family ? _familyRecesses : _selectorRecesses)
@@ -364,6 +385,13 @@ public sealed class OriginalHouseholdCreationOverlay
         foreach (var button in Layout.Buttons)
             AddPart(ClassicUi.Frame(StripFor(button.Sheet), button.Rect, SimButtonFrame(button.Key)));
 
+        if (!familyPage)
+            foreach (var icon in BrowserIcons)
+            {
+                const int pad = SimsVectorUiKit.DebossPadding;
+                AddPart(new(SimsVectorUiKit.AppearanceRecess, icon.Rect.InsetBy(-pad, -pad)));
+                AddPart(ClassicUi.Frame(StripFor(icon.Key), icon.Rect, SimButtonFrame(icon.Key)));
+            }
         Caption("heading", familyPage ? _strings.Family(9, "CREATE A FAMILY") : _strings.Sim(15, "CREATE A SIM"));
         Caption("prompt", familyPage ? _strings.Family(12, "Enter Last Name:") : _strings.Sim(26, "Enter First Name:"));
         if (familyPage)
@@ -473,13 +501,52 @@ public sealed class OriginalHouseholdCreationOverlay
     public void Hover(CGPoint point, CGSize canvas, bool quickTips, float uiScale = 1f)
     {
         (double left, double top, double factor) = Transform(canvas, uiScale);
-        CGPoint logical = new((point.X - left) / factor, (point.Y - top) / factor);
+        HoverLogical(new((point.X - left) / factor, (point.Y - top) / factor), quickTips);
+    }
+
+    private void HoverLogical(CGPoint logical, bool quickTips)
+    {
         static CGPoint LogicalTopCenter(CGRect rect) => new(rect.MidX, rect.MinY - 1);
 
         string? nextTipText = null;
         CGPoint nextTipAnchor = new(logical.X, logical.Y - 1);
 
-        if (_tileButton.Contains(DoneRect, logical))
+        if (Browsing)
+        {
+            _wardrobePointer = logical;
+            _hoveredControl = WardrobeHit(logical);
+            int slot = Array.IndexOf(Slots, _hoveredControl);
+            int star = Array.IndexOf(Stars, _hoveredControl);
+            if (slot >= 0)
+            {
+                int index = _matches[_first + slot];
+                nextTipText = ClassicUi.FitLine(_tooltipFont, Choices[index].Texture, 510);
+                if (_missingThumbnails.Contains(PreviewKey(index))) nextTipText += "\nPreview unavailable.";
+                nextTipAnchor = LogicalTopCenter(Tile(slot));
+            }
+            else if (star >= 0)
+            {
+                nextTipText = FavoriteAction(_matches[_first + star]);
+                nextTipAnchor = LogicalTopCenter(StarRect(Tile(star)));
+            }
+            else if (_hoveredControl == "clear")
+            {
+                nextTipText = "Clear Search";
+                nextTipAnchor = LogicalTopCenter(ClassicUi.SearchClear(SearchContents));
+            }
+            else if (_hoveredControl is "back" or "forward")
+            {
+                nextTipText = _hoveredControl == "back" ? "Previous Page" : "Next Page";
+                nextTipAnchor = LogicalTopCenter(_hoveredControl == "back" ? Back : Forward);
+            }
+        }
+        else if (BrowserIconAt(logical) is { } icon)
+        {
+            _hoveredControl = icon.Key;
+            nextTipText = icon.Caption;
+            nextTipAnchor = LogicalTopCenter(icon.Rect);
+        }
+        else if (_tileButton.Contains(DoneRect, logical))
         {
             _hoveredControl = (_page == Page.Family ? CanFinishFamily : CanFinishSim) ? "done" : null;
         }
@@ -592,8 +659,10 @@ public sealed class OriginalHouseholdCreationOverlay
     public void ClearHover()
     {
         _hoveredControl = null;
+        _wardrobePointer = null;
         _pressedControl = null;
         _nameEditor.CancelDrag();
+        _search.CancelDrag();
         _rolloverTipText = null;
         _rolloverTipStartedAt = null;
     }
@@ -641,6 +710,20 @@ public sealed class OriginalHouseholdCreationOverlay
             new(left + value.MinX * factor, top + value.MinY * factor, value.Width * factor, value.Height * factor);
 
         List<(string Label, CGRect Rect)> items = [];
+        if (Browsing)
+        {
+            items.Add(("Search", Scaled(Search)));
+            foreach (var control in WardrobeControls()) items.Add((control.Label, Scaled(control.Rect)));
+            for (int slot = 0; slot < VisibleCount; slot++)
+            {
+                string label = $"{(BrowsingHeads ? "Head" : "Outfit")} {slot + 1}";
+                items.Add((label, Scaled(Tile(slot))));
+                if (_favoriteError.Length == 0) items.Add(($"Star {label}", Scaled(StarRect(Tile(slot)))));
+            }
+            return items;
+        }
+        if (CanBrowse)
+            foreach (var icon in BrowserIcons) items.Add((icon.Caption, Scaled(icon.Rect)));
         if (_page == Page.Family)
         {
             items.Add((_strings.Control("familyName"), Scaled(NameRect)));
@@ -729,6 +812,12 @@ public sealed class OriginalHouseholdCreationOverlay
         if (Submitting) return false;
         var (left, top, scale) = Transform(canvas);
         CGPoint logical = new((point.X - left) / scale, (point.Y - top) / scale);
+        if (Browsing)
+        {
+            if (!ClassicUi.SearchText(SearchContents).Contains(logical)) return false;
+            _search.Press(logical.X, ClassicUi.SearchText(SearchContents), extend);
+            return true;
+        }
         if (!NameRect.Contains(logical)) return false;
         _error = "";
         if (_field == Field.Bio) FocusName();
@@ -738,17 +827,25 @@ public sealed class OriginalHouseholdCreationOverlay
 
     internal bool DragName(CGPoint point, CGSize canvas, bool release)
     {
-        if (!_nameEditor.Dragging) return false;
+        if (!_nameEditor.Dragging && !_search.Dragging) return false;
         var (left, _, scale) = Transform(canvas);
-        _nameEditor.Drag((point.X - left) / scale, CreationWells.NameText(NameRect), release);
+        if (Browsing) _search.Drag((point.X - left) / scale, ClassicUi.SearchText(SearchContents), release);
+        else _nameEditor.Drag((point.X - left) / scale, CreationWells.NameText(NameRect), release);
         return true;
     }
 
     internal bool NameKey(LiveController.Key key, bool extend, bool shortcut)
     {
-        if (_field == Field.Bio || key is not (LiveController.Key.Left or LiveController.Key.Right or
+        if (!Browsing && _field == Field.Bio || key is not (LiveController.Key.Left or LiveController.Key.Right or
             LiveController.Key.Home or LiveController.Key.End or LiveController.Key.Backspace or LiveController.Key.Delete) &&
             !(shortcut && key is LiveController.Key.Character)) return false;
+        if (Browsing)
+        {
+            string before = _search.Text;
+            _search.Handle(key, extend, shortcut);
+            if (before != _search.Text) FindChoices();
+            return true;
+        }
         _nameEditor.Handle(key, extend, shortcut);
         SetCurrentFieldText(_nameEditor.Text);
         return true;
@@ -759,7 +856,7 @@ public sealed class OriginalHouseholdCreationOverlay
         if (Submitting) return false;
         Hover(point, canvas, quickTips);
         var buttons = Layout.Buttons;
-        if (_hoveredControl == null || _hoveredControl is not ("done" or "cancel") &&
+        if (_hoveredControl == null || !Browsing && _hoveredControl is not ("done" or "cancel" or "wardrobe" or "heads") &&
             (!buttons.Any(b => b.Key == _hoveredControl) || SimButtonFrame(_hoveredControl) == 3))
             return false;
         _pressedControl = _hoveredControl;
@@ -790,6 +887,7 @@ public sealed class OriginalHouseholdCreationOverlay
             "light" => _draft.Skin == "lgt" ? 1 : 0,
             "medium" => _draft.Skin == "med" ? 1 : 0,
             "dark" => _draft.Skin == "drk" ? 1 : 0,
+            "heads" or "wardrobe" => CanBrowse ? 0 : 3,
             "previousHead" or "nextHead" => (_appearanceCatalog?.Heads.Count ?? 0) > 1 ? 0 : 3,
             _ => (_appearanceCatalog?.Bodies.Count ?? 0) > 1 ? 0 : 3,
         };
@@ -809,11 +907,20 @@ public sealed class OriginalHouseholdCreationOverlay
         var rects = new Dictionary<int, CGRect>();
         if (_page == Page.Sim)
         {
-            if (AppearancePreviewRect(canvas, uiScale) is { } rect)
+            if (!_missingPreview && AppearancePreviewRect(canvas, uiScale) is { } rect)
             {
                 rects[0] = rect;
             }
 
+            if (Browsing)
+            {
+                for (int i = 0; i < VisibleCount; i++)
+                {
+                    var tile = Thumbnail(i);
+                    rects[PreviewKey(_matches[_first + i])] = new(left + tile.X * factor, top + tile.Y * factor,
+                        tile.Width * factor, tile.Height * factor);
+                }
+            }
             return rects;
         }
 
@@ -832,7 +939,19 @@ public sealed class OriginalHouseholdCreationOverlay
 
     public IReadOnlyDictionary<int, (string Gender, string Age, string Skin, string HeadChoice, string BodyChoice)> MemberPreviewSelections()
     {
+        if (Browsing && _visibleChoices != null) return _visibleChoices;
         var result = new Dictionary<int, (string Gender, string Age, string Skin, string HeadChoice, string BodyChoice)>();
+        if (Browsing && AppearancePreviewSelection() is { } sim)
+        {
+            for (int i = 0; i < VisibleCount; i++)
+            {
+                int index = _matches[_first + i];
+                result[PreviewKey(index)] = BrowsingHeads
+                    ? (sim.Gender, sim.Age, sim.Skin, Choices[index].Id, sim.BodyChoice)
+                    : (sim.Gender, sim.Age, sim.Skin, sim.HeadChoice, Choices[index].Id);
+            }
+            return _visibleChoices = result;
+        }
         for (int index = 0; index < _members.Count; index++)
         {
             Draft member = _members[index];
@@ -857,11 +976,8 @@ public sealed class OriginalHouseholdCreationOverlay
         }
 
         (double left, double top, double factor) = Transform(canvas, uiScale);
-        return new CGRect(
-            left + FigureRect.MinX * factor,
-            top + FigureRect.MinY * factor,
-            FigureRect.Width * factor,
-            FigureRect.Height * factor);
+        var figure = BrowsingHeads ? Stage.InsetBy(16, 13) : Browsing ? Stage.InsetBy(26, 25) : FigureRect;
+        return new CGRect(left + figure.X * factor, top + figure.Y * factor, figure.Width * factor, figure.Height * factor);
     }
 
     public (string Gender, string Age, string Skin, string HeadChoice, string BodyChoice)? AppearancePreviewSelection()
@@ -871,6 +987,8 @@ public sealed class OriginalHouseholdCreationOverlay
             return null;
         }
 
+        if (BrowsingHeads) headChoice = Choices[_trying].Id;
+        else if (Browsing) bodyChoice = Choices[_trying].Id;
         return (_draft.Female ? "f" : "m", _draft.Age, _draft.Skin, headChoice, bodyChoice);
     }
 
@@ -903,6 +1021,17 @@ public sealed class OriginalHouseholdCreationOverlay
         (double left, double top, double factor) = Transform(canvas, uiScale);
         CGPoint logical = new((point.X - left) / factor, (point.Y - top) / factor);
         _error = "";
+        if (Browsing)
+        {
+            WardrobeClick(logical);
+            return;
+        }
+        if (BrowserIconAt(logical) is { } icon)
+        {
+            PlaySound?.Invoke("ui_click");
+            OpenWardrobe(icon.Key == "heads", previewAppearance);
+            return;
+        }
         if (BeginNamePress(point, canvas, false))
         {
             _nameEditor.CancelDrag();
@@ -1201,6 +1330,20 @@ public sealed class OriginalHouseholdCreationOverlay
 
     public bool Key(string key, System.Action? cancel = null)
     {
+        if (Browsing)
+        {
+            switch (key)
+            {
+                case "\u001b": CloseWardrobe(false); break;
+                case "\r": CloseWardrobe(true); break;
+                case "\uf72c": case "\uf700": PageChoices(-1); break;
+                case "\uf72d": case "\uf701": PageChoices(1); break;
+                default:
+                    if (_search.Insert(key)) FindChoices();
+                    break;
+            }
+            return true;
+        }
         if (key == "\u001b")
         {
             if (SaveExisting != null) { cancel?.Invoke(); return true; }
@@ -1403,8 +1546,11 @@ public sealed class OriginalHouseholdCreationOverlay
         _error = Truncate(message ?? "", 100);
     }
 
-    public void PreviewFailed(string message) =>
-        _error = Truncate(message ?? "", 100);
+    public void PreviewFailed(string message)
+    {
+        if (Browsing) _missingPreview = true;
+        else _error = Truncate(message ?? "", 100);
+    }
 
     private static string Truncate(string value, int maxChars) =>
         value.Length <= maxChars ? value : value[..maxChars];

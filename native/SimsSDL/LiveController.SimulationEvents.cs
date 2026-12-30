@@ -33,19 +33,44 @@ internal sealed partial class LiveController
         Open();
     }
 
+    private void DropPortrait(int key)
+    {
+        _familyPortraits.Remove(key);
+        Renderer.ClearAppearancePreview(key);
+    }
+
     // Must serialize: the simulation host writes every appearancePreview to the shared cas-preview/preview.json file.
     private void SyncFamilyPortraits()
     {
-        if (Ui.HouseholdCreation is not { ShowsFamilyPage: true } creation || Bridge is not { } bridge)
+        var creation = Ui.HouseholdCreation;
+        if (_wardrobePage != null && creation is not { Browsing: true })
         {
-            return;
+            _wardrobePage = null;
+            foreach (int key in _familyPortraits.Keys.Where(k => k < 0).ToArray()) DropPortrait(key);
         }
+        if (creation == null || Bridge is not { } bridge || !creation.ShowsFamilyPage && !creation.Browsing) return;
 
         var wanted = creation.MemberPreviewSelections();
-        foreach (int key in _familyPortraits.Keys.Where(k => !wanted.ContainsKey(k)).ToList())
+        if (creation.Browsing && !ReferenceEquals(wanted, _wardrobePage))
         {
-            _familyPortraits.Remove(key);
-            Renderer.ClearAppearancePreview(key);
+            const long previousPageLimit = 32 * 1024 * 1024;
+            long remaining = previousPageLimit;
+            foreach (int key in _familyPortraits.Keys.Where(k => k < 0).ToArray())
+            {
+                if (wanted.TryGetValue(key, out var item))
+                {
+                    if (item != _familyPortraits[key]) DropPortrait(key);
+                    continue;
+                }
+                long size = Renderer.AppearancePreviewBytes(key);
+                if (_wardrobePage?.ContainsKey(key) == true && size <= remaining) remaining -= size;
+                else DropPortrait(key);
+            }
+            _wardrobePage = wanted;
+        }
+        else if (creation.ShowsFamilyPage)
+        {
+            foreach (int key in _familyPortraits.Keys.Where(k => !wanted.ContainsKey(k)).ToArray()) DropPortrait(key);
         }
 
         if (_pendingHouseholdPreviewRequest is not null || _pendingHouseholdAppearanceRequest is not null)
@@ -53,11 +78,9 @@ internal sealed partial class LiveController
             return;
         }
 
-        foreach (var (key, selection) in wanted.OrderBy(static kv => kv.Key))
+        foreach (var (key, selection) in wanted)
         {
-            string sig = Signature(selection);
-            if (_familyPortraits.TryGetValue(key, out string? existing)
-                && string.Equals(existing, sig, StringComparison.Ordinal))
+            if (_familyPortraits.TryGetValue(key, out var existing) && existing == selection)
             {
                 continue;
             }
@@ -73,24 +96,22 @@ internal sealed partial class LiveController
                         ["skin"] = selection.Skin,
                         ["headChoice"] = selection.HeadChoice,
                         ["bodyChoice"] = selection.BodyChoice,
-                        ["portrait"] = true,
+                        ["portrait"] = key > 0,
+                        ["headTile"] = creation.BrowsingHeads,
                     });
                 _pendingHouseholdPreviewKey = key;
-                _pendingHouseholdPreviewSignature = sig;
+                _pendingHouseholdSelection = selection;
             }
             catch (Exception error)
             {
-                _familyPortraits[key] = sig;
+                _familyPortraits[key] = selection;
+                creation.ThumbnailLoaded(key, false);
                 Log($"Family member preview: {error}");
             }
 
             break;
         }
     }
-
-    private static string Signature(
-        (string Gender, string Age, string Skin, string HeadChoice, string BodyChoice) selection) =>
-        $"{selection.Gender}|{selection.Age}|{selection.Skin}|{selection.HeadChoice}|{selection.BodyChoice}";
 
     private void ChooseGenericSimsCallPerson(int personRecordIndex)
     {

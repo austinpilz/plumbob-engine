@@ -731,6 +731,7 @@ internal sealed partial class LiveController
                     ["bodyChoice"] = body,
                 });
             _pendingHouseholdPreviewKey = 0;
+            _pendingHouseholdSelection = (gender, age, skin, head, body);
         }
         catch (Exception error)
         {
@@ -898,6 +899,7 @@ internal sealed partial class LiveController
 
         var creation = new OriginalHouseholdCreationOverlay(Content, Ui.Device, _clientPlugins?.CreationAgeButton(Content.Language.Code));
         var weakSelf = new WeakReference<LiveController>(this);
+        creation.FavoritesPath = Path.Combine(Options.DataRoot ?? Workspace, "runtime", "profiles", Options.Profile, "Settings", "wardrobe.txt");
         creation.PlaySound = name =>
         {
             if (weakSelf.TryGetTarget(out var self))
@@ -1979,7 +1981,11 @@ internal sealed partial class LiveController
             int key = _pendingHouseholdPreviewKey;
             if (key == 0)
             {
-                if (Ui.HouseholdCreation is { ShowsFamilyPage: false } creation)
+                if (Ui.HouseholdCreation is not { ShowsFamilyPage: false } creation)
+                {
+                    Renderer.ClearAppearancePreview(key: 0);
+                }
+                else if (creation.AppearancePreviewSelection() is { } current && current == _pendingHouseholdSelection)
                 {
                     try
                     {
@@ -1990,23 +1996,21 @@ internal sealed partial class LiveController
                         creation.PreviewFailed($"The Sim preview could not be loaded: {error.Message}");
                     }
                 }
-                else
-                {
-                    Renderer.ClearAppearancePreview(key: 0);
-                }
             }
-            else if (Ui.HouseholdCreation?.MemberPreviewSelections() is { } selections
+            else if (Ui.HouseholdCreation is { } editor && (key > 0 ? editor.ShowsFamilyPage : editor.Browsing)
+                && editor.MemberPreviewSelections() is { } selections
                 && selections.TryGetValue(key, out var memberSelection)
-                && string.Equals(Signature(memberSelection), _pendingHouseholdPreviewSignature, StringComparison.Ordinal))
+                && memberSelection == _pendingHouseholdSelection)
             {
-                // Record signature before loading so failed previews are not retried every frame.
-                _familyPortraits[key] = _pendingHouseholdPreviewSignature;
+                _familyPortraits[key] = memberSelection;
                 try
                 {
                     LoadAppearancePreview(evt, key);
+                    editor.ThumbnailLoaded(key, true);
                 }
                 catch (Exception error)
                 {
+                    editor.ThumbnailLoaded(key, false);
                     Log($"Family member preview: {error}");
                 }
             }

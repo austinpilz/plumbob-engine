@@ -2,6 +2,20 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.11.2] - 2026-12-30
+
+### Create a Sim
+
+- Open **Heads** or **Wardrobe** beside the Sim to browse a page of previews at a time. Try on a look, search by name or star your favorites to find them again later.
+- Choose **Cancel** to keep your original look. Your starred favorites stay saved.
+
+### Building and custom content
+
+- Pick up a piece of furniture in Buy Mode and switch floors to place it upstairs or downstairs.
+- Fixed wallpaper changing color when different wall patterns shared the same artwork number.
+- Installed game archives with duplicate filenames now load the first matching file. Custom packs still flag duplicates.
+- **Open Mods Folder** now handles paths with spaces and shows an error if the folder can’t be opened.
+
 ## [0.11.1] - 2026-12-29
 
 ### Family Recipes

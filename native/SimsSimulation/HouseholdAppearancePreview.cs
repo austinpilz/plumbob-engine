@@ -35,9 +35,9 @@ internal static class HouseholdAppearancePreview
         internal sealed record MeshEntry(int Texture, int ObjectID, float Depth, PreviewVertex[] Vertices, int Layer);
     }
 
-    internal static XPerson CreatePreviewPerson(string game, ObjectRegistry registry, string gender, string age, string skin, string headChoice, string bodyChoice, AgeCreation? ages = null)
+    internal static XPerson CreatePreviewPerson(string game, ObjectRegistry registry, string gender, string age, string skin, string headChoice, string bodyChoice, AgeCreation? ages = null, AppearanceCatalog? catalog = null)
     {
-        var catalog = HouseholdAppearance.Catalog(game, registry, gender, age, skin, ages);
+        catalog ??= HouseholdAppearance.Catalog(game, registry, gender, age, skin, ages);
         var body = catalog.Bodies.SingleOrDefault(choice => string.Equals(choice.Id, bodyChoice, StringComparison.OrdinalIgnoreCase))
             ?? throw new ArgumentException("Selected clothing is not available for this Sim's gender, age and skin");
         var head = catalog.Heads.SingleOrDefault(choice => string.Equals(choice.Id, headChoice, StringComparison.OrdinalIgnoreCase))
@@ -87,14 +87,15 @@ internal static class HouseholdAppearancePreview
         return person;
     }
 
-    internal static object Export(string session, string game, ObjectRegistry registry, string gender, string age, string skin, string headChoice, string bodyChoice, bool portrait = false, AgeCreation? ages = null)
+    internal static object Export(string session, string game, ObjectRegistry registry, string gender, string age, string skin, string headChoice, string bodyChoice, bool portrait = false, AgeCreation? ages = null, AppearanceCatalog? catalog = null, bool headTile = false)
     {
-        var person = CreatePreviewPerson(game, registry, gender, age, skin, headChoice, bodyChoice, ages);
+        var person = CreatePreviewPerson(game, registry, gender, age, skin, headChoice, bodyChoice, ages, catalog);
         var geometry = AvatarSceneGeometry.For(game, registry);
-        if (portrait)
+        if (portrait || headTile)
         {
             var headMeshes = geometry.BuildHeadMeshes(person, 1, 0, (_, _) => 0, new LotCamera(0, 128, 128));
-            return WritePortrait(session, SimPortrait.FaceBitmap(headMeshes));
+            return headTile ? WritePortrait(session, SimPortrait.HeadTile(headMeshes), SimPortrait.SharpScale)
+                : WritePortrait(session, SimPortrait.FaceBitmap(headMeshes));
         }
         var nativeParts = geometry.Build(person, 1, 0, (_, _) => 0, new LotCamera(0, 128, 128));
         if (nativeParts.Count == 0 || nativeParts.Sum(part => part.Vertices.Length) > 250_000)
@@ -166,11 +167,11 @@ internal static class HouseholdAppearancePreview
         return EmitPreview(session, textures.ToArray(), textureBytesList.ToArray(), meshes.ToArray(), scale, maxY, centerV);
     }
 
-    private static object WritePortrait(string session, byte[] bitmap)
+    private static object WritePortrait(string session, byte[] bitmap, int scale = 1)
     {
         var hash = Convert.ToHexString(SHA256.HashData(bitmap));
         var file = $"textures/{hash}.bmp";
-        var texture = new PreviewTexture(file, 35, 41, "bmp");
+        var texture = new PreviewTexture(file, 35 * scale, 41 * scale, "bmp");
         var vertices = new[]
         {
             new PreviewVertex(0.075f, 0.05f, 0.5f, 0, 0, 0, 0, 1),

@@ -1989,7 +1989,7 @@ internal static unsafe partial class Program
                             && !live.Ui.IsModalDialogBlocking
                             && (live.Ui.HouseholdCreation is { ShowsFamilyPage: false }
                                 || live.Ui.OutfitPicker is not null);
-                        renderer.AdvancePreviewTurntable((float)dtSeconds, turntableActive);
+                        renderer.AdvancePreviewTurntable((float)dtSeconds, turntableActive, live.Ui.HouseholdCreation is { BrowsingHeads: true });
                         try
                         {
                             if (curtainStep == LotCurtainStep.WarmScene)

@@ -195,18 +195,28 @@ public sealed partial class LotRenderer
         SDL_BindGPUGraphicsPipeline(pass, GPU.Pipeline(GPUContext.Program.Avatar, GPUContext.DepthMode.Mesh, sampleCount));
 
         Vector4 drawRect;
-        float turntableYaw = 0f;
-        if (preview.Buffers.Count > 1)
+        float turntableYaw = key == 0 ? PreviewTurntableYaw : 0f;
+        bool portrait = key == 0 && _previewHead;
+        if (key < 0 && preview.Buffers.Count > 1)
+        {
+            var bounds = preview.Bounds;
+            float scale = MathF.Min(rect.Z / MathF.Max((float)bounds.Width, .001f), rect.W / MathF.Max((float)bounds.Height, .001f));
+            drawRect = new(rect.X + rect.Z * .5f - (float)bounds.MidX * scale,
+                rect.Y + rect.W * .5f - (float)bounds.MidY * scale, scale, scale);
+        }
+        else if (portrait)
+        {
+            float scale = MathF.Min(rect.Z / MathF.Max(.21f, preview.HeadFrame.Span * 1.12f), rect.W / .35f);
+            drawRect = new(rect.X + (rect.Z - scale) * .5f,
+                rect.Y + rect.W * .09f - preview.HeadFrame.Top * scale, scale, scale);
+        }
+        else if (preview.Buffers.Count > 1)
         {
             float widthSpan = key == 0 && _previewTurntableActive && preview.MaxTurntableSpan > 0f
                 ? preview.MaxTurntableSpan
                 : (float)preview.Bounds.Width;
             float scale = MathF.Min(rect.Z / MathF.Max(widthSpan, 0.001f), rect.W);
             drawRect = new Vector4(rect.X + rect.Z * 0.5f - scale * 0.5f, rect.Y + rect.W - scale, scale, scale);
-            if (key == 0 && _previewTurntableActive)
-            {
-                turntableYaw = PreviewTurntableYaw;
-            }
         }
         else
         {
@@ -231,7 +241,7 @@ public sealed partial class LotRenderer
 
             var transform = new Quad(drawRect, canvas)
             {
-                DepthInterval = new Vector4(0f, turntableYaw, 0f, 0f),
+                DepthInterval = new Vector4(0f, turntableYaw, portrait ? PortraitHeight : 0f, portrait ? PortraitDepth : 0f),
             };
             SDL_PushGPUVertexUniformData(command, 0, (nint)(&transform), (uint)sizeof(Quad));
             SDL_DrawGPUPrimitives(pass, (uint)preview.VertexCounts[index], 1, 0, 0);

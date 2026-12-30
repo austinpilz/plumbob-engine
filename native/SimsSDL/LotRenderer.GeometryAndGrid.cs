@@ -1603,17 +1603,23 @@ public sealed partial class LotRenderer
             preview.PreviewScale,
             preview.MaxProjectedY,
             preview.CenterV,
-            out float maxTurntableSpan);
+            minY,
+            out float maxTurntableSpan,
+            out var headFrame);
         _previews[key] = new PreviewMeshes
         {
             Textures = meshTextures,
             Buffers = buffers,
             VertexCounts = vertexCounts,
             Bounds = bounds,
-            PreviewScale = preview.PreviewScale,
             MaxTurntableSpan = MathF.Max((float)bounds.Width, maxTurntableSpan),
+            HeadFrame = headFrame,
         };
     }
+
+    internal long AppearancePreviewBytes(int key) => _previews.TryGetValue(key, out var preview)
+        ? preview.Buffers.Sum(buffer => buffer?.ByteSize ?? 0L) + preview.Textures.Distinct().Sum(texture => texture.ByteSize)
+        : 0L;
 
     public void ClearAppearancePreview(int? key = null)
     {

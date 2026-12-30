@@ -128,6 +128,12 @@ internal sealed partial class LiveController
             return;
         }
 
+        if (Ui.GameDialog == null && Ui.HouseholdCreation is { Browsing: true } wardrobe)
+        {
+            wardrobe.PageChoices(-Math.Sign(notches));
+            return;
+        }
+
         if (!HasBlockingDialog && Ui.ModsOverlay is { } modsWheelOverlay)
         {
             modsWheelOverlay.ScrollWheel(notches);
