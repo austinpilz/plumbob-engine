@@ -11,7 +11,9 @@ public sealed class FARArchive
 
     public IReadOnlyDictionary<string, Entry> Entries { get; }
 
-    public FARArchive(string filePath)
+    public FARArchive(string filePath) : this(filePath, installed: false) { }
+
+    internal FARArchive(string filePath, bool installed)
     {
         ArgumentException.ThrowIfNullOrEmpty(filePath);
         string fullPath = Path.GetFullPath(filePath);
@@ -40,7 +42,7 @@ public sealed class FARArchive
 
         var manifestBytes = new byte[(int)manifestSizeLong];
         ReadExact(handle, manifestU32, manifestBytes);
-        Entries = ParseManifest(new SimsBinaryReader(manifestBytes), (int)manifestU32);
+        Entries = ParseManifest(new SimsBinaryReader(manifestBytes), (int)manifestU32, installed);
         _filePath = fullPath;
     }
 
@@ -60,10 +62,10 @@ public sealed class FARArchive
         reader.Offset = manifest;
 
         _data = data;
-        Entries = ParseManifest(reader, manifest);
+        Entries = ParseManifest(reader, manifest, installed: false);
     }
 
-    private static Dictionary<string, Entry> ParseManifest(SimsBinaryReader reader, int manifest)
+    private static Dictionary<string, Entry> ParseManifest(SimsBinaryReader reader, int manifest, bool installed)
     {
         uint countU32 = reader.UInt32();
         if (countU32 > (uint)((reader.Data.Length - reader.Offset) / 17))
@@ -92,10 +94,8 @@ public sealed class FARArchive
 
             string name = SimsEngine.Formats.FarArchive.NormalizeEntryName(Encoding.ASCII.GetString(nameBytes));
             string key = ResourceKey(name);
-            if (result.ContainsKey(key))
+            if (!result.TryAdd(key, new Entry(name, (int)offsetU32, (int)sizeU32)) && !installed)
                 throw new ContentError($"Duplicate FAR entry: {name}");
-
-            result[key] = new Entry(name, (int)offsetU32, (int)sizeU32);
         }
 
         return result;

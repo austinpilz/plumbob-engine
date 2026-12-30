@@ -17,6 +17,8 @@ namespace SimsSimulation;
 internal sealed partial class SimulationServer
 {
 
+    private (ObjectRegistry Registry, AppearanceCatalog Catalog)? _previewCatalog;
+
     internal Action<string, SimPortrait.PieHeadRenderer>? DirectPieHeadSink { get; set; }
 
     private List<AvatarSceneGeometry.PosedHeadMesh> PieHeadMeshes()
@@ -1130,6 +1132,7 @@ internal sealed partial class SimulationServer
                 var age = request.GetProperty("age").GetString()!;
                 var skin = request.GetProperty("skin").GetString()!;
                 var catalog = HouseholdAppearance.Catalog(game, reg, gender, age, skin, plugins?.AgeCreation);
+                _previewCatalog = (reg, catalog);
                 result = catalog;
                 break;
             }
@@ -1142,7 +1145,10 @@ internal sealed partial class SimulationServer
                 var headChoice = request.GetProperty("headChoice").GetString()!;
                 var bodyChoice = request.GetProperty("bodyChoice").GetString()!;
                 var portrait = request.TryGetProperty("portrait", out var portraitProp) && portraitProp.ValueKind is JsonValueKind.True;
-                result = HouseholdAppearancePreview.Export(session, game, reg, gender, age, skin, headChoice, bodyChoice, portrait, plugins?.AgeCreation);
+                var catalog = _previewCatalog is { } last && last.Registry == reg && last.Catalog.Gender == gender
+                    && last.Catalog.Age == age && last.Catalog.Skin == skin ? last.Catalog : null;
+                bool headTile = request.TryGetProperty("headTile", out var tile) && tile.ValueKind == JsonValueKind.True;
+                result = HouseholdAppearancePreview.Export(session, game, reg, gender, age, skin, headChoice, bodyChoice, portrait, plugins?.AgeCreation, catalog, headTile);
                 break;
             }
             case "createHousehold":

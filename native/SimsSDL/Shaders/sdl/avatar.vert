@@ -18,7 +18,8 @@ void main() {
     vec3 pos = vertex.position.xyz;
     vec3 nrm = vertex.normal.xyz;
     float yaw = quad.depthInterval.y;
-    if (yaw != 0.0 && vertex.padding.y > 0.0) {
+    bool portrait = quad.depthInterval.z > 0.0;
+    if ((yaw != 0.0 || portrait) && vertex.padding.y > 0.0) {
         float c = cos(yaw);
         float s = sin(yaw);
         float su = pos.x - 0.5;
@@ -27,7 +28,8 @@ void main() {
         float svRot = sv * c + su * s;
         float dv = (svRot - sv) / (32.0 * vertex.padding.y);
         pos.x = 0.5 + suRot;
-        pos.y += 0.5 * (svRot - sv);
+        pos.y = portrait ? (pos.y - 0.5 * sv) * quad.depthInterval.z + svRot * quad.depthInterval.w
+                         : pos.y + 0.5 * (svRot - sv);
         pos.z = clamp(pos.z - dv * 0.003, 0.001, 0.999);
         nrm = vec3(nrm.x * c - nrm.z * s, nrm.y, nrm.z * c + nrm.x * s);
     }

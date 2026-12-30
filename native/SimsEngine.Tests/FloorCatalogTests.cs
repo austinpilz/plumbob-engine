@@ -187,13 +187,16 @@ public sealed class FloorCatalogTests
                     ("SPR#", 4096, BuildSolidWallSpr1(64, paltId: 1, colorIndex: 1)),
                     ("SPR#", 4097, BuildSolidWallSpr1(64, paltId: 1, colorIndex: 1)),
                     ("SPR#", 4098, BuildSolidWallSpr1(64, paltId: 1, colorIndex: 1))));
-            File.WriteAllBytes(
-                Path.Combine(wallsDir, "green.wll"),
+            void WriteWallpaper(string name, byte[] palette) => File.WriteAllBytes(
+                Path.Combine(wallsDir, name),
                 ChunkBuilder.File(
-                    ("PALT", 1537, greenPalt),
+                    ("PALT", 1537, palette),
                     ("SPR#", 1, BuildSolidWallSpr1(4, paltId: 1537, colorIndex: 1)),
                     ("SPR#", 1793, BuildSolidWallSpr1(4, paltId: 1537, colorIndex: 1)),
                     ("SPR#", 2049, BuildSolidWallSpr1(4, paltId: 1537, colorIndex: 1))));
+
+            WriteWallpaper("green.wll", greenPalt);
+            WriteWallpaper("brick.wll", basePalt);
 
             var arr2 = new byte[64 * 64 * 8];
             var arr12 = new byte[64 * 64 * 14];
@@ -275,6 +278,21 @@ public sealed class FloorCatalogTests
             Assert.StartsWith("wall-500-", tex500File);
             var rgba500 = File.ReadAllBytes(Path.Combine(sceneDir, tex500File));
             Assert.Contains(Enumerable.Range(0, rgba500.Length / 4), p => rgba500[p * 4 + 3] > 0 && rgba500[p * 4] == 200);
+
+            var remapped = SceneExporter.WriteLotMaterialMap(lot, ResourceType.Parse("WALm"), "mLAW",
+                new Dictionary<ushort, string> { [275] = "brick.wll" });
+            var nextPath = SceneExporter.Export(remapped, new SimulationWorld { ObjectRegistry = registry },
+                registry, gameRoot, sceneDir, house: 2, revision: 2, wallMode: "up");
+            using var next = JsonDocument.Parse(File.ReadAllText(nextPath));
+            var nextTextures = next.RootElement.GetProperty("textures").EnumerateArray()
+                .Select(t => t.GetProperty("file").GetString()!).ToHashSet();
+            var greenFiles = textures.Select(t => t.GetProperty("file").GetString()!)
+                .Where(f => f.StartsWith("wall-275-", StringComparison.Ordinal)).ToArray();
+            Assert.Contains(tex275File, greenFiles);
+            Assert.Equal(greenFiles.Length, nextTextures.Count(f => f.StartsWith("wall-275-", StringComparison.Ordinal)));
+            Assert.Empty(greenFiles.Intersect(nextTextures));
+            Assert.Contains(tex500File, nextTextures);
+            Assert.Equal(rgba275, File.ReadAllBytes(Path.Combine(sceneDir, tex275File)));
         }
         finally
         {

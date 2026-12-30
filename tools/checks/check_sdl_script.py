@@ -1092,6 +1092,196 @@ flows = {
         shot {shots}/sharp-faces-7-relationships.png
         quit
     """,
+    "wardrobe": """
+        autodismiss
+        waitfor neighborhood
+        waitfor quiet
+        control vacant lot 10
+        waitfor picker 120
+        control Create New Family
+        waitfor creation 900
+        waitfor quiet
+        control Enter Last Name
+        type Tester
+        control Add a New Sim
+        waitfor preview 300
+        control First Name
+        type Ann
+        control Female
+        waitfor preview 300
+        move 5 5
+        shot {shots}/wardrobe-entry.png
+        control Wardrobe
+        waitfor preview 900
+        shot {shots}/wardrobe-grid.png
+        control Favorites
+        move 5 5
+        shot {shots}/wardrobe-empty.png
+        control All Outfits
+        waitfor preview 900
+        control Next Page
+        waitfor preview 900
+        control Previous Page
+        waitfor preview 12
+        control Next Page
+        waitfor preview 12
+        hover Star Outfit 4
+        wait 65
+        shot {shots}/wardrobe-star.png
+        control Star Outfit 4
+        move 5 5
+        shot {shots}/wardrobe-marked.png
+        control Outfit 4
+        waitfor preview 300
+        control Favorites
+        waitfor preview 300
+        shot {shots}/wardrobe-favorite.png
+        key escape
+        waitfor preview 300
+        shot {shots}/wardrobe-cancel.png
+        control Wardrobe
+        control Favorites
+        waitfor preview 300
+        control Outfit 1
+        waitfor preview 300
+        control All Outfits
+        type b00
+        waitfor preview 900
+        shot {shots}/wardrobe-search.png
+        type nonexistent
+        waitfor preview 300
+        shot {shots}/wardrobe-no-results.png
+        control Clear Search
+        waitfor preview 900
+        shot {shots}/wardrobe-selected.png
+        control OK
+        waitfor preview 300
+        shot {shots}/wardrobe-accepted.png
+        control Heads
+        waitfor preview 900
+        shot {shots}/wardrobe-heads.png
+        control Head 10
+        waitfor preview 300
+        move 5 5
+        shot {shots}/wardrobe-hat.png
+        hover Head 5
+        wait 65
+        shot {shots}/wardrobe-head-tip.png
+        control Head 4
+        waitfor preview 300
+        control Add Favorite
+        control Favorites
+        waitfor preview 300
+        shot {shots}/wardrobe-head-favorite.png
+        key escape
+        waitfor preview 300
+        shot {shots}/wardrobe-head-cancel.png
+        control Heads
+        control Favorites
+        waitfor preview 300
+        control Head 1
+        waitfor preview 300
+        control OK
+        waitfor preview 300
+        shot {shots}/wardrobe-head-accepted.png
+        control Child
+        waitfor preview 300
+        control Heads
+        waitfor preview 900
+        move 5 5
+        shot {shots}/wardrobe-child-heads.png
+        control Cancel
+        control Wardrobe
+        waitfor preview 900
+        move 5 5
+        shot {shots}/wardrobe-child-outfits.png
+        quit
+    """,
+    "move-between-floors": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key f2
+        waitfor catalog
+        key end
+        key end
+        centre 132
+        wait 40
+        objects chair
+        clickobject 198
+        move 600 320
+        waitfor placement 300
+        shot {shots}/move-downstairs.png
+        key pageup
+        wait 45
+        waitfor scene 600
+        centerground 23 24
+        wait 15
+        moveground 23 24
+        wait 30
+        shot {shots}/move-upstairs.png
+        waitfor placement valid 120
+        clickgroundcenter 23 24
+        waitfor noheld 300
+        waitfor canundo 300
+        waitfor scene 600
+        asserttile 23 24 2 contains 198
+        move 40 40
+        wait 15
+        shot {shots}/move-placed.png
+        clickobject 198
+        control Ground floor
+        wait 45
+        waitfor scene 600
+        centerground 32 35
+        wait 15
+        moveground 32 35
+        wait 25
+        shot {shots}/move-back-preview.png
+        waitfor placement valid 180
+        clickgroundcenter 32 35
+        waitfor noheld 300
+        asserttile 32 35 1 contains 198
+        waitfor scene 600
+        move 40 40
+        wait 15
+        shot {shots}/move-returned.png
+        quit
+    """,
+    "seasons-wallpaper": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        cheat set_hour 13
+        cheat season autumn 4
+        cheat weather clear
+        waitfor quiet
+        key f3
+        wait 25
+        control Walls up
+        zoom medium
+        wait 30
+        control Wallpaper patterns
+        waitfor catalog 120
+        wait 20
+        click 993 924
+        wait 10
+        hold shift
+        click 545 263
+        waitfor built 300
+        wait 20
+        click 965 279
+        hold none
+        waitfor built 300
+        wait 30
+        move 60 150
+        shot {shots}/wallpaper-autumn.png
+        cheat season summer 4
+        cheat weather clear
+        wait 55
+        shot {shots}/wallpaper-summer.png
+        quit
+    """,
     "sharp-faces-off": """
         autodismiss
         waitfor lot
@@ -7357,6 +7547,7 @@ flows = {
     """,
 }
 
+flows["wardrobe-bitmap"] = flows["wardrobe"].replace("/wardrobe-", "/wardrobe-bitmap-")
 flows["neighborhood-picker-bitmap"] = flows["neighborhood-picker"].replace("towns-", "towns-bitmap-")
 flows["ui-large"] = flows["ui-small"].replace("small-", "large-")
 
@@ -7389,7 +7580,7 @@ def run(name, work):
             return "trust timed out after 30s"
         if trust.returncode != 0:
             return f"trust failed: {trust.stderr[-400:]}"
-    if name in ("grass3d", "upper-grid", "rain-road-edge", "rain-road-edge-lit", "winter-clothing", "winter-road-edge", "shadow-stability", "autumn-neighbors", "lot-surroundings", "contact-shadows", "seasons-forecast", "view-lighting-seasons", "seasons-rink-buy", "tso-objects", "snowman-build", "snow-angel"):
+    if name in ("grass3d", "upper-grid", "seasons-wallpaper", "rain-road-edge", "rain-road-edge-lit", "winter-clothing", "winter-road-edge", "shadow-stability", "autumn-neighbors", "lot-surroundings", "contact-shadows", "seasons-forecast", "view-lighting-seasons", "seasons-rink-buy", "tso-objects", "snowman-build", "snow-angel"):
         packs = work / "packs"
         shutil.copytree(root / "packs/seasons", packs / "seasons")
         config = packs / "seasons/plugin/seasons.json"
@@ -7507,11 +7698,11 @@ quit
     before = {path: path.stat().st_mtime_ns for path in expected if path.exists()}
     started = time.time()
     start = ["--neighborhood", "1"] if name in ("generations-create-toddler", "generations-create-elder", "pet-refill", "studio-music", "create-family", "neighborhood-cursors", "neighborhood-picker", "neighborhood-picker-bitmap", "import-family", "pets", "old-town-save", "rollover", "map-switch", "select-family-credits") else ["--house", "99" if name == "wave7-cloud-lot" else ("7" if name in ("fence-faces", "tutorial-flash", "depth", "ground-walk", "walk-frames", "winter-clothing", "contact-shadows", "snowman-build", "snow-angel", "seasons-rink-buy") else "5")]
-    if name == "family-bin-move-in":
+    if name in ("family-bin-move-in", "wardrobe", "wardrobe-bitmap"):
         start = ["--neighborhood", "1"]
-    if name == "upper-grid":
+    if name in ("upper-grid", "seasons-wallpaper"):
         start = ["--house", "7"]
-    if name in ("sim-shading", "vehicle-lights", "vehicle-shadows", "vehicle-carpool", "upper-grid", "indoor-lamp"):
+    if name in ("sim-shading", "vehicle-lights", "vehicle-shadows", "vehicle-carpool", "upper-grid", "seasons-wallpaper", "indoor-lamp"):
         start += ["--width", "1280", "--height", "958"]
     if name == "cutaway-corner":
         start = ["--house", "6", "--zoom", "near"]
@@ -7523,10 +7714,12 @@ quit
         start += ["--width", "1160", "--height", "820"]
     if name == "neighborhood-picker-bitmap":
         start += ["--scale", "1.65"]
-    if name in ("sharp-faces-off", "neighborhood-picker-bitmap"):
+    if name == "wardrobe-bitmap":
+        start += ["--width", "960", "--height", "720", "--scale", "1.65"]
+    if name in ("sharp-faces-off", "neighborhood-picker-bitmap", "wardrobe-bitmap"):
         settings = data / "Settings"
         settings.mkdir(parents=True, exist_ok=True)
-        (settings / "options.json").write_text((root / "Settings/options.json").read_text().replace('"sharpText":true', '"sharpText":false'))
+        (settings / "options.json").write_text(json.dumps({"sharpText": False}))
     if name == "mystery-man":
         settings = data / "Settings/options.json"
         settings.parent.mkdir(parents=True, exist_ok=True)
@@ -7543,6 +7736,8 @@ quit
         start += ["--width","1280","--height","958","--scale", "1.65" if name == "ui-small" else "3.1"]
     check_audio = name in ("generations-pregnancy", "generations-try-baby", "generations-expecting", "create-family", "studio-music", "lot-ambience")
     flow_env = env | {"SDL_AUDIO_DRIVER": "dummy"} if check_audio else env
+    if name == "move-between-floors":
+        flow_env = flow_env | {"SIMS_NATIVE_TEST_FIXTURE": "1"}
     if name == "create-family":
         flow_env["SIMS_LOG_AUDIO"] = "1"
     if name in ("lot-surroundings", "autumn-neighbors"):
@@ -7636,6 +7831,14 @@ quit
         blocked = ImageChops.subtract(unshadowed, front.resize(unshadowed.size))
         if sum(blocked.crop((180, 335, 225, 355)).histogram()[15:]) < 200:
             return "The trash can did not block the headlight beam"
+    if name == "seasons-wallpaper":
+        from PIL import Image
+        for season in ("summer", "autumn"):
+            with Image.open(shots / f"wallpaper-{season}.png") as frame:
+                for room, x, y in (("kitchen", 475, 284), ("bedroom", 1060, 315)):
+                    red, green, blue = frame.getpixel((x * frame.width // 1280, y * frame.height // 958))[:3]
+                    if green < 1.4 * max(red, blue) or green < 50:
+                        return f"{season} {room} wallpaper lost its green color ({red}, {green}, {blue})"
     if name == "upper-grid":
         from PIL import Image
         with Image.open(shots / "grid-upper.png") as frame:

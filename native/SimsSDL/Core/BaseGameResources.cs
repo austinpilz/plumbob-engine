@@ -9,7 +9,7 @@ internal sealed class BaseGameResources(string canonicalRoot)
         private FARArchive? _archive;
         public string FilePath { get; } = file;
         public string Key { get; } = key;
-        public FARArchive Archive => _archive ??= new FARArchive(FilePath);
+        public FARArchive Archive => _archive ??= new FARArchive(FilePath, installed: true);
     }
 
     private Resource[]? _files;

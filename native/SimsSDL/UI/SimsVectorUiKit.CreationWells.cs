@@ -88,20 +88,25 @@ public static partial class SimsVectorUiKit
             return pixels;
         }
 
-        private static void DrawStage(byte[] pixels, int width, int height)
+        private static float StageEdge(float x, float y, int width, int height)
         {
             float halfWidth = (width - 28.7f) / 2, halfHeight = (height - 29.65f) / 2;
+            return SdRoundedBox4(x, y, 13.8f + halfWidth, 16 + halfHeight, halfWidth, halfHeight, 9, 9, 9, 9);
+        }
+
+        private static void DrawStage(byte[] pixels, int width, int height)
+        {
             Parallel.For(15 * Scale, (height - 13) * Scale, py =>
             {
                 float y = (py + .5f) / Scale;
-                float t = (y - 16) / (2 * halfHeight);
+                float t = (y - 16) / (height - 29.65f);
                 var color = new Vector3(55.1f, 68.6f, 125.2f) - new Vector3(45.5f, 58.8f, 49.8f) * t
                     + new Vector3(36.6f, 31.3f, 18.3f) * MathF.Exp(-8 * t);
                 var rim = Vector3.Lerp(new(138, 141, 171), new(42, 42, 98), t);
                 for (int px = 13 * Scale; px < (width - 14) * Scale; px++)
                 {
                     float x = (px + .5f) / Scale;
-                    float d = SdRoundedBox4(x, y, 13.8f + halfWidth, 16 + halfHeight, halfWidth, halfHeight, 9, 9, 9, 9);
+                    float d = StageEdge(x, y, width, height);
                     if (d >= .35f) continue;
                     var value = Vector3.Lerp(color + new Vector3(6 * Grain(px, py)), rim, SmoothStep(-1.9f, -1.2f, d));
                     value = Vector3.Lerp(value, new(0, 0, 57), SmoothStep(-.35f, .35f, d));
@@ -111,6 +116,30 @@ public static partial class SimsVectorUiKit
                     pixels[i + 2] = Byte(value.Z);
                 }
             });
+        }
+
+        internal OriginalGameplayOverlay.Part PortraitRim(CGRect area, bool sharp)
+        {
+            const int rows = 14, inset = 25;
+            var bounds = new CGRect(area.X, area.MaxY - inset, area.Width, rows);
+            int width = (int)area.Width, height = (int)area.Height;
+            string key = sharp ? "portraitRimSharp" : "portraitRim";
+            if (_bitmaps.TryGetValue(key, out var saved) && saved.Size.Width == width)
+                return new(saved, bounds);
+            var stage = Frame("stage", width, height, sharp, preview: true).Texture;
+            int scale = stage.Width / width;
+            var pixels = new byte[stage.Width * rows * scale * 4];
+            for (int py = 0; py < rows * scale; py++)
+            for (int px = 0; px < stage.Width; px++)
+            {
+                int y = (height - inset) * scale + py;
+                float d = StageEdge((px + .5f) / scale, (y + .5f) / scale, width, height);
+                if (d < -1.65f || d > 3) continue;
+                stage.Pixels.AsSpan((y * stage.Width + px) * 4, 4).CopyTo(pixels.AsSpan((py * stage.Width + px) * 4));
+            }
+            var rim = new Image(new UITexture(stage.Width, rows * scale, pixels), new(width, rows));
+            _bitmaps[key] = rim;
+            return new(rim, bounds);
         }
 
         internal Image Frame(string id, int width, int height, bool sharp, bool name = false, bool preview = false)

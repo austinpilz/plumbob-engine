@@ -65,17 +65,18 @@ vertex main0_out main0(constant Quad& quad [[buffer(0)]], const device Vertices&
     float3 pos = vertex0.position.xyz;
     float3 nrm = vertex0.normal.xyz;
     float yaw = quad.depthInterval.y;
-    bool _100 = yaw != 0.0;
-    bool _106;
-    if (_100)
+    bool portrait = quad.depthInterval.z > 0.0;
+    bool _108 = (yaw != 0.0) || portrait;
+    bool _114;
+    if (_108)
     {
-        _106 = vertex0.padding.y > 0.0;
+        _114 = vertex0.padding.y > 0.0;
     }
     else
     {
-        _106 = _100;
+        _114 = _108;
     }
-    if (_106)
+    if (_114)
     {
         float c = cos(yaw);
         float s = sin(yaw);
@@ -85,7 +86,16 @@ vertex main0_out main0(constant Quad& quad [[buffer(0)]], const device Vertices&
         float svRot = (sv * c) + (su * s);
         float dv = (svRot - sv) / (32.0 * vertex0.padding.y);
         pos.x = 0.5 + suRot;
-        pos.y += (0.5 * (svRot - sv));
+        float _160;
+        if (portrait)
+        {
+            _160 = ((pos.y - (0.5 * sv)) * quad.depthInterval.z) + (svRot * quad.depthInterval.w);
+        }
+        else
+        {
+            _160 = pos.y + (0.5 * (svRot - sv));
+        }
+        pos.y = _160;
         pos.z = fast::clamp(pos.z - (dv * 0.0030000000260770320892333984375), 0.001000000047497451305389404296875, 0.999000012874603271484375);
         nrm = float3((nrm.x * c) - (nrm.z * s), nrm.y, (nrm.z * c) + (nrm.x * s));
     }

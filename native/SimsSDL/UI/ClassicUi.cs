@@ -73,23 +73,26 @@ internal sealed class ClassicUi(UIDevice device, SimsBitmapFont font)
 
     internal static CGRect SearchText(CGRect field) => new(field.X + 22, field.Y, field.Width - 41, field.Height);
 
-    internal void DrawSearch(List<Part> parts, CGRect field, string value, string placeholder, SingleLineEditor? editor, CGPoint? pointer, bool showClear = false)
+    internal void DrawSearch(List<Part> parts, CGRect field, string value, string placeholder, SingleLineEditor? editor, CGPoint? pointer, bool showClear = false) =>
+        DrawSearch(parts.Add, field, field, value, placeholder, editor, pointer, showClear || editor != null);
+
+    internal void DrawSearch(Action<Part> add, CGRect well, CGRect field, string value, string placeholder, SingleLineEditor? editor, CGPoint? pointer, bool showClear)
     {
-        parts.Add(new(SimsVectorUiKit.CreationWells.SearchField((int)field.Width, (int)field.Height), field));
+        add(new(SimsVectorUiKit.CreationWells.SearchField((int)well.Width, (int)well.Height), well));
         var lens = SimsVectorUiKit.ToOverlayImage(SvgIconRenderer.RenderStateStrip(
             "CPanel.search", SvgIconRenderer.IconTheme.CloseBox, 11, 11));
-        bool hover = pointer is { } p && field.Contains(p);
-        parts.Add(Icon(lens, new(field.X + 7, Math.Floor(field.MidY - 5), 11, 11), hover, editor != null));
+        bool hover = pointer is { } p && well.Contains(p);
+        add(Icon(lens, new(field.X + 7, Math.Floor(field.MidY - 5), 11, 11), hover, editor != null));
         if (editor is null)
         {
             var text = SearchText(field);
-            parts.Add(InputText(showClear ? text : text with { Width = field.Width - 30 }, value, placeholder, false));
-            if (!showClear) return;
+            add(InputText(showClear ? text : text with { Width = field.Width - 30 }, value, placeholder, false));
         }
-        else editor.Draw(SearchText(field), parts.Add);
+        else editor.Draw(SearchText(field), add);
+        if (!showClear) return;
         var clear = SearchClear(field);
         var close = SimsVectorUiKit.ToOverlayImage(SimsVectorUiKit.RenderWindowSmallBoxStrip(true));
-        parts.Add(Icon(close, new(clear.X + 3, Math.Floor(clear.MidY - 4), 9, 8), pointer is { } pt && clear.Contains(pt)));
+        add(Icon(close, new(clear.X + 3, Math.Floor(clear.MidY - 4), 9, 8), pointer is { } pt && clear.Contains(pt)));
     }
 
     internal static Vector4 FrameUV(int index, int columns = 4, int row = 0, int rows = 1) =>

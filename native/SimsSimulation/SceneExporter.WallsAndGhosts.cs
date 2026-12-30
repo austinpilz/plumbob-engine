@@ -424,10 +424,10 @@ internal static partial class SceneExporter
                 }
             }
             if (opening is not null) CutDiagonalOpening(buffer, art.Width, outHeight, opening, styleArt);
-            var maskSuffix = styleArt.File is not null || opening is not null
-                ? "-" + Convert.ToHexString(SHA256.HashData(maskChunk.Data.Span).AsSpan(0, 8))
+            var suffix = !ReferenceEquals(patternFile, wallArtwork) || styleArt.File is not null || opening is not null
+                ? "-" + Convert.ToHexString(SHA256.HashData(buffer).AsSpan(0, 8))
                 : "";
-            return (art.Width, outHeight, buffer, k.Mirror ? maskSuffix + "-flip" : maskSuffix, rim);
+            return (art.Width, outHeight, buffer, k.Mirror ? suffix + "-flip" : suffix, rim);
         });
         var styleName = styleArt.File is null ? styleArt.BaseStyle.ToString() : $"obj{styleArt.SpriteBase}";
         if (gapEnd > gapStart) styleName += $"-door-{gapStart}-{gapEnd}";

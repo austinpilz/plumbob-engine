@@ -62,17 +62,18 @@ void vert_main()
     float3 pos = vertex.position.xyz;
     float3 nrm = vertex.normal.xyz;
     float yaw = quad_depthInterval.y;
-    bool _100 = yaw != 0.0f;
-    bool _106;
-    if (_100)
+    bool portrait = quad_depthInterval.z > 0.0f;
+    bool _108 = (yaw != 0.0f) || portrait;
+    bool _114;
+    if (_108)
     {
-        _106 = vertex.padding.y > 0.0f;
+        _114 = vertex.padding.y > 0.0f;
     }
     else
     {
-        _106 = _100;
+        _114 = _108;
     }
-    if (_106)
+    if (_114)
     {
         float c = cos(yaw);
         float s = sin(yaw);
@@ -82,7 +83,16 @@ void vert_main()
         float svRot = (sv * c) + (su * s);
         float dv = (svRot - sv) / (32.0f * vertex.padding.y);
         pos.x = 0.5f + suRot;
-        pos.y += (0.5f * (svRot - sv));
+        float _160;
+        if (portrait)
+        {
+            _160 = ((pos.y - (0.5f * sv)) * quad_depthInterval.z) + (svRot * quad_depthInterval.w);
+        }
+        else
+        {
+            _160 = pos.y + (0.5f * (svRot - sv));
+        }
+        pos.y = _160;
         pos.z = clamp(pos.z - (dv * 0.0030000000260770320892333984375f), 0.001000000047497451305389404296875f, 0.999000012874603271484375f);
         nrm = float3((nrm.x * c) - (nrm.z * s), nrm.y, (nrm.z * c) + (nrm.x * s));
     }

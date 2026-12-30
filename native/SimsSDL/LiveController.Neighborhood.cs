@@ -1879,6 +1879,14 @@ internal sealed partial class LiveController
                 break;
 
             case OriginalModsOverlay.Action.OpenModsFolder:
+                try
+                {
+                    ModManager.OpenUserModsDirectory(Options.DataRoot ?? Workspace);
+                }
+                catch (Exception error)
+                {
+                    ShowNeighborhoodError(error);
+                }
                 break;
 
             case OriginalModsOverlay.Action.ApplyAndReload(var settings, var hasChanges):

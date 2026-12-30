@@ -108,6 +108,33 @@ public class FarArchiveTests
         Assert.Throws<ContentError>(() => new FARArchive(Archive((name, [1]))));
     }
 
+    [Theory]
+    [InlineData("C_Glasses.bmp")]
+    [InlineData("c_glasses.BMP")]
+    [InlineData(@"C:\Skins\C_Glasses.bmp")]
+    public void InstalledArchiveUsesFirstMatchLikeSimulationWhilePacksRejectDuplicates(string duplicate)
+    {
+        const string name = "C_Glasses.bmp";
+        var bytes = Archive((name, [1]), (duplicate, [2]), ("Other.bmp", [3]));
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(folder.FullName, "Skins.far");
+            File.WriteAllBytes(path, bytes);
+            var installed = new BaseGameResources.Resource(path, "skins.far").Archive;
+            Assert.Equal(2, installed.Entries.Count);
+            Assert.Equal([1], installed.Read(name));
+            Assert.Equal([3], installed.Read("Other.bmp"));
+            var simulation = new FarArchive(bytes, path);
+            Assert.Equal(installed.Read(name), simulation.Read(simulation.Find(name)!).ToArray());
+            Assert.Throws<ContentError>(() => new FARArchive(path));
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
     [Fact]
     public void WindowsSourcePathCannotShadowAnExistingEntry()
     {

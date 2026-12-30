@@ -181,6 +181,7 @@ public sealed class GPUTexture : IDisposable
     public uint Format { get; }
     public uint NumLevels { get; }
     public int SampleCount { get; }
+    internal long ByteSize => _byteSize;
 
     public GPUTexture(
         nint handle,

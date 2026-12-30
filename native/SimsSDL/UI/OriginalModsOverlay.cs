@@ -554,7 +554,6 @@ public sealed class OriginalModsOverlay
                     ReloadDiscovery(preserveStagedChanges: true);
                     return null;
                 case "open_folder":
-                    ModManager.OpenUserModsDirectory(_dataRoot);
                     return new Action.OpenModsFolder();
                 case "apply":
                 {
