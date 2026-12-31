@@ -8,6 +8,35 @@ namespace SimsEngine.Simulation;
 public sealed partial class SimulationWorld
 {
 
+    public bool CanMoveQueuedAction(XPerson person, ActionQueueSlot action) =>
+        action.Owner != null && action.Secondary != null && (action.Flags & 0x100) == 0 &&
+        (person[PersonData.Gender] < 2 || PetControl) && !InteractionLifecycle.ExitRequested(person, action.Sequence);
+
+    public bool MoveQueuedAction(XPerson person, int sequence, int destination)
+    {
+        int count = unchecked(person.ActionQueueEnd - person.ActionQueueCurrent);
+        if (count is < 2 or > 8 || sequence == destination) return false;
+
+        int Slot(int index) => (person.ActionQueueCurrent + index) & 7;
+        int from = -1, to = -1;
+        for (int i = 0; i < count; i++)
+        {
+            var action = person.ActionQueue[Slot(i)];
+            if (action.Sequence == sequence) from = i;
+            if (action.Sequence == destination) to = i;
+        }
+        if (from < 0 || to < 0) return false;
+        for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++)
+            if (!CanMoveQueuedAction(person, person.ActionQueue[Slot(i)])) return false;
+
+        var moved = person.ActionQueue[Slot(from)];
+        int step = Math.Sign(to - from);
+        for (int i = from; i != to; i += step)
+            person.ActionQueue[Slot(i)] = person.ActionQueue[Slot(i + step)];
+        person.ActionQueue[Slot(to)] = moved;
+        return true;
+    }
+
     public bool CancelInteractionAction(XPerson person, int sequence)
     {
         ArgumentNullException.ThrowIfNull(person);
@@ -17,6 +46,7 @@ public sealed partial class SimulationWorld
             if (InteractionLifecycle.TryRequestGracefulExit(person, sequence)) return true;
             person.ActivePriority = 0;
             person.ActiveActionCancelRequested = true;
+            if (person.BeachSwim != null) return true;
             CancelPendingPetPenPlay(person.CurrentActionRecord);
             if (!IdleForInputPrimitive.ShouldInterrupt(this, person) &&
                 person.TypeRecord?.Interactions?.Interactions.FirstOrDefault(entry => entry.TtaIndex == 0x21) is { } cancelEntry)
@@ -92,12 +122,14 @@ public sealed partial class SimulationWorld
 
         var survivors = new List<ActionQueueSlot>(count);
         var removed = false;
+        XObject? beachMarker = null;
         for (var index = 0; index < count; index++)
         {
             var action = person.ActionQueue[(person.ActionQueueCurrent + index) & 7];
             if (action.Sequence == sequence)
             {
                 removed = true;
+                if (BeachSwim.IsChoice(action)) beachMarker = action.Owner;
                 if (action.Owner is not null)
                     ActionQueueRemovalNotices.Add(new ActionQueueRemovalNotice(person.RequestKey, 0));
             }
@@ -111,11 +143,13 @@ public sealed partial class SimulationWorld
             person.ActionQueue[index] = survivors[index];
         person.ActionQueueCurrent = 0;
         person.ActionQueueEnd = survivors.Count;
+        if (beachMarker != null) Remove(beachMarker.Id);
         return true;
     }
 
     public void ApplyStartedInteractionAction(XPerson person, ActionQueueSlot action)
     {
+        person.BeachSwim?.Finish(this, person);
         if (person.CurrentActionRecord is { Owner: not null } current)
             InteractionLifecycle.FinalizeAction(person, current.Sequence);
         var sequence = action.Owner is not null && action.Sequence == 0
@@ -286,6 +320,7 @@ public sealed partial class SimulationWorld
         DeferredDialogSounds.Remove(id);
         foreach (var existing in WalkOrder)
         {
+            existing.Relationships.RemoveTarget(id);
             if (existing is not XPerson existingPerson) continue;
             existingPerson.SavedPersonObjectReferences.RemoveAll(reference => ReferenceEquals(reference.Target, item));
             if (ReferenceEquals(existingPerson.GenericSimsCall02ObjectA54, item))

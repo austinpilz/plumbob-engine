@@ -123,6 +123,8 @@ public readonly record struct RoomExpandedWallRecord(byte[] Bytes)
     }
 
     public static bool IsRoomWallCategory(ushort category) => category is 1 or 3 or 5 or 6 or 7 or 8 or 9 or 15 or 22 or 23;
+
+    public static bool IsWalkThroughCategory(ushort category) => category is 3 or 5 or 6 or 15 or 23;
 }
 
 public readonly record struct RoomTileStatisticsInput(byte? RawGroundWaterGridByte, ushort? FloorGridWord, RoomExpandedWallRecord Walls);
@@ -670,6 +672,14 @@ public sealed class RoomMap
             mask = (mask & 0xff) | ((mask >> 8) & 0xff);
         }
         return (mask & 1) != 0;
+    }
+
+    public bool HasOpeningBetween((int X, int Y) from, (int X, int Y) to)
+    {
+        if (Math.Abs(from.X - to.X) + Math.Abs(from.Y - to.Y) != 1) return false;
+        var segment = from.X == to.X ? 2u : 1u;
+        return ExpandedWallAt(Math.Max(from.X, to.X), Math.Max(from.Y, to.Y)) is { } walls &&
+            (walls.UInt32At(0) & segment) != 0 && RoomExpandedWallRecord.IsWalkThroughCategory(walls.WallCategory(segment));
     }
 
     public bool BlocksRouteDirectionAt(int x, int y, int direction) =>

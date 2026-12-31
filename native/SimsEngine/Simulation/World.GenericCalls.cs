@@ -1039,8 +1039,7 @@ public sealed partial class SimulationWorld
 
     private void RefreshPendingRoomGroups()
     {
-        if ((RoomManagerRefreshFlags & 1) != 0) RefreshDirtyRoomRecords(1);
-        if ((RoomManagerRefreshFlags & 2) != 0) RefreshDirtyRoomRecords(2);
+        if (RoomManagerRefreshFlags != 0) RefreshDirtyRoomRecords();
     }
 
     private void CommitPendingObjectRemovals()

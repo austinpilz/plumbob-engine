@@ -73,7 +73,8 @@ internal sealed partial class LiveController
         int Level,
         SimsSDL.Core.LotCamera Orientation,
         int? WallDirection = null,
-        GroundTile? FenceEnd = null);
+        GroundTile? FenceEnd = null,
+        int? WallCenter = null);
 
     private readonly record struct WallStrokeMode(bool Rectangle, bool Deleting);
 
@@ -1471,9 +1472,9 @@ internal sealed partial class LiveController
         PlayModeMusic("buy");
         PauseForNonLiveMode();
         Ui.Buy.ExitPluginView();
-        Ui.Buy.ClearCategory(0);
+        Ui.Buy.ShowCategories();
         RequestBuyCatalogViews();
-        if (requestPage) RequestCatalog(category: 0, offset: 0);
+        if (requestPage) RequestCurrentCatalog();
     }
 
     private void ActivateBuildMode(bool allowDuringDialog = false, bool requestPage = true)
@@ -1669,6 +1670,12 @@ internal sealed partial class LiveController
         _pendingCatalog = Send("catalogPage", request);
     }
 
+    private void RequestCurrentCatalog(int offset = 0) => RequestCatalog(
+        category: Ui.Buy.Category,
+        room: Ui.Buy.RoomMode ? Ui.Buy.Room : null,
+        subsort: Ui.Buy.FunctionSubSorting ? Ui.Buy.FunctionSubsort : null,
+        offset: offset);
+
     private void RequestBuyCatalogViews()
     {
         _pendingBuyCatalogViews = Send("buyCatalogViews", new Dictionary<string, object?>());
@@ -1709,11 +1716,7 @@ internal sealed partial class LiveController
         }
 
         CancelRoofStroke();
-        if (keepRoofs)
-        {
-            _levelBeforeRoofTool = null;
-        }
-
+        _levelBeforeRoofs = null;
         _pendingViewLevel = level;
         _pendingRoofsVisible = keepRoofs;
         _pendingViewSceneRevision = null;
@@ -1788,9 +1791,10 @@ internal sealed partial class LiveController
         _desiredCutaway = null;
         string mode = EffectiveWallMode == "up" ? "down" : "up";
         _pendingWallMode = mode;
-        _pendingRoofsVisible = false;
+        var payload = new Dictionary<string, object?> { ["mode"] = mode };
+        ReturnFromRoofs(payload);
         _pendingViewSceneRevision = null;
-        _pendingViewRequestID = Send("walls", new Dictionary<string, object?> { ["mode"] = mode });
+        _pendingViewRequestID = Send("walls", payload);
     }
 
     public void RotateCamera(int delta)
@@ -1865,14 +1869,7 @@ internal sealed partial class LiveController
                 {
                     Ui.Buy.ToggleMode();
                     _pendingCatalog = null;
-                    if (Ui.Buy.RoomMode)
-                    {
-                        RequestCatalog(category: -1, room: Ui.Buy.Room, offset: 0);
-                    }
-                    else
-                    {
-                        RequestCatalog(category: Ui.Buy.Category, offset: 0);
-                    }
+                    RequestCurrentCatalog();
                 }
                 break;
 
@@ -1910,7 +1907,6 @@ internal sealed partial class LiveController
                         ? "cutaway"
                         : "down";
                 _pendingWallMode = mode;
-                _pendingRoofsVisible = false;
                 _pendingViewSceneRevision = null;
                 bool wallpaperTool = WallpaperToolActive;
                 var wallsPayload = new Dictionary<string, object?>
@@ -1918,7 +1914,8 @@ internal sealed partial class LiveController
                     ["mode"] = mode,
                     ["wallpaperTool"] = wallpaperTool,
                 };
-                if (mode == "cutaway" && Pointer is { } cutawayPointer && !OverPanelControls(cutawayPointer)
+                ReturnFromRoofs(wallsPayload);
+                if (mode == "cutaway" && EffectiveViewLevel == Renderer.ViewLevel && Pointer is { } cutawayPointer && !OverPanelControls(cutawayPointer)
                     && ResolveCutawayTile(cutawayPointer) is { } cwTile)
                 {
                     int cutawayZoom = (int)Renderer.Zoom.AssetZoom();
@@ -1937,10 +1934,15 @@ internal sealed partial class LiveController
             case OriginalUniversalControl.Action.Roofs:
                 DismissTransientMenu();
                 bool visible = !EffectiveRoofsVisible;
-                _pendingRoofsVisible = visible;
                 var payload = new Dictionary<string, object?> { ["visible"] = visible };
-                if (visible)
+                if (!visible)
                 {
+                    ReturnFromRoofs(payload);
+                }
+                else
+                {
+                    RememberLevelBeforeRoofs();
+                    _pendingRoofsVisible = true;
                     _pendingWallMode = "up";
                     if (Renderer.StoryCount > 1)
                     {
@@ -2701,6 +2703,7 @@ internal sealed partial class LiveController
 
     public void ApplyPlayOptions()
     {
+        _ = Send("dayLength", new Dictionary<string, object?> { ["percent"] = Ui.OptionsPanel.PlayOptions.DayLengthPercent });
         _ = Send("needsDecay", new Dictionary<string, object?> { ["percent"] = Ui.OptionsPanel.PlayOptions.NeedsDecayPercent });
         _ = Send("freeWill", new Dictionary<string, object?> { ["enabled"] = Ui.OptionsPanel.PlayOptions.FreeWill });
         _ = Send("pictureInPicture", new Dictionary<string, object?> { ["live"] = Ui.OptionsPanel.PlayOptions.LivePIP });

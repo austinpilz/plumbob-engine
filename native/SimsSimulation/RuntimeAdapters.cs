@@ -195,7 +195,7 @@ internal sealed class HitAudioRuntime : IDisposable
 
     public static string LotAmbienceEvent(short house)
     {
-        if (house is 28 or 29 or (>= 46 and <= 48)) return "setambience_beach";
+        if (SimsEngine.World.LotWater.IsBeach(house)) return "setambience_beach";
         if (house is (>= 21 and <= 30) or (>= 43 and <= 45)) return "setambience_park";
         if (house is >= 90 and <= 92) return "setambience_magictown";
         return "setambience_backyard";

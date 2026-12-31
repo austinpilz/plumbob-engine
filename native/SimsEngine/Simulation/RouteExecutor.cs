@@ -59,7 +59,7 @@ internal static partial class RouteExecutor
 {
     internal readonly record struct SelectedRouteGoal(ObjectPosition Position, short SearchDirection,
         short EntryFlags = 0, short ChairObjectId = 0);
-    private readonly record struct RouteGoalCandidate(ObjectPosition Position, double Cost, short SearchDirection,
+    private readonly record struct RouteGoalCandidate(ObjectPosition Position, double Score, short SearchDirection,
         short EntryFlags = 0, short ChairObjectId = 0);
     internal readonly record struct RouteWaypoint(int TileX, int TileY, int X, int Y,
         int CellCenterX, int CellCenterY, bool IsDestination);
@@ -1238,6 +1238,12 @@ internal static partial class RouteExecutor
         playback.AdvanceRouteFrame(nextPlaybackFrame, queueSoundEvents: !world.AvatarAnimationRootOnly);
     }
 
+    internal static AvatarAnimationClip? ResolvePoolAnimation(SimulationWorld world, XPerson person, int standardIndex)
+    {
+        ushort table = PersonAgeCategory.UsesChildAnimations(person) ? (ushort)160 : (ushort)(158 + (person[PersonData.Gender] & 1));
+        return world.StandardWalkFallbackAnimationTable.GetValueOrDefault((table, standardIndex));
+    }
+
     internal static AvatarAnimationClip? ResolveWalkAnimation(SimulationWorld world, XPerson person, int standardIndex)
     {
         var isPet = PersonAgeCategory.IsPet(person);
@@ -1251,12 +1257,8 @@ internal static partial class RouteExecutor
                 clip = customClip;
         }
 
-        if (!isPet && person.AnimatorPoolTile)
-        {
-            var poolTable = child ? (ushort)160 : (ushort)(158 + (person[PersonData.Gender] & 1));
-            if (world.StandardWalkFallbackAnimationTable.TryGetValue((poolTable, standardIndex), out var poolClip))
-                return poolClip;
-        }
+        if (!isPet && person.AnimatorPoolTile && ResolvePoolAnimation(world, person, standardIndex) is { } poolClip)
+            return poolClip;
         if (clip is not null) return clip;
         if (isPet)
         {

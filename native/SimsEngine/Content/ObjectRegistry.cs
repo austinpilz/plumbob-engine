@@ -21,6 +21,7 @@ public enum ObjectScan
     NpcDate,
     Spellbound,
     FanExpansion,
+    Embedded,
 }
 
 public sealed record ObjectEntry(int Index, ObjectScan Scan, string Source, IffFile File, IffChunk Chunk, Objd Definition,
@@ -564,6 +565,20 @@ public sealed class ObjectRegistry
             if (ObjectVariant.Resolve(file, link, byGuid) is { } variant)
                 RegisterFile(ObjectScan.Downloads, file.Source, variant);
             else unreadable.Add((file.Source, "Missing or incompatible object template"));
+        }
+        if (!peopleOnly)
+        {
+            var assembly = typeof(ObjectRegistry).Assembly;
+            foreach (var name in assembly.GetManifestResourceNames().Order(StringComparer.Ordinal))
+            {
+                if (!name.EndsWith(".iff", StringComparison.OrdinalIgnoreCase)) continue;
+                using var stream = assembly.GetManifestResourceStream(name)!;
+                var bytes = new byte[stream.Length];
+                stream.ReadExactly(bytes);
+                var file = new IffFile(bytes, name);
+                if (file.Find(ResourceType.Parse("PVAR"), 1) is { } link && ObjectVariant.Resolve(file, link, byGuid) is { } variant)
+                    RegisterFile(ObjectScan.Embedded, name, variant);
+            }
         }
         IffFile? uiText = null;
         foreach (var uiTextPath in CoreGameFiles.UiTextFiles(game))

@@ -44,7 +44,7 @@ public sealed record PersonAnimationRuntimeSnapshot(short PersonId,
     float? AnimatorDisplacementDirection = null, int? AnimatorRouteTransitionState = null,
     int? AnimatorStateTailField198 = null, int? AnimatorCurrentSkill = null,
     bool? AnimatorPracticeScaleEnabled = null, GroupConversation.Snapshot? Conversation = null,
-    PregnancyPlayback? Pregnancy = null);
+    PregnancyPlayback? Pregnancy = null, short? AtWorkOrSchool = null, BeachSwim? BeachSwim = null);
 
 public static class RoutePersistence
 {

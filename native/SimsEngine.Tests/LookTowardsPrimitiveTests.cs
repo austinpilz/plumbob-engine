@@ -221,6 +221,24 @@ public sealed class LookTowardsPrimitiveTests
     }
 
     [Fact]
+    public void TheLastFractionOfAStrideAdvancesToTheNextWaypoint()
+    {
+        var (context, person, _) = World();
+        AddWalkClips(context.World);
+        var route = new RouteState(2, new ObjectPosition(472, 280, 1), new RoutingSlotRequest(),
+            MotionTargetX: 379, MotionTargetY: 336, MotionAnimationIndex: 20)
+        {
+            MotionTargetPathIndex = 1,
+            MotionPath = [new(13, 22, 216, 360, 216, 360, false),
+                new(23, 21, 379, 336, 379, 336, false), new(29, 17, 472, 280, 472, 280, true)]
+        };
+        var next = RouteExecutor.ResolveRouteLookahead(context.World, person, route, 378.99973f, 336.00003f);
+        Assert.True(next.AdvancedCursor);
+        Assert.Equal(2, next.Route.MotionTargetPathIndex);
+        Assert.True(next.Route.MotionTargetIsDestination);
+    }
+
+    [Fact]
     public void IntermediateRoutePointDoesNotScheduleTheTerminalMarkerFade()
     {
         var (context, person, _) = World();

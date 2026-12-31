@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360">
+  <path data-role="fg-shade" fill="#CED6DE" fill-rule="evenodd" d="M 70.0 68.0 L 310.0 68.0 L 310.0 92.0 L 70.0 92.0 Z"/>
+  <path data-role="fg-shade" fill="#CED6DE" fill-rule="evenodd" d="M 70.0 220.0 L 320.0 220.0 L 320.0 234.0 L 70.0 234.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 70.0 0.0 L 310.0 0.0 L 310.0 70.0 L 70.0 70.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 64.0 90.0 L 314.0 90.0 L 322.0 140.0 L 54.0 140.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 83.0 170.0 L 132.0 170.0 L 132.0 200.0 L 83.0 200.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 132.0 170.0 L 194.0 170.0 L 194.0 182.0 L 132.0 182.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 250.0 190.0 L 300.0 190.0 L 300.0 202.0 L 250.0 202.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 52.0 210.0 L 330.0 210.0 L 330.0 223.0 L 52.0 223.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 60.0 232.0 L 320.0 232.0 L 320.0 350.0 L 60.0 350.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 76.0 240.0 L 88.0 240.0 L 88.0 260.0 L 76.0 260.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 114.0 240.0 L 126.0 240.0 L 126.0 260.0 L 114.0 260.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 151.0 240.0 L 163.0 240.0 L 163.0 260.0 L 151.0 260.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 213.0 240.0 L 225.0 240.0 L 225.0 260.0 L 213.0 260.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 252.0 240.0 L 264.0 240.0 L 264.0 260.0 L 252.0 260.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 289.0 240.0 L 301.0 240.0 L 301.0 260.0 L 289.0 260.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 74.0 273.0 L 179.0 273.0 L 179.0 330.0 L 74.0 330.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 196.0 273.0 L 308.0 273.0 L 308.0 330.0 L 196.0 330.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 207.0 281.0 L 300.0 281.0 L 300.0 320.0 L 207.0 320.0 Z"/>
+</svg>

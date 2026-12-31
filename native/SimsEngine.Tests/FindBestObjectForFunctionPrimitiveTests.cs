@@ -54,6 +54,23 @@ public sealed class FindBestObjectForFunctionPrimitiveTests
     private static SimulationError Fails(Action action) => Assert.Throws<SimulationException>(action).Error;
 
     [Fact]
+    public void DishWashingSkipsBrokenFixturesAndRechecksBeforeUse()
+    {
+        var (context, _, _, world) = Lot();
+        var sink = Candidate(world, 2, (short)ObjectData.WashDishValue, 60, 0, 0x18);
+        var other = Candidate(world, 3, (short)ObjectData.WashDishValue, 20, 0, 0x18);
+        sink[ObjectData.RepairState] = 1;
+        Assert.Equal(PrimitiveResult.True, FindBestObjectForFunctionPrimitive.Execute(context, Operand(6)));
+        Assert.Equal(other.Id, context.Frame.StackObject);
+        other[ObjectData.RepairState] = 1;
+        Assert.Equal(PrimitiveResult.False, RunFunctionalTreePrimitive.Execute(context, Operand(6)));
+        Assert.Equal(PrimitiveResult.False, FindBestObjectForFunctionPrimitive.Execute(context, Operand(6)));
+        sink[ObjectData.RepairState] = 0;
+        Assert.Equal(PrimitiveResult.True, FindBestObjectForFunctionPrimitive.Execute(context, Operand(6)));
+        Assert.Equal(sink.Id, context.Frame.StackObject);
+    }
+
+    [Fact]
     public void TheHighestPointsCandidateWinsAndBecomesTheStackObject()
     {
         var (context, _, host, world) = Lot();

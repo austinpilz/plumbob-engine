@@ -261,7 +261,10 @@ internal static class SceneLighting
             }
             if (!world.PersonRoomMotiveEntries.TryGetValue(roomId, out var entry))
                 throw new InvalidDataException($"Room {id} has no native room-motive record");
-            var light = ClampSpriteLight(SimulationWorld.DisplayedRoomLight(entry), phase);
+            var light = SimulationWorld.DisplayedRoomLight(entry);
+            if (phase == 2 && entry.LightingObjectCount140 > 0)
+                light = 0.5f + (RoomScoreTuning.DaylightCeiling - 0.5f) * light / RoomScoreTuning.DaylightCeiling;
+            light = ClampSpriteLight(light, phase);
             var level = Level(light);
             rooms[id] = new Room(id, false, Math.Min(100, entry.LightingObjectCount140), 0, level, level, level);
         }

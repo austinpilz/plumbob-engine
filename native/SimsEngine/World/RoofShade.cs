@@ -78,7 +78,7 @@ public sealed class RoofShade
                 piece = RoofShapeMesh.ClipAxis(piece, false, cy * Cell, true);
                 piece = RoofShapeMesh.ClipAxis(piece, false, (cy + 1) * Cell, false);
                 if (piece.Count < 3) continue;
-                var shaded = piece.Select(v => v with { U = 0.5f, V = Occlusion(v.X, v.Y, v.Height, slopeX, slopeY) }).ToArray();
+                var shaded = piece.Select(v => v with { V = Occlusion(v.X, v.Y, v.Height, slopeX, slopeY) }).ToArray();
                 if (shaded.All(v => v.V < 0.01f)) continue;
                 for (var k = 1; k + 1 < shaded.Length; k++)
                 {

@@ -279,7 +279,8 @@ public sealed partial class SimulationWorld
             updated = updated.WithChunkDataResized(typesChunk.Type, typesChunk.Id, bytes);
         }
         updated = WriteProductArt(updated, overrides.Keys);
-        return (WriteRecolours(updated, overrides.Keys), overrides.Count);
+        updated = WriteLeftovers(updated, overrides.Keys);
+        return (WriteWallHeights(WriteRecolours(updated, overrides.Keys), overrides.Keys), overrides.Count);
     }
 
     public byte[]? WriteSavedSimulationStateChunk()

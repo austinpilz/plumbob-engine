@@ -929,6 +929,7 @@ public sealed partial class LotRenderer
         if (!shadowDepthOnly && !skipTerrainAndRoads)
         {
             _grassColorKey = 0;
+            _roofColorKey = 0;
             Vector4 outsideTint = EffectiveOutsideTint(lighting);
             ReadOnlySpan<GPUBuffer?> terrainBuffers = [_surroundingsTerrain, _terrainBuffer];
             for (int t = 0; t < terrainBuffers.Length; t++)
@@ -1609,6 +1610,8 @@ public sealed partial class LotRenderer
                         ? (mesh.Roof.Part is "gable" or "shingle" ? 1f : 2f)
                         : !unlit && CharacterDetail == 0 ? 1f
                         : !unlit && mesh.ObjectID > 0 && mesh.Tint is null && !IsOutsideRoom(mesh.Room) ? -1f : 0f;
+                    if (uvX == 2f && !shadowDepthOnly && !skipTerrainAndRoads)
+                        _roofColorKey = RoofColorKey(roofSunDir);
                     Vector3 sunDir = !unlit
                         ? (mesh.Roof is not null
                             ? roofSunDir

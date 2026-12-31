@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360">
+  <path data-role="fg-shade" fill="#CED6DE" fill-rule="evenodd" d="M 100.0 154.0 L 268.0 154.0 L 268.0 170.0 L 100.0 170.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 85.0 10.0 L 116.0 10.0 C 144.0 26.0 163.0 76.0 163.0 134.0 L 163.0 157.0 L 85.0 157.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 169.0 157.0 L 169.0 133.0 C 200.0 127.0 260.0 128.0 268.0 157.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 85.0 166.0 L 276.0 166.0 C 278.0 184.0 268.0 196.0 254.0 196.0 L 85.0 196.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 164.0 194.0 L 182.0 194.0 C 184.0 265.0 206.0 306.0 246.0 324.0 L 246.0 340.0 L 104.0 340.0 L 104.0 324.0 C 144.0 306.0 162.0 265.0 164.0 194.0 Z"/>
+</svg>

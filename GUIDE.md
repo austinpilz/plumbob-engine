@@ -57,6 +57,7 @@ The original controls all work. These are the ones worth knowing.
 | Recolour a furnishing | Click **Recolour** in Buy Mode, choose a color and click a surface. Hold `Shift` for the whole item |
 | Undo or redo in Buy and Build | `Ctrl+Z` or `Ctrl+Shift+Z` (`Command` on Mac) |
 | Rotate a held object | `R` |
+| Raise or lower held wall art | Move the pointer up or down the wall, then click to place |
 | Place a held object off the grid | Hold `Alt` (`Option` on Mac) |
 | Sell a held object | `Delete` or `Backspace` |
 | Fill a room / draw a box of walls | Hold `Shift` in Build Mode |
@@ -115,9 +116,13 @@ Open **Options → Graphics → Enhanced Graphics** to adjust **Enhanced Lightin
 
 **3D Grass** shows individual blades in Live Mode at every zoom level. Set **Terrain Detail** to **Medium** or **High** to see it.
 
+### Day length
+
+Press **F5**, open **Play Options** and turn to **Household**. Use the arrows beside **Day Length** to choose **Normal**, **1.5×**, **2×**, **3×** or **4×**. The clock slows down while your Sims move at their usual pace, so they get more done each day.
+
 ### Needs decay
 
-Press **F5**, open **Play Options** and turn to **Needs Decay**. Select **25%**, **50%**, **75%** or **100%** of the original rate. The default is **100%**.
+On the same page, use the arrows beside **Needs Decay** to choose **0%**, **25%**, **50%**, **75%** or **100%** of the original rate. At **0%** needs stay steady. The default is **100%**.
 
 The setting takes effect immediately and applies to the household you play, including pets. Eating, sleeping and other activities still restore needs at their usual rates. Work and school keep their own effects.
 

@@ -209,6 +209,8 @@ public static class TreeRunner
         {
             var opcode = unchecked((ushort)treeId);
             world.NotePlacementMutation();
+            if (opcode == 8205 && caller.TreeId is 4096 or 8192)
+                world.RecordMissedRides(me);
             if (world.PlannedBirths && opcode is 4262 or 8258 or 4211 &&
                 caller.Table is Content.BehaviorScope family &&
                 family.FileFor(treeId)?.Find(ResourceType.Bhav, opcode)?.Label is "should have baby?" or "make baby")
@@ -249,6 +251,8 @@ public static class TreeRunner
 
         protected override PrimitiveResult RunPrimitive(StackFrame frame, BhavInstruction instruction)
         {
+            if (frame.TreeId == 4105 && frame.Instruction == 0 && me is XPerson commuter &&
+                world.WalkToShiftExit(commuter, frame, this) is { } walk) return walk;
             if (world.CaptureExecutionTrace)
                 world.ExecutionTrace.Add(new SimulationTraceEntry(me.Id, frame.TreeId, frame.Instruction, instruction.Opcode,
                     Convert.ToHexString(instruction.Operand), frame.StackObject, (me as XPerson)?.Temporaries.ToArray() ?? [],
@@ -322,6 +326,8 @@ public static class TreeRunner
             case InteractionLifecycle.SetAttachmentOpcode:
             case InteractionLifecycle.InterruptRequestedOpcode:
                 return InteractionLifecycle.Execute(context, instruction);
+            case WeddingSocial.Opcode: return WeddingSocial.Execute(context, operand[0]);
+            case Leftovers.Opcode: return Leftovers.Execute(context, operand[0]);
             case 0: return SleepPrimitive.Execute(context, operand);
             case 1: return GenericSimsCallPrimitive.Execute(context, operand);
             case 2: return ExpressionPrimitive.Execute(context, operand) ? PrimitiveResult.True : PrimitiveResult.False;

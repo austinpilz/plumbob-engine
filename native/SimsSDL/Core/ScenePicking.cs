@@ -451,7 +451,18 @@ public sealed class ScenePicker
     }
 
     internal readonly record struct HitResult(int ObjectID = 0, ushort? Floor = null, ushort? Wall = null,
-        ushort? Style = null, (int X, int Y, int Side)? FoundationSide = null, GroundTile? Treads = null);
+        ushort? Style = null, (int X, int Y, int Side)? FoundationSide = null, GroundTile? Treads = null,
+        int? RoofLevel = null, SimsEngine.World.DrawnRoof? RoofPiece = null, GroundTile? RoofTile = null);
+
+    private GroundTile? RoofTileAt(Vector2 point, float elevation)
+    {
+        if (_scene.OriginX is not float x || _scene.OriginY is not float y ||
+            _scene.LotWidth is not int width || _scene.LotHeight is not int height) return null;
+        var projected = point + new Vector2(x - 34f, y - 158f + elevation * 40f);
+        var camera = new Vector2(projected.Y / 32f + projected.X / 64f, projected.Y / 32f - projected.X / 64f);
+        var position = _scene.Camera.LotPoint(camera, new Vector2(width, height));
+        return new GroundTile((int)MathF.Floor(position.X), (int)MathF.Floor(position.Y));
+    }
 
     public GroundTile? StepsAt(Vector2 point, LotZoom zoom)
     {
@@ -471,8 +482,13 @@ public sealed class ScenePicker
     public int? ObjectAt(Vector2 point, LotZoom zoom = LotZoom.Medium) =>
         Hit(point, zoom) is { ObjectID: not 0 } hit ? hit.ObjectID : null;
 
-    public LotScene.WallSide? WallAt(Vector2 point, LotZoom zoom = LotZoom.Medium)
+    public LotScene.WallSide? WallAt(Vector2 point, LotZoom zoom = LotZoom.Medium) =>
+        WallAt(point, zoom, out _);
+
+    internal LotScene.WallSide? WallAt(Vector2 point, LotZoom zoom, out int? wallCenter)
     {
+        wallCenter = null;
+        (int Texture, Vector2 Uv, float Height) column = default;
         if (!float.IsFinite(point.X) || !float.IsFinite(point.Y)
             || point.X < 0f || point.Y < 0f
             || point.X >= _scene.Width || point.Y >= _scene.Height)
@@ -516,6 +532,7 @@ public sealed class ScenePicker
                     {
                         solidDepth = solidCandidateDepth;
                         bestSolidWall = wall;
+                        column = (colorTexture, uv, size.Y);
                     }
                 }
 
@@ -534,9 +551,21 @@ public sealed class ScenePicker
             else if (opacity >= 0.01f)
             {
                 bestSolidWall = wall;
+                column = (colorTexture, uv, size.Y);
             }
         }
 
+        if (bestSolidWall != null)
+        {
+            var info = _scene.Textures[column.Texture];
+            var mask = _masks[column.Texture];
+            int x = Math.Clamp((int)(column.Uv.X * info.Width), 0, info.Width - 1);
+            int top = 0, bottom = info.Height;
+            while (top < bottom && mask.AlphaAt(top * info.Width + x) < 64) top++;
+            while (bottom > top && mask.AlphaAt((bottom - 1) * info.Width + x) < 64) bottom--;
+            if ((bottom - top) * column.Height >= 90 * info.Height)
+                wallCenter = (int)MathF.Round(48 * (column.Uv.Y * info.Height - top) / (bottom - top));
+        }
         return bestSolidWall ?? bestFallbackWall;
     }
 
@@ -617,6 +646,7 @@ public sealed class ScenePicker
                     continue;
 
                 var mesh = _scene.Meshes[item.Index];
+                if (mesh.Roof?.Part == "edge") continue;
                 if (item.Index < _meshBounds.Count)
                 {
                     Vector4 bounds = _meshBounds[item.Index];
@@ -655,6 +685,22 @@ public sealed class ScenePicker
                     if (usesDepth)
                         storedDepth = depth;
                     sample = null;
+                    if (mesh.Roof is not null)
+                    {
+                        SimsEngine.World.DrawnRoof? piece = null;
+                        if (mesh.RoofPieces is { } ranges)
+                            foreach (var range in ranges)
+                                if (offset >= range.First && offset - range.First < range.Count)
+                                {
+                                    piece = range.Piece;
+                                    break;
+                                }
+                        var tile = mesh.RoofHeights is { } heights
+                            ? RoofTileAt(point, heights[offset] * weightA + heights[offset + 1] * weightB + heights[offset + 2] * weightC)
+                            : null;
+                        visibleHit = new HitResult(RoofLevel: mesh.Level, RoofPiece: piece, RoofTile: tile);
+                        continue;
+                    }
                     visibleHit = mesh.FoundationSide is [var sideX, var sideY, var sideEdge] ? new HitResult(FoundationSide: (sideX, sideY, sideEdge))
                         : mesh.Treads is { } steps ? new HitResult(
                             Floor: steps.WallHeight <= 0 && steps.Pattern != 0 ? steps.Pattern : null,

@@ -50,7 +50,7 @@ internal sealed class FanSeasonsSettings
             new("autumnLeaves", "Autumn Leaves", "toggle-leaves", EnabledWhen: "seasons",
                 PopupTitle: "About Autumn Leaves",
                 PopupBody: "Show fallen leaves on the lawn. Sims can still rake leaf piles either way."),
-            new("seasonLength", "Season Length", EnabledWhen: "seasons", Kind: "stepper", DefaultValue: "7",
+            new("seasonLength", "Season Length", Kind: "stepper", DefaultValue: "7",
                 Choices: Lengths.Select(static days => new PackOptionsChoiceDeclaration(
                     days.ToString(CultureInfo.InvariantCulture),
                     $"{days} Days",

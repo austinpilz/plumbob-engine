@@ -2,6 +2,40 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.12.0] - 2026-12-31
+
+### Living
+
+- **Leftovers.** Put a group meal in the fridge before it spoils and heat up a plate later. Click the platter and choose **Put Away Leftovers**, or click the fridge and choose **Get Leftovers**.
+- **Weddings.** Couples can get engaged first and marry when they are ready. Place the **Something Borrowed Wedding Arch**, face the chairs toward it, greet your guests and choose **Host Ceremony**.
+- **Swimmable beaches.** Sims can wade in from the sand and swim offshore.
+- **Walk to work or school.** A Sim who misses the carpool or school bus can still go on foot. Click the Sim and choose **Walk to Work** or **Walk to School**.
+- **Drag the action queue.** Drag a waiting task to a new spot in the queue.
+- **Longer days.** Set **Day Length** to 1.5×, 2×, 3× or 4× under **Options → Play → Household**. The clock slows down while your Sims move at their usual pace. **Needs Decay** can now go down to 0%.
+
+### Building
+
+- **Raise and lower wall decor.** Move the pointer up or down the wall while holding a picture, lamp or other wall decoration, then click to place it.
+- Roof previews now match the roof you place. Roofs fit around upstairs rooms without poking through the walls.
+- Raising and lowering terrain is faster, and shadows keep up as you drag.
+- Leaving **Roof view** takes you back to the floor you were on.
+
+### Fixes
+
+- **Buy mode sorts by the right categories away from home.** Community lots, Downtown, Vacation Island, Studio Town and Magic Town now show their own buttons, such as Food, Shops, Outdoors and Street, as in the original game.
+- When a baby arrives, the butler tends the crib from the correct side, and family visits to the baby no longer fill the action queue.
+- Sims find a seat facing the TV before they settle for standing.
+- Fixed Sims getting stuck in stairwells and in the Studio Town recording booth.
+- Sims skip broken sinks when they wash dishes.
+- Upstairs walls stay in line when a raised building stands close to another house.
+- Swimmers no longer show through the edge of the pool.
+- Pajamas no longer poke through the covers while Sims sleep.
+- Every candle in a room gives off light, even with many lamps nearby.
+- Fixed wall lamps, pictures and other wall decorations hanging too low on the outside of a house with a foundation.
+- Fixed roads stopping short beyond corner lots.
+- Pressing **Esc** in the Newbie house ends the tutorial, as its first message promises.
+- Fixed a “Simulation Error” that could end a session on large, heavily furnished lots when the walls were cut away.
+
 ## [0.11.2] - 2026-12-30
 
 ### Create a Sim

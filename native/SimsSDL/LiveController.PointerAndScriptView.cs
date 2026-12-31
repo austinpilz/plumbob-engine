@@ -87,6 +87,8 @@ internal sealed partial class LiveController
     }
 
     public IReadOnlyList<int> ScriptSimIDs => _simIDs;
+    public IReadOnlyList<int> ScriptGuestIDs => _lotSims.Keys.Where(id => !_simIDs.Contains(id) &&
+        ScriptSceneContains(id)).Order().ToArray();
 
     public bool ScriptSceneReady =>
         Renderer.Scene is not null
@@ -1020,6 +1022,12 @@ internal sealed partial class LiveController
 
     public void Drag(CGPoint point)
     {
+        if (Ui.Gameplay.TrackingAction)
+        {
+            Pointer = point;
+            Ui.Gameplay.DragAction(Local(point), LogicalCanvas);
+            return;
+        }
         if (Ui.GameDialog?.DragScrollbar(point, OverlayScale, release: false) == true)
         {
             Pointer = point;
@@ -1159,6 +1167,32 @@ internal sealed partial class LiveController
 
     public void Release(CGPoint point)
     {
+        if (Ui.Gameplay.TrackingAction)
+        {
+            PrimaryGesture = false;
+            if (HasBlockingDialog || Ui.Loading || Ui.BuyMode || Ui.BuildMode || Ui.OptionsMode ||
+                Ui.Gameplay.State?.SelectedSim != _selectedSim)
+            {
+                Ui.Gameplay.CancelActionPress();
+                return;
+            }
+            var (token, source, target) = Ui.Gameplay.EndActionPress(Local(point), LogicalCanvas);
+            if (token != null)
+            {
+                Ui.Gameplay.MarkActionCancelRequested(token);
+                _ = Send("cancelAction", new Dictionary<string, object?> { ["objectID"] = _selectedSim, ["token"] = token });
+                PlayUISound("ui_queue_delete");
+            }
+            else if (source != null && target != null)
+            {
+                _ = Send("moveAction", new Dictionary<string, object?>
+                {
+                    ["objectID"] = _selectedSim, ["sequence"] = source, ["destination"] = target
+                });
+                PlayUISound("ui_queued");
+            }
+            return;
+        }
         if (ReleaseCatalogFinish(point) || ReleaseRecolour(point)) return;
         if (Ui.CatalogSearch.PressedHistory is { } history)
         {
@@ -2002,8 +2036,8 @@ internal sealed partial class LiveController
                         case OriginalBuyOverlay.Action.ExitPluginView:
                             PlayUISound("ui_click");
                             Ui.Buy.ExitPluginView();
-                            Ui.Buy.ClearCategory(0);
-                            RequestCatalog(category: 0, offset: 0);
+                            Ui.Buy.ShowCategories();
+                            RequestCurrentCatalog();
                             break;
                         case OriginalBuyOverlay.Action.Select sel:
                             if (!Ui.Buy.Choose(sel.Guid, Ui.Gameplay.State?.Budget))
@@ -2095,16 +2129,10 @@ internal sealed partial class LiveController
                 return;
             }
 
-            if (!Ui.OptionsMode && Ui.Gameplay.Cancellation(local, LogicalCanvas) is { } token)
+            if (!Ui.OptionsMode && Ui.Gameplay.BeginActionPress(local, LogicalCanvas))
             {
                 DismissMenu();
-                Ui.Gameplay.MarkActionCancelRequested(token);
-                _ = Send("cancelAction", new Dictionary<string, object?>
-                {
-                    ["objectID"] = _selectedSim,
-                    ["token"] = token,
-                });
-                PlayUISound("ui_queue_delete");
+                PrimaryGesture = true;
                 return;
             }
 
@@ -2410,7 +2438,7 @@ internal sealed partial class LiveController
                 ? null : Ui.HudAt(Local(point), LogicalCanvas);
             foreach (var pinned in Ui.HudStrips)
                 if (pinned != strip) pinned.ClearHover();
-            bool suppressHover = Ui.GameDialog is not null || Ui.PieMenu is not null || strip is not null;
+            bool suppressHover = Ui.Gameplay.TrackingAction || Ui.GameDialog is not null || Ui.PieMenu is not null || strip is not null;
             if (Ui.OptionsMode && !suppressHover)
             {
                 Ui.OptionsPanel.Hover(Local(point), LogicalCanvas, hoveredSoundIndex: Ui.SoundOptions.HoveredIndex);
@@ -3100,6 +3128,11 @@ internal sealed partial class LiveController
 
     public void Leave()
     {
+        if (Ui.Gameplay.TrackingAction)
+        {
+            Ui.Gameplay.CancelActionPress();
+            PrimaryGesture = false;
+        }
         Pointer = null;
         if (_pressedFamilyPicker != null)
         {

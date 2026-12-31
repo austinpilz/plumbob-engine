@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using SimsEngine.Simulation;
 
 using PlumbobUI = SimsNative.Plugins.PlumbobUI;
 
@@ -50,9 +51,11 @@ public sealed partial class OriginalGameplayOverlay
         public CGPoint StartOrigin;
         public CGPoint TargetOrigin;
         public double StartedAt;
+        public bool Sliding;
 
-        public readonly CGPoint CurrentOrigin(double now, double duration = 0.5)
+        public readonly CGPoint CurrentOrigin(double now)
         {
+            double duration = Sliding ? 0.12 : 0.5;
             double elapsed = now - StartedAt;
             if (elapsed >= duration || duration <= 0.0)
             {
@@ -605,7 +608,12 @@ public sealed partial class OriginalGameplayOverlay
         _interestBackground = Bitmap("Backgrounds/InterestBarsBackground.bmp");
         _interestArrows = ClassicUi.ScrollArrows(path => Bitmap(path));
         _relationshipUnknown = Bitmap("People/UnknownRel.bmp");
-        _relationshipIcons = [Bitmap("Buttons/Smiley.bmp"), Bitmap("Buttons/Heart.bmp"), Bitmap("Buttons/HeartDeep.bmp")];
+        _relationshipIcons =
+        [
+            Bitmap("Buttons/Smiley.bmp"), Bitmap("Buttons/Heart.bmp"), Bitmap("Buttons/HeartDeep.bmp"),
+            SimsVectorUiKit.ToOverlayImage(SimsVectorUiKit.RenderWeddingRings(married: false)),
+            SimsVectorUiKit.ToOverlayImage(SimsVectorUiKit.RenderWeddingRings(married: true))
+        ];
         _inventorySorts =
         [
             Bitmap("Buttons/InventoryMagicSort.bmp"),
@@ -1164,6 +1172,12 @@ public sealed partial class OriginalGameplayOverlay
                     {
                         parts.Add(new Part(_relationshipIcons[relationship.Love ? 2 : 1], new CGRect(slotRect.X + 14.0, iconY, 9, 9)));
                     }
+
+                    if (relationship.Wedding is WeddingStatus.Engaged or WeddingStatus.Married)
+                    {
+                        var rings = _relationshipIcons[relationship.Wedding == WeddingStatus.Engaged ? 3 : 4];
+                        parts.Add(new Part(rings, new CGRect(slotRect.X + 26.0, iconY - 1, 13, 10)));
+                    }
                 }
 
                 for (int direction = 0; direction <= 1; direction++)
@@ -1545,6 +1559,11 @@ public sealed partial class OriginalGameplayOverlay
             }
         }
 
+        if (_queuePress != null && (next.SelectedSim != State?.SelectedSim ||
+            actions.Count != _queued.Count || actions.Where((item, i) =>
+                item.Action.Token != _queued[i].Action.Token || item.Action.QueueSequence != _queued[i].Action.QueueSequence).Any()))
+            _queuePress = null;
+
         if (next.Selected?.Id != State?.Selected?.Id)
         {
             _actionAnimations.Clear();
@@ -1558,7 +1577,7 @@ public sealed partial class OriginalGameplayOverlay
         {
             string token = actions[index].Action.Token;
             visibleTokens.Add(token);
-            var targetRect = OriginalGameplayLayout.Action(index);
+            var targetRect = OriginalGameplayLayout.Action(PreviewSlot(index));
             var target = new CGPoint(targetRect.X, targetRect.Y);
             if (_actionAnimations.TryGetValue(token, out var existing))
             {

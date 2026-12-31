@@ -106,16 +106,14 @@ vec3 bounceWallRay(vec3 here) {
         int cellCode0 = cellData.g;
         int toCode0 = toData.g;
         if ((cellCode0 | toCode0) != 0) {
-            float base0 = cellCode0 != 0
-                ? ambient.contact.w + float(cellCode0 - 1) / 8.0
-                : ambient.contact.w + float(toCode0 - 1) / 8.0;
+            float base0 = wallBase(cellCode0, toCode0);
             int wRow = clamp(int(floor((zCross - base0 + 0.05) / STORY_HEIGHT)), 0, stories - 1);
             vec2 crossing = start + direction * t;
             vec2 edgeStep = alongX ? vec2(float(stepDir.x), 0.0) : vec2(0.0, float(stepDir.y));
             int rA = rayRoom(cell, cellData, wRow, crossing - vec2(cell) - edgeStep * 0.01);
             int rB = rayRoom(to, toData, wRow, crossing - vec2(to) + edgeStep * 0.01);
             if (rA != rB && (rA > 0 || rB > 0)) {
-                float winFloor = wRow == 0 ? base0 : floorAt(cell, wRow, floorAt(to, wRow, base0 + float(wRow) * STORY_HEIGHT));
+                float winFloor = wallFloorAt(cell, to, wRow, base0);
                 float wallTop = winFloor + STORY_HEIGHT;
                 if (here.z < wallTop - 0.12 && zCross < wallTop) {
                     float winOpen = 0.0;
@@ -200,7 +198,7 @@ float lampRoomVis(vec3 here, vec3 lampLot) {
             int c0 = cellData.g;
             int n0 = toData.g;
             if ((c0 | n0) != 0) {
-                float base0 = c0 != 0 ? ambient.contact.w + float(c0 - 1) / 8.0 : ambient.contact.w + float(n0 - 1) / 8.0;
+                float base0 = wallBase(c0, n0);
                 float zCross = here.z + t * rise;
                 int row = clamp(int(floor((zCross - base0 + 0.05) / STORY_HEIGHT)), 0, stories - 1);
                 vec2 crossing = start + direction * t;

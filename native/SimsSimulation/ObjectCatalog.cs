@@ -20,7 +20,19 @@ internal enum CatalogLotType
 internal sealed record ObjectCatalogEntry(ObjectEntry Source, uint Guid, int Categories, int Price,
     string Name, string Description, int RoomSort = 0, int FunctionSubsort = 0,
     int DTSubsort = 0, int VacationSubsort = 0, int CommunitySubsort = 0,
-    int STSubsort = 0, int MTSubsort = 0);
+    int STSubsort = 0, int MTSubsort = 0)
+{
+    internal int GroupSort(CatalogLotType lotType) => lotType switch
+    {
+        _ when (Categories & 0xff) == 0 => 0,
+        CatalogLotType.Downtown => DTSubsort,
+        CatalogLotType.Vacation => VacationSubsort,
+        CatalogLotType.Community => CommunitySubsort,
+        CatalogLotType.StudioTown => STSubsort,
+        CatalogLotType.MagicTown => MTSubsort,
+        _ => RoomSort,
+    };
+}
 
 internal static class ObjectCatalog
 {
@@ -149,6 +161,8 @@ internal static class ObjectCatalog
 
     // OBJD RoomSort bitmasks in UI room button order: Living, Dining, Bedroom, Study, Kitchen, Bathroom, Outside, Misc.
     private static readonly int[] RoomMasks = [0x08, 0x20, 0x02, 0x80, 0x01, 0x04, 0x10, 0x40];
+    // OBJD lot subsort bitmasks in UI button order. Lots away from home use the first four buttons and the last.
+    private static readonly int[] LotGroupMasks = [0x01, 0x02, 0x04, 0x08, 0, 0, 0, 0x80];
     // OBJD FunctionSubsort bitmasks per UI button: 0x90 = Other, 0xFF = All.
     private static readonly int[] FunctionSubsortMasks = [0x01, 0x02, 0x04, 0x08, 0x20, 0x40, 0x90, 0xff];
 
@@ -204,7 +218,13 @@ internal static class ObjectCatalog
             category > 7 && room is not null ||
             offset is < 0 or > 1_000_000 || count is < 1 or > 64)
             throw new ArgumentException("Invalid native residential catalog page");
-        var roomMask = room is { } roomIndex ? RoomMasks[roomIndex] : 0;
+        var groupMasks = isResidential ? RoomMasks : LotGroupMasks;
+        if (!isResidential && category is >= 0 and <= 7 && room is null && focus.Guid is uint focused &&
+            registry.Find(focused) is { } sample && TryGetEntry(sample, language, lotType, out var sampled))
+            room = Array.FindIndex(groupMasks, mask => (sampled!.GroupSort(lotType) & mask) != 0);
+        if (room is { } group && groupMasks[group] == 0)
+            throw new ArgumentException("Invalid catalog group for this lot");
+        var roomMask = room is { } roomIndex ? groupMasks[roomIndex] : 0;
         var subsortMask = subsort is { } subsortIndex ? FunctionSubsortMasks[subsortIndex] : 0;
         static bool MatchesSubsort(ObjectCatalogEntry item, int mask)
         {
@@ -219,7 +239,7 @@ internal static class ObjectCatalog
             .Where(item => item is not null && IsVisible(item) && (room is null
                 ? (category == -1 || (item.Categories & (1 << category)) != 0) &&
                   (subsort is null || MatchesSubsort(item, subsortMask))
-                : (item.RoomSort & roomMask) != 0 && (category == -1 || (item.Categories & (1 << category)) != 0)))
+                : (item.GroupSort(lotType) & roomMask) != 0 && (category == -1 || (item.Categories & (1 << category)) != 0)))
             .Cast<ObjectCatalogEntry>()
             .OrderBy(item => item.Price)
             .ThenBy(item => item.Name, StringComparer.Ordinal)
@@ -231,7 +251,7 @@ internal static class ObjectCatalog
         {
             var inRoom = registry.ByGuid.Values
                 .Select(entry => TryGetEntry(entry, language, lotType, out var item) ? item : null)
-                .Where(item => item is not null && IsVisible(item) && (item.RoomSort & roomMask) != 0);
+                .Where(item => item is not null && IsVisible(item) && (item.GroupSort(lotType) & roomMask) != 0);
             foreach (var item in inRoom)
                 for (var function = 0; function < 8; function++)
                     if ((item!.Categories & (1 << function)) != 0) functionCounts[function]++;

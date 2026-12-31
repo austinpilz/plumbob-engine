@@ -7,6 +7,9 @@ public static class GoToRelativePositionPrimitive
     public static PrimitiveResult Execute(in TreeContext context, ReadOnlySpan<byte> operand)
     {
         var (world, me, frame) = context;
+        if (frame.TreeId == 4096 && me is XPerson { CurrentActionRecord: { } action } swimmer &&
+            BeachSwim.IsChoice(action) && context.StackObject == action.Owner)
+            return BeachSwim.Execute(context, swimmer, action);
         if (frame.Waiting)
             return world.Host is { } waitingHost
                 ? waitingHost.Route(me, frame, null)

@@ -1,4 +1,6 @@
+using SimsEngine.Formats;
 using SimsEngine.Simulation;
+using SimsEngine.World;
 using Xunit;
 
 namespace SimsEngine.Tests;
@@ -9,6 +11,25 @@ public sealed class RefreshPrimitiveTests
         [(byte)mode, (byte)((ushort)mode >> 8), (byte)selector, (byte)((ushort)selector >> 8), 0, 0, 0, 0];
 
     private static SimulationError Fails(Action action) => Assert.Throws<SimulationException>(action).Error;
+
+    [Fact]
+    public void LampRefreshRecalculatesTheStackObjectsRoomOnUpperFloors()
+    {
+        var (context, _, _) = PrimitiveTestWorld.Create(stackObject: 101);
+        var world = context.World;
+        var lamp = world.Add(new XObject(101, PrimitiveTestWorld.Definition()) { Position = new ObjectPosition(24, 24, 3) });
+        lamp[ObjectData.SlotHierNumber] = -1;
+        var map = RoomMap.Build(new IffFile(ChunkBuilder.File(), "test.iff"), 3, 4, 4);
+        world.LoadRoomMaps(new Dictionary<int, RoomMap> { [3] = map });
+        var id = map.RoomAt(1, 1);
+        lamp[ObjectData.FlagField2] = 0x400;
+        lamp[ObjectData.LightingContribution0100] = 40;
+        RefreshPrimitive.Execute(context, Operand(1, 1));
+        Assert.True(world.PersonRoomMotiveEntries[id].NeedsRefresh);
+        world.AdvanceSimulationTick();
+        Assert.False(world.PersonRoomMotiveEntries[id].NeedsRefresh);
+        Assert.Equal(1, world.PersonRoomMotiveEntries[id].LightingObjectCount140);
+    }
 
     [Fact]
     public void SelectorZeroRefreshesTheDisplay()

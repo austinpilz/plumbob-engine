@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using SimsEngine.Simulation;
 
 namespace SimsSDL.Core;
 
@@ -377,6 +378,9 @@ public sealed record GameplayPanelState
         [JsonPropertyName("values")]
         public required IReadOnlyList<int> Values { get; init; }
 
+        [JsonPropertyName("wedding")]
+        public WeddingStatus Wedding { get; init; }
+
         [JsonPropertyName("household")]
         public required bool Household { get; init; }
 
@@ -477,6 +481,9 @@ public sealed record GameplayPanelState
 
         [JsonPropertyName("visible")]
         public required bool Visible { get; init; }
+
+        [JsonPropertyName("queueSequence")]
+        public int? QueueSequence { get; init; }
 
         [JsonPropertyName("cancellable")]
         public required bool Cancellable { get; init; }

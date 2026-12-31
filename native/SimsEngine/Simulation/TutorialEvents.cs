@@ -31,6 +31,21 @@ public sealed class TutorialEvents
         return controller;
     }
 
+    public static bool IsRunning(SimulationWorld? world) => world?.TutorialOwner?.TypeRecord?.Key == ControllerGuid;
+
+    public static bool Cancel(SimulationWorld world)
+    {
+        if (!IsRunning(world) || world.TutorialOwner is not { } owner) return false;
+        if (owner.TypeRecord?.BehaviorScope is BehaviorScope scope)
+        {
+            var tree = scope.FindNamedTree("cancel tutorial");
+            if (tree != 0) TreeRunner.RunWithParameters(world, owner, scope, tree, 0, []);
+        }
+        TutorialPrimitive.SetOwner(world, null);
+        world.KillObject(owner.Id);
+        return true;
+    }
+
     public static bool PopupEventMatches(short kind, bool liveMode, string? popup) => kind switch
     {
         1 => liveMode,

@@ -30,6 +30,7 @@ internal static partial class SceneExporter
     private static void ResolveProductArt(SimulationWorld world, ObjectRegistry registry, XObject? source,
         ref ObjectEntry entry, ref uint guid, ref short graphic, ref Vector3 origin)
     {
+        origin.Z += source?.WallLift ?? 0;
         if (source is not { ProductArt: > 0 } || registry.Find(source.ProductArt) is not { Scan: ObjectScan.Downloads } art) return;
         var group = SelectedGraphic(entry.Definition[ObjdField.BaseGraphic], graphic);
         if (art.File.Find(ResourceType.Dgrp, group) == null) return;

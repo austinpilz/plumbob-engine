@@ -39,13 +39,22 @@ public sealed partial class OriginalOptionsPanelOverlay
     internal bool ClickPlaySetting(CGPoint point, CGSize canvas, out PlayOptionsState? updated)
     {
         updated = null;
-        if (NeedsPage)
+        if (HouseholdPage)
         {
-            foreach (var (percent, rect) in DecayChoices(canvas))
+            int day = DayLength(canvas).Hit(point);
+            if (day != 0)
             {
-                if (!rect.Contains(point)) continue;
-                if (percent != PlayOptions.NeedsDecayPercent)
-                    updated = PlayOptions with { NeedsDecayPercent = percent };
+                var lengths = SimsEngine.Simulation.SimulationClock.DayLengths;
+                int index = lengths.IndexOf(PlayOptions.DayLengthPercent);
+                updated = PlayOptions with { DayLengthPercent = lengths[(index + Math.Sign(day) + lengths.Length) % lengths.Length] };
+                return true;
+            }
+            int decay = Decay(canvas).Hit(point);
+            if (decay != 0)
+            {
+                const int step = SimsEngine.Simulation.NeedsDecay.Step;
+                const int range = SimsEngine.Simulation.NeedsDecay.Normal + step;
+                updated = PlayOptions with { NeedsDecayPercent = (PlayOptions.NeedsDecayPercent + Math.Sign(decay) * step + range) % range };
                 return true;
             }
             return false;

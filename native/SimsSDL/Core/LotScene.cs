@@ -564,6 +564,12 @@ public sealed record LotScene
         [JsonPropertyName("roof")]
         public RoofSurface? Roof { get; init; }
 
+        [JsonPropertyName("roofPieces")]
+        public IReadOnlyList<SimsEngine.World.RoofMeshRange>? RoofPieces { get; init; }
+
+        [JsonPropertyName("roofHeights")]
+        public IReadOnlyList<float>? RoofHeights { get; init; }
+
         [JsonPropertyName("floor")]
         public FloorSurface? Floor { get; init; }
 
@@ -1125,6 +1131,8 @@ public sealed record LotScene
                 Treads = m.Treads,
                 FoundationTop = m.FoundationTop is [var topX, var topY, var topHalf] && topHalf is >= 0 and <= 4 ? [topX, topY, topHalf] : null,
                 Layer = m.Layer,
+                RoofPieces = m.RoofPieces,
+                RoofHeights = m.RoofHeights,
                 Roof = m.Roof is { } roof
                     ? new RoofSurface(roof.Style, roof.Pitch, roof.File, roof.Part)
                     : null,
@@ -1845,6 +1853,22 @@ public sealed record LotScene
 
                 if ((mesh.Layer == 2) != (mesh.Roof is not null))
                     throw new ContentError("Roof layer has no material");
+
+                if (mesh.RoofHeights is { } heights && (mesh.Roof?.Part != "surface" ||
+                    heights.Count != mesh.Vertices.Count || heights.Any(h => !float.IsFinite(h))))
+                    throw new ContentError("Invalid roof heights");
+                if (mesh.RoofPieces is { } pieces)
+                {
+                    var end = 0;
+                    foreach (var range in pieces)
+                    {
+                        if (mesh.Roof is null || range.First < end || range.Count <= 0 ||
+                            range.First % 3 != 0 || range.Count % 3 != 0 || range.First > mesh.Vertices.Count - range.Count ||
+                            range.Piece.Level != meshLevel || !SimsEngine.World.LotRoofPlan.IsValid(range.Piece))
+                            throw new ContentError("Invalid roof piece");
+                        end = range.First + range.Count;
+                    }
+                }
 
                 if (mesh.Roof is { } roof)
                 {

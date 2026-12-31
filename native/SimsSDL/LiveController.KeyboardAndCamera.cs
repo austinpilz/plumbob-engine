@@ -357,6 +357,12 @@ internal sealed partial class LiveController
 
     public bool HandleKeyDown(Key key, ushort modifiers = 0)
     {
+        if (key is Key.Escape && Ui.Gameplay.TrackingAction)
+        {
+            Ui.Gameplay.CancelActionPress();
+            PrimaryGesture = false;
+            return true;
+        }
         if (Ui.OptionsMode && Ui.OptionsPanel.LanguageMenuOpen && !HasBlockingDialog)
         {
             if (Ui.OptionsPanel.LanguageKey(key) is { } state) SavePlayOptions(state);
@@ -554,6 +560,10 @@ internal sealed partial class LiveController
 
         switch (key)
         {
+            case Key.Escape when _roofStroke is not null:
+                CancelRoofStroke();
+                break;
+
             case Key.Escape when RoofPieceSelected:
                 ClearRoofSelection(withSound: true);
                 break;
@@ -568,6 +578,7 @@ internal sealed partial class LiveController
                     || Ui.Buy.Selection.Target is not null
                     || Ui.Build.Selected is not null
                     || Ui.Build.SelectedObjectGUID is not null;
+                if (Ui.TutorialRunning) _ = Send("tutorialCancel");
                 if (!hasMenuOrSelection && _pictureInPicture is not null)
                 {
                     ClosePictureInPicture();
@@ -864,8 +875,8 @@ internal sealed partial class LiveController
                     && string.Equals(cur.TabId, matchedView.TabId, StringComparison.Ordinal))
                 {
                     Ui.Buy.ExitPluginView();
-                    Ui.Buy.ClearCategory(0);
-                    RequestCatalog(category: 0, offset: 0);
+                    Ui.Buy.ShowCategories();
+                    RequestCurrentCatalog();
                 }
                 else if (Ui.Buy.EnterPluginView(matchedView.PackId, matchedView.TabId)
                     && Ui.Buy.ActivePluginCollectionId is { } firstColId)
@@ -915,6 +926,16 @@ internal sealed partial class LiveController
         if (Ui.GameDialog is not { } dialog || dialog.Submitting)
         {
             return false;
+        }
+
+        if (key is Key.Escape && Ui.TutorialRunning && dialog.Dialog.Tutorial == true)
+        {
+            if (Send("tutorialCancel") is not null)
+            {
+                _answeredDialogs.Add(dialog.Dialog.Token);
+                dialog.Submitting = true;
+            }
+            return true;
         }
 
         if (dialog.TutorialCloseBox is not null && dialog.Dialog.Buttons.Count == 0)

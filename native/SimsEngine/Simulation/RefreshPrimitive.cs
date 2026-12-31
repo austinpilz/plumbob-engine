@@ -19,6 +19,8 @@ public static class RefreshPrimitive
                 world.RequestDisplayRefresh();
                 break;
             case 1:
+                if ((subject[ObjectData.FlagField2] & 0x400) != 0 && subject.RoomWord84 >= 0)
+                    world.RefreshRoomRecord((ushort)subject.RoomWord84);
                 world.DispatchNotice(RefreshNotice, subject.Id);
                 break;
             case 2:

@@ -677,6 +677,25 @@ internal static partial class SceneExporter
             ? 0f
             : MathF.Max(0f, foundation.WallObjectLift((int)MathF.Floor(x), (int)MathF.Floor(y), direction, placement) - foundation.PointLift(x, y));
 
+    private static float WallMountExtra(SimulationWorld world, LotFoundation? foundation, XObject item, float x, float y)
+    {
+        if (foundation is null) return 0f;
+        if ((item[ObjectData.FlagField2] & 0xc000) != 0)
+            return WallMountExtra(foundation, item[ObjectData.FlagField2], item[ObjectData.WallPlacementFlags],
+                item[ObjectData.Direction], x, y);
+        var lift = 0f;
+        void Raise(XObject mount)
+        {
+            if (SimulationWorld.IsWallArt(mount))
+                lift = MathF.Max(lift, foundation.WallObjectLift(mount.Position.X >> 4, mount.Position.Y >> 4,
+                    mount[ObjectData.Direction], mount[ObjectData.WallPlacementFlags]));
+        }
+        if (item.MultiTileMasterId == 0 && item.MultiTileNextId == 0) Raise(item);
+        else
+            foreach (var member in world.MultiTileMembers(item)) Raise(member);
+        return lift == 0f ? 0f : MathF.Max(0f, lift - foundation.PointLift(x, y));
+    }
+
     internal static IReadOnlyDictionary<ObjectPosition, float>? SharedGhostLift(
         SimulationWorld world,
         AnimationState state,
@@ -698,8 +717,7 @@ internal static partial class SceneExporter
             var y = member.Position.Y / 16f;
             var foundation = kept.StoryFoundation(member.Position.Height);
             return ElevationAt(kept.Heights, kept.BaseHeight, x + 0.5f, y + 0.5f) + (foundation?.PointLift(x, y) ?? 0f) +
-                WallMountExtra(foundation, member[ObjectData.FlagField2], member[ObjectData.WallPlacementFlags],
-                    member[ObjectData.Direction], x, y);
+                WallMountExtra(world, foundation, member, x, y);
         }
 
         var rear = placed
@@ -829,8 +847,7 @@ internal static partial class SceneExporter
                 else
                 {
                     position = RootPosition(entity.Position);
-                    position.Z += WallMountExtra(kept.StoryFoundation(entity.Position.Height), entity[ObjectData.FlagField2],
-                        entity[ObjectData.WallPlacementFlags], entity[ObjectData.Direction], position.X, position.Y) / 40f;
+                    position.Z += WallMountExtra(world, kept.StoryFoundation(entity.Position.Height), entity, position.X, position.Y) / 40f;
                 }
                 objectPositions.Add(entity, position);
                 return true;
@@ -935,6 +952,8 @@ internal static partial class SceneExporter
                 source.Position.X / 16f,
                 source.Position.Y / 16f,
                 EntityTransform.StoryBase(source.Position.Height) + (ElevationAt(kept.Heights, kept.BaseHeight, source.Position.X / 16f + 0.5f, source.Position.Y / 16f + 0.5f) + (kept.StoryFoundation(source.Position.Height)?.PointLift(source.Position.X / 16f, source.Position.Y / 16f) ?? 0f)) / 40);
+        if (source is not null)
+            origin.Z += WallMountExtra(world, kept.StoryFoundation(source.Position.Height), source, origin.X, origin.Y) / 40f;
         var subtileRoom = ResolveGhostSubtileRoom(world.LotRoomMaps.GetValueOrDefault(position.Height), origin, source);
 
         var textures = new List<Texture>();

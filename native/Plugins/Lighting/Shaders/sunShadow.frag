@@ -183,9 +183,7 @@ vec3 wallRay(vec3 here, float onFlatFloor, vec2 horizN) {
             }
         }
         if ((cellCode0 | toCode0) != 0) {
-            float base0 = cellCode0 != 0
-                ? ambient.contact.w + float(cellCode0 - 1) / 8.0
-                : ambient.contact.w + float(toCode0 - 1) / 8.0;
+            float base0 = wallBase(cellCode0, toCode0);
             if (zCross > base0 + float(stories) * STORY_HEIGHT + 0.25) break;
             int wRow = clamp(int(floor((zCross - base0 + 0.05) / STORY_HEIGHT)), 0, stories - 1);
             vec2 crossing = start + direction * t;
@@ -216,8 +214,8 @@ vec3 wallRay(vec3 here, float onFlatFloor, vec2 horizN) {
                     if (rA == rB || (rA == 0 && rB == 0)) break;
                     topRow++;
                 }
-                float wallBot = floorAt(cell, botRow, floorAt(to, botRow, base0 + float(botRow) * STORY_HEIGHT));
-                float wallTop = floorAt(cell, topRow, floorAt(to, topRow, base0 + float(topRow) * STORY_HEIGHT)) + STORY_HEIGHT;
+                float wallBot = wallFloorAt(cell, to, botRow, base0);
+                float wallTop = wallFloorAt(cell, to, topRow, base0) + STORY_HEIGHT;
                 float topClearO = 1.0 - smoothstep(wallTop - max(topGuard, 0.16), wallTop - 0.03, here.z);
                 if (topClearO > 0.001) {
                     float pen = min(0.045 * t + 0.035, 0.50);
@@ -227,7 +225,7 @@ vec3 wallRay(vec3 here, float onFlatFloor, vec2 horizN) {
                     int winRow = clamp(int(floor((zCross - base0 + 0.01) / STORY_HEIGHT)), botRow, topRow);
                     // Every row in [botRow, topRow] already passed the room-boundary test.
                     if (windowEdge(cell, to, winRow, maskTexSize, maskBandH, stories)) {
-                        float winFloor = floorAt(cell, winRow, floorAt(to, winRow, base0 + float(winRow) * STORY_HEIGHT));
+                        float winFloor = wallFloorAt(cell, to, winRow, base0);
                         float relH = zCross - winFloor;
                         float along = fract(alongX ? crossing.y : crossing.x);
                         float wPen = 0.04 * t + 0.04;
@@ -890,6 +888,7 @@ void main() {
         float key = centre.w < 0.25 ? (0.62 - closedCentreDepth) / 0.003
                                     : (0.62 - texelFetch(groundMap, fullPx, 0).r) / 0.003 + ambient.view.w;
         vec3 here = lotPoint(p.xy, key, centre.w > 0.25, ambient.frame.xy);
+        if (centre.w < 0.25) here = roomPoint(here, built);
         float riseHere;
         if (centre.w > 0.25) {
             riseHere = 0.0;

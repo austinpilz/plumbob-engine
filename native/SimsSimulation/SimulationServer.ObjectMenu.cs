@@ -57,7 +57,7 @@ internal sealed partial class SimulationServer
             interaction = item.interaction,
             param0 = item.choice.Parameters[0],
             global = false,
-            objectID = item.choice.Owner?.Id,
+            objectID = InteractionMenus.MenuOwner(target, item.choice)?.Id,
         });
         var pluginEntries = (plugins is not null && describedTarget is not null && IsHouseholdPerson(actor)
             ? plugins.MenuEntries(actor.Id, describedTarget)
@@ -73,6 +73,12 @@ internal sealed partial class SimulationServer
             });
         var join = JoinChoice(actor, target);
         object[] entries = [.. nativeEntries, .. pluginEntries, .. VisitMenuEntries(actor, clicked), .. PhoneMenuEntries(actor, target)];
+        if (actor == target && world.WalkAfterMissedRide(actor) is { } walk)
+            entries = [new
+            {
+                name = walk.ActionText, interaction = MenuIndex(walk), param0 = SimulationWorld.WalkToShift,
+                global = false, objectID = actor.Id
+            }, .. entries];
         if (ConversationChoice(actor, target) is { } chat)
             entries = [new
             {
@@ -89,7 +95,7 @@ internal sealed partial class SimulationServer
                 global = false, objectID = target.Id, joinObjectID = group.Id
             }];
         }
-        return (entries, choices.Length > 0 ? choices[0].choice.Owner ?? target : entries.Length > 0 ? target : null);
+        return (entries, choices.Length > 0 ? InteractionMenus.MenuOwner(target, choices[0].choice) ?? target : entries.Length > 0 ? target : null);
     }
 
     private int[] HoverHighlight(JsonElement request)

@@ -1,0 +1,78 @@
+{
+  "catalogName": "Something Borrowed Wedding Arch",
+  "description": "Two gold bands and a cascade of silk roses, guaranteed for fifty years. The warranty covers the roses only. Face the chairs toward the arch, greet your guests and choose Host Ceremony.",
+  "translations": {
+    "French": {
+      "catalogName": "Arche de mariage Un jour de rêve",
+      "description": "Nos roses en soie sont garanties cinquante ans. Pour le mariage, à vous de jouer ! Tournez les chaises vers l'arche, accueillez vos invités et choisissez Célébrer le mariage."
+    },
+    "German": {
+      "catalogName": "Hochzeitsbogen Rosenzeit",
+      "description": "Auf unsere Seidenrosen geben wir fünfzig Jahre Garantie. Für die Ehe sind Sie selbst zuständig. Richten Sie die Stühle auf den Bogen aus, begrüßen Sie die Gäste und wählen Sie Hochzeit feiern."
+    },
+    "Italian": {
+      "catalogName": "Arco nuziale Qualcosa in prestito",
+      "description": "Le nostre rose di seta sono garantite per cinquant'anni. Il matrimonio dipende da voi. Rivolgete le sedie verso l'arco, accogliete gli ospiti e scegliete Celebra le nozze."
+    },
+    "Spanish": {
+      "catalogName": "Arco de boda Algo prestado",
+      "description": "Nuestras rosas de seda tienen cincuenta años de garantía. El matrimonio es cosa vuestra. Orientad las sillas hacia el arco, saludad a los invitados y elegid Celebrar boda."
+    },
+    "Dutch": {
+      "catalogName": "Trouwboog Iets geleends",
+      "description": "Op onze zijden rozen krijg je vijftig jaar garantie. Voor het huwelijk sta je zelf in. Zet de stoelen naar de boog toe, begroet je gasten en kies Bruiloft vieren."
+    },
+    "Danish": {
+      "catalogName": "Bryllupsbuen Noget lånt",
+      "description": "Vi giver halvtreds års garanti på silkeroserne. Ægteskabet må I selv stå for. Vend stolene mod buen, byd gæsterne velkommen og vælg Hold bryllup."
+    },
+    "Swedish": {
+      "catalogName": "Bröllopsbågen Något lånat",
+      "description": "Vi ger femtio års garanti på sidenrosorna. Äktenskapet får ni sköta själva. Vänd stolarna mot bågen, hälsa på gästerna och välj Håll bröllop."
+    },
+    "Norwegian": {
+      "catalogName": "Bryllupsbuen Noe lånt",
+      "description": "Vi gir femti års garanti på silkerosene. Ekteskapet må dere ta hånd om selv. Vend stolene mot buen, ønsk gjestene velkommen og velg Hold bryllup."
+    },
+    "Finnish": {
+      "catalogName": "Hääkaari Jotain lainattua",
+      "description": "Annamme silkkiruusuille viidenkymmenen vuoden takuun. Avioliitto on omalla vastuullanne. Käännä tuolit kaarta kohti, tervehdi vieraita ja valitse Järjestä häät."
+    },
+    "Hebrew": {
+      "catalogName": "קשת חתונה ורדים של משי",
+      "description": "ורדי המשי שלנו באחריות לחמישים שנה. הנישואין באחריותכם. הפנו את הכיסאות אל הקשת, קבלו את פני האורחים ובחרו לערוך חתונה."
+    },
+    "Russian": {
+      "catalogName": "Свадебная арка Вечные розы",
+      "description": "На шелковые розы мы даем гарантию пятьдесят лет. За брак отвечаете вы. Поверните стулья к арке, поприветствуйте гостей и выберите «Сыграть свадьбу»."
+    },
+    "Portuguese": {
+      "catalogName": "Arco de casamento Algo emprestado",
+      "description": "Nossas rosas de seda têm cinquenta anos de garantia. O casamento é por sua conta. Vire as cadeiras para o arco, receba os convidados e escolha Celebrar casamento."
+    },
+    "Japanese": {
+      "catalogName": "永遠のバラのウェディングアーチ",
+      "description": "絹のバラには５０年の保証付き。結婚生活はお二人次第です。アーチに向けて椅子を並べ、招待客を出迎えたら「式を挙げる」を選びましょう。"
+    },
+    "Polish": {
+      "catalogName": "Łuk ślubny Coś pożyczonego",
+      "description": "Na jedwabne róże dajemy pięćdziesiąt lat gwarancji. Za małżeństwo odpowiadacie sami. Ustaw krzesła przodem do łuku, powitaj gości i wybierz Weź ślub."
+    },
+    "SimplifiedChinese": {
+      "catalogName": "永恒玫瑰婚礼拱门",
+      "description": "我们的绢花玫瑰保修五十年，婚姻就靠你们自己了。把椅子朝向拱门，迎接宾客，然后选择“举办婚礼”。"
+    },
+    "TraditionalChinese": {
+      "catalogName": "永恆玫瑰婚禮拱門",
+      "description": "我們的絹花玫瑰保固五十年，婚姻就靠你們自己了。把椅子朝向拱門，迎接賓客，然後選擇「舉辦婚禮」。"
+    },
+    "Thai": {
+      "catalogName": "ซุ้มแต่งงานกุหลาบนิรันดร์",
+      "description": "กุหลาบผ้าไหมของเรารับประกันห้าสิบปี ส่วนชีวิตคู่ขึ้นอยู่กับคุณ หันเก้าอี้เข้าหาซุ้ม ต้อนรับแขก แล้วเลือกจัดพิธีแต่งงาน"
+    },
+    "Korean": {
+      "catalogName": "영원한 장미 결혼식 아치",
+      "description": "비단 장미는 오십 년간 품질을 보증합니다. 결혼 생활은 두 분께 달렸습니다. 아치를 향해 의자를 놓고 하객을 맞이한 다음 결혼식 열기를 선택하세요."
+    }
+  }
+}

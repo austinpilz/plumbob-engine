@@ -605,8 +605,9 @@ internal sealed class InputScript
                 }
 
                 case "clicksim":
+                case "clickguest":
                 {
-                    IReadOnlyList<int> simIds = live.ScriptSimIDs;
+                    var simIds = words[0] == "clickguest" ? live.ScriptGuestIDs : live.ScriptSimIDs;
                     if (!TryParseInt(argument, out int simIdx) || (uint)simIdx >= (uint)simIds.Count)
                     {
                         Fail($"line {number}: no Sim {argument}", live);
@@ -763,7 +764,11 @@ internal sealed class InputScript
                 }
 
                 case "choose":
-                    if (live.ScriptPointOnMenuEntry(argument) is not { } choosePoint)
+                case "chooseprefix":
+                    var option = words[0] == "chooseprefix"
+                        ? live.ScriptMenuLabels.FirstOrDefault(label => label.StartsWith(argument, StringComparison.Ordinal))
+                        : argument;
+                    if (option == null || live.ScriptPointOnMenuEntry(option) is not { } choosePoint)
                     {
                         Fail($"line {number}: no pie entry {argument}; available: {string.Join(", ", live.ScriptMenuLabels)}", live);
                         return new Action.None();

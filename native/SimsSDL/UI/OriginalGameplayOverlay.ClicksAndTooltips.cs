@@ -737,7 +737,7 @@ public sealed partial class OriginalGameplayOverlay
             foreach (var relationship in relationships.Skip(RelationshipPage * capacity).Take(capacity))
             {
                 var rect = Offset(RelationshipSlotRect(slot++), 0, top);
-                if (Contains(rect, point) && NonEmpty(relationship.Name, rect) is { } valid)
+                if (Contains(rect, point) && NonEmpty(_strings.RelationshipName(relationship), rect) is { } valid)
                 {
                     return valid;
                 }

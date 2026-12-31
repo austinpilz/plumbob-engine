@@ -6,6 +6,8 @@ public sealed class RelationshipTable
 {
     private readonly Dictionary<short, List<int>> _entries = [];
 
+    internal IEnumerable<short> Targets => _entries.Keys;
+
     public int Count(short target) => _entries.TryGetValue(target, out var values) ? values.Count : 0;
 
     public void Resize(short target, int count)

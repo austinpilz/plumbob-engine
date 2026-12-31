@@ -77,6 +77,24 @@ public sealed class RoofGridTests
     }
 
     [Fact]
+    public void ManyBlockedEavesDoNotLeaveTheOtherRoofShapesUnfinished()
+    {
+        var grid = Square(48, 4, 10);
+        for (int x = 4; x < 44; x += 4)
+        {
+            grid.Seed(21, x, true, false);
+            for (var row = 20; row <= 22; row++)
+            for (var col = x - 1; col <= x + 1; col++)
+                if (col != x || row == 20) grid.Seed(row, col, false, true);
+        }
+        grid.Plan();
+        Assert.False(grid.Has(22, 40));
+        var reference = Square(48, 4, 10);
+        reference.Plan();
+        Assert.Equal(reference.MeshResource(3, 3), grid.MeshResource(3, 3));
+    }
+
+    [Fact]
     public void TheApexOfASquareRoofHasNoEqualHeightNeighboursAndUsesResource0x100()
     {
         var grid = Square(16, 4, 10);

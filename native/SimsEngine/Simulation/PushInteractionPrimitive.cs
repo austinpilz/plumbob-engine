@@ -8,6 +8,7 @@ public static class PushInteractionPrimitive
     private const int LocalsFlag = 2;
     private const int RecordFlagTwo = 0x2;
     private const int RecordFlagSixtyFour = 0x40;
+    private const int ComeSeeBaby = 4119;
 
     public static PrimitiveResult Execute(in TreeContext context, ReadOnlySpan<byte> operand)
     {
@@ -27,6 +28,9 @@ public static class PushInteractionPrimitive
             ?? throw new SimulationException(SimulationError.NoStackObjectPresentWhenRequired);
         if (stackObject is not XPerson person || stackObject.Definition[DefinitionTypeField] != XPerson.PersonType)
             throw new SimulationException(SimulationError.ObjectReferredToMustBeAPerson);
+
+        if (interaction.ActionTree == ComeSeeBaby && owner.TypeRecord?.Key == SimulationWorld.NewbornCrib &&
+            AlreadyVisiting(person, owner)) return PrimitiveResult.True;
 
         var priority = Priority(me, operand[2]);
         XObject? secondary = null;
@@ -79,6 +83,15 @@ public static class PushInteractionPrimitive
             world.ActiveImmediateAction = previousImmediate;
             world.ActiveImmediatePerson = previousImmediatePerson;
         }
+    }
+
+    private static bool AlreadyVisiting(XPerson person, XObject crib)
+    {
+        bool Visit(ActionQueueSlot? action) => action?.Owner == crib && action.ActionTree == ComeSeeBaby;
+        if (Visit(person.CurrentActionRecord)) return true;
+        for (var index = person.ActionQueueCurrent; index < person.ActionQueueEnd; index++)
+            if (Visit(person.ActionQueue[index & 7])) return true;
+        return false;
     }
 
     private static short OwnerIndex(StackFrame frame, byte index, byte flags)

@@ -123,6 +123,15 @@ public sealed class SimulationClockManager
             if ((entry.Flags & 0x00010000u) != 0 &&
                 (!control.GlobalTimeHold || (entry.Flags & 0x00020000u) != 0))
             {
+                if (entry.Object.ColdTicks > 0)
+                {
+                    if (control.GlobalTimeHold || ++entry.Object.ColdTicks <= Leftovers.CoolingFactor)
+                    {
+                        _cursor++;
+                        continue;
+                    }
+                    entry.Object.ColdTicks = 1;
+                }
                 if (entry.WaitTicks < 1)
                 {
                     ObjectCallbacksLastEvaluation++;

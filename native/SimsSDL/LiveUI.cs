@@ -239,6 +239,7 @@ public sealed class LiveUI
     }
 
     public OriginalBudgetReportOverlay.ReportValues? BudgetReportValues { get; private set; }
+    public bool TutorialRunning { get; private set; }
     public OriginalGameplayOverlay.Image? TutorialIcon { get; private set; }
     public int TutorialIconColumns { get; private set; } = 1;
     public int TutorialIconRows { get; private set; } = 1;
@@ -1118,6 +1119,7 @@ public sealed class LiveUI
         Buy.UpdateStatus(panelState);
         ClockMinutes = panelState.Hours * 60 + panelState.Minutes;
 
+        TutorialRunning = state.TryGetValue("tutorialRunning", out var runningEl) && runningEl.ValueKind == JsonValueKind.True;
         if (state.TryGetValue("tutorialIcon", out var iconEl) && iconEl.ValueKind == JsonValueKind.Object)
         {
             if (iconEl.TryGetProperty("fallback", out var fallbackEl) && fallbackEl.ValueKind == JsonValueKind.True)
@@ -1181,6 +1183,7 @@ public sealed class LiveUI
         TutorialIconColumns = 1;
         TutorialIconRows = 1;
         _tutorialIconKey = null;
+        TutorialHighlight = null;
     }
 
     public bool IsSelected(OriginalUniversalControl.Action action) => action switch

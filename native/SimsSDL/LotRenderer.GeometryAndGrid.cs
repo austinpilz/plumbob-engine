@@ -1524,8 +1524,11 @@ public sealed partial class LotRenderer
     public (int X, int Y, int Side)? FoundationSideAt(Vector2 point, Vector2 canvas) =>
         ViewLevel == 1 && PickScenePoint(point, canvas) is { } location ? EnsurePicker()?.FoundationSideAt(location, EffectiveVisualZoom) : null;
 
-    public LotScene.WallSide? WallAt(Vector2 point, Vector2 canvas)
+    public LotScene.WallSide? WallAt(Vector2 point, Vector2 canvas) => WallAt(point, canvas, out _);
+
+    public LotScene.WallSide? WallAt(Vector2 point, Vector2 canvas, out int? wallCenter)
     {
+        wallCenter = null;
         LotZoom zoom = EffectiveVisualZoom;
         if (_cachedWallHit is { } cached &&
             cached.Point == point &&
@@ -1536,6 +1539,7 @@ public sealed partial class LotRenderer
             cached.Revision == _sceneRevision &&
             cached.Sequence == _animationSequence)
         {
+            wallCenter = cached.WallCenter;
             return cached.Result;
         }
 
@@ -1544,8 +1548,8 @@ public sealed partial class LotRenderer
             return null;
         }
 
-        LotScene.WallSide? hit = EnsurePicker()?.WallAt(location, zoom);
-        _cachedWallHit = new CachedWallHit(point, canvas, zoom, _visualZoomFactor, _pan, _sceneRevision, _animationSequence, hit);
+        LotScene.WallSide? hit = EnsurePicker()?.WallAt(location, zoom, out wallCenter);
+        _cachedWallHit = new CachedWallHit(point, canvas, zoom, _visualZoomFactor, _pan, _sceneRevision, _animationSequence, hit, wallCenter);
         return hit;
     }
 

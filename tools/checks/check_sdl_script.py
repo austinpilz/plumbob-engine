@@ -7,6 +7,8 @@ logs/sdl-script/ (ignored by git); look at them to check what the player sees.
 
 Flows:
   pie-first-frame  the first and settled frames of a pie menu
+  studio-record take the cab to Studio Town and record a song in the booth
+  wedding       get engaged, place an arch and chair, exchange vows and check the wedding rings
   inventory     the Live panel's Inventory sub-panel: Gift button, sort buttons and item tiles for each sort
   house-panel   the Live panel's source-backed House size and square-foot readout
   old-town-bus  take the phone bus to lot 71 and check the family appears after loading
@@ -6761,16 +6763,31 @@ flows = {
         control Next Play Page
         wait 20
         shot {shots}/needs-decay-normal.png
-        control Needs Decay 75%
+        hover Day Length: Normal
+        wait 30
+        shot {shots}/day-length-help.png
+        hover Previous Needs Decay
+        wait 30
+        shot {shots}/needs-decay-help.png
+        hover Next Play Page
+        wait 20
+        shot {shots}/household-help-closed.png
+        control Next Day Length
+        control Next Day Length
+        control Previous Needs Decay
         wait 10
         shot {shots}/needs-decay-75.png
-        control Needs Decay 25%
+        control Previous Needs Decay
+        control Previous Needs Decay
         wait 10
         shot {shots}/needs-decay-25.png
-        control Needs Decay 100%
-        control Needs Decay 50%
+        control Next Needs Decay
         wait 10
         shot {shots}/needs-decay-50.png
+        control Previous Needs Decay
+        control Previous Needs Decay
+        wait 10
+        shot {shots}/needs-decay-off.png
         key f1
         key 3
         wait 90
@@ -7545,6 +7562,951 @@ flows = {
         wait 15
         quit
     """,
+    "leftovers": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        control Select Bella
+        wait 15
+        key 0
+        cancelactions
+        cheat set_hour 8 0
+        centre Fridge
+        wait 40
+        clickobject Fridge
+        waitfor menu 300
+        choose Serve Breakfast
+        key 3
+        wait 50
+        waitfor idle 3000
+        key 0
+        centre Regular Group Meal
+        wait 40
+        clickobject Regular Group Meal
+        waitfor menu 300
+        wait 20
+        shot {shots}/leftovers-1-platter.png
+        choose Put Away Leftovers
+        key 3
+        wait 40
+        waitfor idle 1800
+        key 0
+        centre Fridge
+        wait 40
+        clickobject Fridge
+        waitfor menu 300
+        wait 20
+        shot {shots}/leftovers-2-fridge.png
+        choose Get Leftovers
+        key 3
+        wait 40
+        waitfor idle 1800
+        key 0
+        centre Regular Group Meal
+        wait 40
+        clickobject Regular Group Meal
+        waitfor menu 300
+        wait 20
+        shot {shots}/leftovers-3-served.png
+        choose Grab a Plate
+        quit
+    """,
+    "wall-height": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key f3
+        centerground 22 36
+        wait 30
+        control Walls and fences
+        waitfor catalog 120
+        control Wall Tool —
+        control Walls up
+        wait 40
+        move 380 410
+        waitfor cursor 120
+        press 380 410
+        dragmove 580 410
+        dragmove 940 410
+        wait 20
+        release 940 410
+        waitfor built 300
+        wait 40
+        key f2
+        waitfor catalog 120
+        control Search catalog
+        type Watercolor
+        wait 40
+        key enter
+        waitfor catalog 300
+        wait 20
+        move 805 185
+        wait 35
+        shot {shots}/wall-height-straight-high.png
+        move 805 268
+        wait 35
+        shot {shots}/wall-height-straight-low.png
+        move 719 330
+        waitfor placement valid 180
+        shot {shots}/wall-height-default.png
+        move 719 294
+        wait 40
+        shot {shots}/wall-height-high.png
+        move 719 414
+        wait 40
+        shot {shots}/wall-height-low.png
+        click 719 414
+        waitfor built 300
+        wait 30
+        key escape
+        move 200 400
+        wait 20
+        shot {shots}/wall-height-placed.png
+        key f1
+        wait 40
+        key 0
+        control Walls up
+        centerground 22 36
+        wait 30
+        move 715 384
+        wait 15
+        click 715 384
+        waitfor menu 300
+        wait 30
+        shot {shots}/wall-height-menu.png
+        choose View
+        wait 20
+        actions
+        key 3
+        wait 100
+        actions
+        waitfor idle 1800
+        key 0
+        actions
+        shot {shots}/wall-height-view.png
+        quit
+    """,
+    "action-slide": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        control Select Mortimer
+        wait 15
+        key 0
+        cancelactions
+        wait 25
+        centresim 1
+        wait 15
+        clicksim 1
+        waitfor menu 300
+        choose Invite Downtown
+        wait 15
+        centre Toilet
+        wait 20
+        clickobject Toilet
+        waitfor menu 300
+        choose Use
+        wait 15
+        centresim 2
+        wait 20
+        clicksim 2
+        waitfor menu 300
+        choose Entertain...
+        wait 15
+        choose Joke
+        wait 65
+        controls
+        actions
+        shot {shots}/slide-before.png
+        press 154 54
+        dragmove 64 54
+        wait 20
+        shot {shots}/slide-drag.png
+        release 54 54
+        wait 50
+        actions
+        shot {shots}/slide-after.png
+        drag 54 54 154 154
+        wait 20
+        actions
+        press 54 54
+        dragmove 154 54
+        key escape
+        release 154 54
+        wait 25
+        actions
+        drag 54 54 154 54
+        wait 40
+        actions
+        drag 154 54 54 54
+        wait 40
+        click 104 54
+        wait 90
+        actions
+        shot {shots}/slide-cancel.png
+        key 1
+        wait 35
+        actions
+        quit
+    """,
+    "beach-swim": """
+        autodismiss
+        waitfor lot 900
+        waitfor quiet
+        key f5
+        control Play Options
+        control Free Will
+        key f1
+        control Select Mortimer
+        cancelactions
+        wait 20
+        clickobject phone
+        waitfor menu
+        choose Call Cab...
+        wait 20
+        choose Go On Vacation - $500
+        keep-speed 3
+        waitfor neighborhood 3000
+        waitfor quiet
+        control Open house 47
+        waitfor lot 3000
+        waitfor quiet
+        wait 125
+        keep-speed off
+        key 1
+        control Select Mortimer
+        cancelactions
+        wait 10
+        zoom near
+        centerground 38 25
+        wait 30
+        actions
+        shot {shots}/beach-arrival.png
+        clickgroundcenter 40 25
+        waitfor menu 300
+        shot {shots}/beach-menu.png
+        choose Swim Here
+        actions
+        waitfor walked 36.5 25.5 2200
+        actions
+        shot {shots}/beach-entry.png
+        waitfor walked 37.6 25.5 600
+        actions
+        shot {shots}/beach-wade.png
+        waitfor anim pool-swim-start 600
+        waitfor walked 39.6 25.5 800
+        actions
+        shot {shots}/beach-swim.png
+        waitfor walked 40.5 25.5 600
+        waitfor anim pool-standing-loop 600
+        actions
+        shot {shots}/beach-float.png
+        waitfor walked 39.3 25.5 1200
+        actions
+        shot {shots}/beach-return.png
+        waitfor walked 36.5 25.5 600
+        waitfor idle 600
+        actions
+        shot {shots}/beach-shore.png
+        control Select Cassandra
+        cancelactions
+        wait 10
+        centerground 38 25
+        clickgroundcenter 37 26
+        waitfor menu 300
+        shot {shots}/beach-shallows.png
+        choose Wade
+        waitfor walked 36.5 26.5 2200
+        waitfor walked 37.8 26.5 600
+        wait 22
+        actions
+        shot {shots}/beach-child.png
+        waitfor walked 36.5 26.5 900
+        waitfor idle 600
+        actions
+        quit
+    """,
+    "watch-tv": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        cheat rosebud
+        key f2
+        control Buy: Electronics
+        waitfor catalog 300
+        catalogitem Color Television
+        centerground 30 12
+        moveground 30 15
+        waitfor placement valid 600
+        clickgroundcenter 30 15
+        waitfor placed 1 1200
+        control Back to function categories
+        wait 20
+        control Buy: Seating
+        waitfor catalog 300
+        control Search catalog
+        type recycled couch
+        wait 36
+        control Recycled Couch
+        waitfor catalog 300
+        key .
+        key .
+        moveground 30 10
+        waitfor placement valid 600
+        clickgroundcenter 30 10
+        waitfor placed 16 1200
+        key f1
+        key 1
+        zoom near
+        centerground 30 12
+        clickground 31 13
+        waitfor menu 300
+        choose Go Here
+        key 3
+        waitfor walked 31.5 13.5 2400
+        key 1
+        clickobject Television
+        waitfor menu 300
+        shot {shots}/watch-tv-menu.png
+        choose Turn On
+        key 2
+        wait 500
+        actions
+        shot {shots}/watch-tv-1.png
+        wait 300
+        actions
+        shot {shots}/watch-tv-2.png
+        wait 200
+        shot {shots}/watch-tv-3.png
+        quit
+    """,
+    "studio-record": """
+        autodismiss
+        waitfor lot 900
+        waitfor quiet
+        control Select Bella
+        wait 20
+        clickobject phone
+        waitfor menu
+        choose Call Cab...
+        wait 20
+        shot {shots}/studio-record-0-cab.png
+        choose Go to Studio Town - $50
+        keep-speed 3
+        waitfor neighborhood 3000
+        waitfor quiet
+        control Open house 84
+        waitfor house 84 3000
+        waitfor lot 900
+        waitfor quiet
+        wait 60
+        keep-speed 1
+        centerground 20 13
+        wait 20
+        clickobject Music Recording
+        waitfor menu 200
+        choose Record...
+        wait 20
+        shot {shots}/studio-record-1-menu.png
+        choose Rock Song
+        wait 10
+        shot {shots}/studio-record-2-queued.png
+        zoom near
+        centerground 8 14
+        keep-speed 3
+        wait 540
+        shot {shots}/studio-record-3.png
+        wait 18
+        shot {shots}/studio-record-4.png
+        wait 18
+        shot {shots}/studio-record-5.png
+        wait 18
+        shot {shots}/studio-record-6.png
+        wait 18
+        shot {shots}/studio-record-7.png
+        wait 18
+        shot {shots}/studio-record-8.png
+        wait 18
+        quit
+    """,
+    "sleep-covers": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        cheat autonomy 0
+        cheat motherlode
+        control Select Bella
+        cancelactions
+        setmotive Energy -60
+        control Select Mortimer
+        cancelactions
+        setmotive Energy -60
+        key f2
+        waitfor catalog 300
+        control Search catalog
+        type napoleon
+        wait 45
+        control Napoleon Sleigh Bed
+        waitfor catalog 300
+        zoom near
+        centerground 28 44
+        wait 30
+        moveground 28 44
+        waitfor placement valid 300
+        wait 20
+        shot {shots}/sleep-covers-0-held.png
+        clickgroundcenter 28 44
+        waitfor canundo 300
+        key escape
+        key f1
+        wait 30
+        zoom near
+        centerground 28 44
+        wait 20
+        shot {shots}/sleep-covers-0-empty.png
+        click 615 255
+        waitfor menu 300
+        shot {shots}/sleep-covers-0-menu.png
+        choose Sleep
+        wait 20
+        control Select Bella
+        centerground 28 44
+        wait 10
+        click 615 255
+        waitfor menu 300
+        choose Sleep
+        key 3
+        waitfor anim bed-sleepl 3000
+        waitfor anim bed-sleepr 3000
+        key 1
+        wait 90
+        actions
+        centerground 28 44
+    """ + "".join(f"""
+        wait 40
+        shot {{shots}}/sleep-covers-{turn}.png
+        key ,
+        waitfor scene 300
+        centerground 28 44
+    """ for turn in range(1, 5)) + """
+        cancelactions
+        waitfor anim bed-getout 2400
+        shot {shots}/sleep-covers-5-wake.png
+        wait 8
+        shot {shots}/sleep-covers-6-wake.png
+        wait 12
+        shot {shots}/sleep-covers-7-wake.png
+        wait 30
+        shot {shots}/sleep-covers-8-wake.png
+        quit
+    """,
+    "roof-view-floor": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        control Ground floor
+        wait 30
+        control Walls down
+        wait 45
+        waitfor scene 600
+        shot {shots}/roof-view-before.png
+        control Roof view
+        wait 45
+        waitfor scene 600
+        shot {shots}/roof-view-down-roof.png
+        control Walls down
+        wait 45
+        waitfor scene 600
+        shot {shots}/roof-view-down.png
+        control Roof view
+        wait 45
+        waitfor scene 600
+        shot {shots}/roof-view-cutaway-roof.png
+        control Wall cutaway
+        wait 45
+        waitfor scene 600
+        shot {shots}/roof-view-cutaway.png
+        control Roof view
+        wait 45
+        waitfor scene 600
+        shot {shots}/roof-view-up-roof.png
+        control Walls up
+        wait 45
+        waitfor scene 600
+        shot {shots}/roof-view-up.png
+        control Roof view
+        wait 45
+        waitfor scene 600
+        shot {shots}/roof-view-off-roof.png
+        control Roof view
+        wait 45
+        waitfor scene 600
+        shot {shots}/roof-view-off.png
+        control Second floor
+        wait 45
+        waitfor scene 600
+        control Roof view
+        wait 45
+        control Walls down
+        wait 45
+        waitfor scene 600
+        shot {shots}/roof-view-upstairs.png
+        key f3
+        control Ground floor
+        wait 45
+        control Roof view
+        wait 45
+        control Walls and fences
+        waitfor catalog 300
+        wait 45
+        waitfor scene 600
+        shot {shots}/roof-view-build.png
+        quit
+    """,
+    "foundation-wall-lamp": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        cheat money 50000
+        key f3
+        centerground 22 36
+        wait 30
+        control Walls and fences
+        waitfor catalog 120
+        control Wall Tool —
+        control Walls up
+        wait 40
+        move 640 330
+        hold shift
+        press 640 330
+        dragmove 640 400
+        dragmove 640 477
+        wait 30
+        release 640 477
+        hold none
+        waitfor built 300
+        wait 60
+        control Foundation tool
+        waitfor catalog 120
+        hold shift
+        click 641 350
+        hold none
+        waitfor built 300
+        wait 60
+        shot {shots}/foundation-wall-lamp-0-raised.png
+        key f2
+        waitfor catalog 120
+        control Search catalog
+        type Sconce
+        wait 40
+        key enter
+        waitfor catalog 300
+        wait 20
+        move 600 370
+        wait 40
+        shot {shots}/foundation-wall-lamp-1-high.png
+        move 600 420
+        wait 40
+        shot {shots}/foundation-wall-lamp-2-low.png
+        move 600 380
+        waitfor placement valid 180
+        click 600 380
+        waitfor built 300
+        wait 30
+        move 680 380
+        waitfor placement valid 180
+        click 680 380
+        waitfor built 300
+        wait 30
+        key escape
+        move 200 400
+        wait 20
+        shot {shots}/foundation-wall-lamp-3-placed.png
+        quit
+    """,
+    "wedding": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        cheat autonomy 0
+        cheat set_hour 12 0
+        control Select Bella
+        cancelactions
+        setmotive Hunger 92
+        setmotive Energy 95
+        setmotive Fun 90
+        control Select Mortimer
+        cancelactions
+        key 1
+        wait 65
+        zoom near
+        centresim 1
+        wait 10
+        clicksim 1
+        waitfor menu 300
+        choose Kiss...
+        wait 10
+        choose Passionate
+        key 3
+        waitfor anim kiss 1200
+        waitfor idle 1800
+        key 0
+        key .
+        wait 25
+        centresim 1
+        wait 10
+        clicksim 1
+        waitfor menu 300
+        wait 14
+        shot {shots}/wedding-01-menu.png
+        choose Proposition...
+        wait 15
+        shot {shots}/wedding-02-propose.png
+        autodismiss-until engaged
+        choose Get Engaged
+        cursor off
+        key 1
+        waitfor anim proposer-think 1800
+        wait 12
+        shot {shots}/wedding-03-ring.png
+        waitfor anim proposer-yes 1200
+        wait 65
+        shot {shots}/wedding-04-yes.png
+        waitfor dialog 1800
+        wait 18
+        shot {shots}/wedding-04-accepted.png
+        autodismiss
+        waitfor nodialog 300
+        waitfor idle 1800
+        key 0
+        control Relationships
+        hover Relationship with Bella
+        wait 100
+        shot {shots}/wedding-05-engaged.png
+        cheat rotation 0
+        zoom medium
+        centerground 29 34
+        key f2
+        waitfor catalog 300
+        control Buy: Decorative
+        waitfor catalog 300
+        control Search catalog
+        type wedding arch
+        wait 36
+        hover Something Borrowed Wedding Arch
+        waitfor popup 240
+        wait 18
+        shot {shots}/wedding-05-arch.png
+        control Something Borrowed Wedding Arch
+        waitfor catalog 300
+        moveground 27 33
+        waitfor placement valid 180
+        clickgroundcenter 27 33
+        waitfor built 300
+        key escape
+        control Clear catalog search
+        control Buy: Seating
+        waitfor catalog 300
+        control Search catalog
+        type caveat emptor
+        wait 36
+        control Caveat Emptor Folding Chair
+        waitfor catalog 300
+        moveground 27 35
+        waitfor placement valid 180
+        clickgroundcenter 27 35
+        waitfor built 300
+        key escape
+        key f1
+        zoom near
+        centerground 28 32
+        wait 18
+        shot {shots}/wedding-05-seating.png
+        control Relationships
+        centresim 1
+        wait 10
+        clicksim 1
+        waitfor menu 300
+        choose Wedding...
+        wait 18
+        shot {shots}/wedding-06-ceremony.png
+        autodismiss-until Just married
+        choose Host Ceremony
+        cursor off
+        zoom medium
+        centerground 28 31
+        key 1
+        waitfor anim marryer 2400
+        waitfor anim marryee 300
+        zoom near
+        centerground 28 32
+        wait 85
+        shot {shots}/wedding-07-vows.png
+        waitfor anim kisser1 1800
+        waitfor anim kissee1 300
+        wait 168
+        shot {shots}/wedding-08-kiss.png
+        waitfor dialog 1800
+        wait 18
+        shot {shots}/wedding-08-celebration.png
+        autodismiss
+        waitfor nodialog 300
+        waitfor idle 1800
+        key 0
+        hover Relationship with Bella
+        wait 100
+        shot {shots}/wedding-09-married.png
+        relationshippopup 33
+        wait 20
+        shot {shots}/wedding-10-relationship.png
+        quit
+    """,
+    "roof-placement": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        cheat money 50000
+        key f3
+        zoom medium
+        timesweep 720 720 60
+        control Walls and fences
+        waitfor catalog 300
+        control Wall Tool —
+        control Walls up
+        wait 25
+        centerground 22 36
+        wait 20
+        probe 677 311
+        probe 714 587
+        hold shift
+        drag 677 311 714 587
+        hold none
+        wait 45
+        control Foundation tool
+        waitfor catalog 300
+        control Medium Foundation
+        hold shift
+        clickgroundcenter 22 36
+        hold none
+        wait 40
+        control Walls and fences
+        waitfor catalog 300
+        control Wall Tool —
+        wait 30
+        shot {shots}/roof-base.png
+        key pageup
+        wait 45
+        centerground 22 36
+        wait 20
+        probe 677 347
+        probe 751 531
+        hold shift
+        drag 677 347 751 531
+        wait 45
+        drag 566 439 603 495
+        hold none
+        wait 45
+        shot {shots}/roof-upper.png
+        control Roof
+        waitfor catalog 300
+        wait 35
+        control No Automatic Roof
+        wait 35
+        control Hip Roof
+        control Roof trim
+        control Roof pitch 0.6
+        wait 35
+        centerground 22 36
+        wait 20
+        probe 566 384
+        probe 714 568
+        move 714 568
+        wait 25
+        shot {shots}/roof-hover.png
+        click 714 568
+        move 640 860
+        wait 35
+        shot {shots}/roof-one.png
+        control Undo construction
+        wait 40
+        press 714 568
+        dragmove 566 384
+        wait 30
+        dragmove 640 860
+        release 640 860
+        wait 35
+        shot {shots}/roof-cancelled.png
+        press 714 568
+        dragmove 566 384
+        wait 40
+        shot {shots}/roof-drag.png
+        release 566 384
+        move 640 860
+        wait 40
+        shot {shots}/roof-placed.png
+        click 641 491
+        wait 25
+        shot {shots}/roof-selected.png
+        key escape
+        wait 20
+        hold ctrl
+        move 641 491
+        wait 25
+        shot {shots}/roof-erase.png
+        click 641 491
+        hold none
+        move 640 860
+        wait 30
+        shot {shots}/roof-erased.png
+        control Undo construction
+        wait 35
+        press 677 230
+        dragmove 750 377
+        wait 35
+        shot {shots}/roof-top-drag.png
+        release 750 377
+        move 640 860
+        wait 35
+        shot {shots}/roof-top-placed.png
+        control Undo construction
+        wait 35
+        zoom near
+        centerground 23 37
+        wait 35
+        shot {shots}/roof-front.png
+        control Rotate view clockwise
+        wait 35
+        centerground 23 37
+        wait 20
+        shot {shots}/roof-side.png
+        control Rotate view clockwise
+        wait 35
+        centerground 23 37
+        wait 20
+        shot {shots}/roof-inside.png
+        control Undo construction
+        wait 35
+        shot {shots}/roof-inside-clear.png
+        control Redo construction
+        wait 35
+        control Rotate view clockwise
+        wait 35
+        centerground 23 37
+        wait 20
+        shot {shots}/roof-corner.png
+        quit
+    """,
+    "tutorial-escape": """
+        waitfor lot
+        waitfor dialog 1800
+        key enter
+        waitfor nodialog 300
+        waitfor dialog 1800
+        wait 30
+        shot {shots}/tutorial-escape-1.png
+        key escape
+        waitfor nodialog 300
+        control Zoom in
+        wait 600
+        shot {shots}/tutorial-escape-2.png
+        quit
+    """,
+    "tutorial-escape-waiting": """
+        waitfor lot
+        waitfor dialog 1800
+        key enter
+        waitfor nodialog 300
+        waitfor dialog 1800
+        key enter
+        waitfor nodialog 300
+        wait 30
+        shot {shots}/tutorial-escape-waiting-1.png
+        key escape
+        wait 60
+        control Zoom in
+        wait 600
+        shot {shots}/tutorial-escape-waiting-2.png
+        quit
+    """,
+    "tutorial-escape-welcome": """
+        waitfor lot
+        waitfor dialog 1800
+        shot {shots}/tutorial-escape-welcome-1.png
+        key escape
+        waitfor nodialog 300
+        wait 600
+        shot {shots}/tutorial-escape-welcome-2.png
+        quit
+    """,
+    "missed-rides": """
+        autodismiss
+        waitfor lot 900
+        waitfor quiet
+        key f5
+        control Play Options
+        control Free Will
+        key f1
+        control Select Cassandra
+        cancelactions
+        cheat set_hour 7 55
+        keep-speed 3
+        waitfor object School Bus 3000
+        waitfor vehicle-stopped 3000
+        keep-speed off
+        key 0
+        cheat set_hour 8 59
+        key 3
+        waitfor vehicle-departing 3000
+        key 0
+        zoom near
+        centresim 2
+        wait 25
+        clicksim 2
+        waitfor menu 300
+        wait 20
+        shot {shots}/missed-rides-menu.png
+        choose Walk to School
+        key 3
+        wait 85
+        key 1
+        actions
+        centresim 2
+        wait 15
+        shot {shots}/missed-rides-walk.png
+        keep-speed 3
+        wait 600
+        actions
+        quit
+    """,
+    "season-length": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key f5
+        wait 10
+        control Play Options
+        control Next Play Page
+        control Next Play Page
+        control Next Play Page
+        wait 30
+        control Seasons, on
+        wait 30
+        shot {shots}/season-length-before.png
+        control Next Season Length
+        wait 60
+        shot {shots}/season-length-after.png
+        control Seasons, off
+        wait 30
+        key f1
+        wait 15
+        cheat season spring 14
+        wait 30
+        shot {shots}/season-length-spring.png
+        key s
+        waitfor nodialog 600
+        wait 10
+        quit
+    """,
 }
 
 flows["wardrobe-bitmap"] = flows["wardrobe"].replace("/wardrobe-", "/wardrobe-bitmap-")
@@ -7580,7 +8542,7 @@ def run(name, work):
             return "trust timed out after 30s"
         if trust.returncode != 0:
             return f"trust failed: {trust.stderr[-400:]}"
-    if name in ("grass3d", "upper-grid", "seasons-wallpaper", "rain-road-edge", "rain-road-edge-lit", "winter-clothing", "winter-road-edge", "shadow-stability", "autumn-neighbors", "lot-surroundings", "contact-shadows", "seasons-forecast", "view-lighting-seasons", "seasons-rink-buy", "tso-objects", "snowman-build", "snow-angel"):
+    if name in ("grass3d", "upper-grid", "seasons-wallpaper", "rain-road-edge", "rain-road-edge-lit", "winter-clothing", "winter-road-edge", "shadow-stability", "autumn-neighbors", "lot-surroundings", "contact-shadows", "seasons-forecast", "view-lighting-seasons", "seasons-rink-buy", "tso-objects", "snowman-build", "snow-angel", "season-length"):
         packs = work / "packs"
         shutil.copytree(root / "packs/seasons", packs / "seasons")
         config = packs / "seasons/plugin/seasons.json"
@@ -7607,7 +8569,7 @@ def run(name, work):
         trust = run_app([str(app), *arguments, "--trust-plugin", "local.lighting"], env, timeout=30)
         if trust.timed_out or trust.returncode != 0:
             return f"Lighting trust failed: {trust.stderr[-400:]}"
-    if name in ("sim-shading", "vehicle-lights", "vehicle-shadows", "vehicle-carpool", "cutaway-lighting", "lighting-toggle", "lighting-leftovers", "indoor-lamp", "foundation-house", "perf-play", "foundation-room", "unfinished-room", "foundation-first", "foundation-edge", "foundation-hill", "foundation-pick", "foundation-shadow", "lighting-views", "hover-highlight-lighting", "hover-highlight-lighting-day", "lighting-plants", "basement-house", "basement"):
+    if name in ("sim-shading", "vehicle-lights", "vehicle-shadows", "vehicle-carpool", "cutaway-lighting", "lighting-toggle", "lighting-leftovers", "indoor-lamp", "foundation-house", "perf-play", "foundation-room", "unfinished-room", "foundation-first", "foundation-edge", "foundation-hill", "foundation-pick", "foundation-shadow", "lighting-views", "hover-highlight-lighting", "hover-highlight-lighting-day", "lighting-plants", "basement-house", "basement", "foundation-wall-lamp"):
         packs = work / "packs"
         shutil.copytree(root / "packs/lighting", packs / "lighting")
         arguments += ["--packs", str(packs)]
@@ -7697,13 +8659,17 @@ quit
     expected = [Path(line.split(maxsplit=1)[1]) for line in script.read_text().splitlines() if line.startswith("shot ")]
     before = {path: path.stat().st_mtime_ns for path in expected if path.exists()}
     started = time.time()
-    start = ["--neighborhood", "1"] if name in ("generations-create-toddler", "generations-create-elder", "pet-refill", "studio-music", "create-family", "neighborhood-cursors", "neighborhood-picker", "neighborhood-picker-bitmap", "import-family", "pets", "old-town-save", "rollover", "map-switch", "select-family-credits") else ["--house", "99" if name == "wave7-cloud-lot" else ("7" if name in ("fence-faces", "tutorial-flash", "depth", "ground-walk", "walk-frames", "winter-clothing", "contact-shadows", "snowman-build", "snow-angel", "seasons-rink-buy") else "5")]
+    start = ["--neighborhood", "1"] if name in ("generations-create-toddler", "generations-create-elder", "pet-refill", "studio-music", "create-family", "neighborhood-cursors", "neighborhood-picker", "neighborhood-picker-bitmap", "import-family", "pets", "old-town-save", "rollover", "map-switch", "select-family-credits") else ["--house", "99" if name == "wave7-cloud-lot" else ("7" if name in ("fence-faces", "tutorial-flash", "tutorial-escape", "tutorial-escape-waiting", "tutorial-escape-welcome", "depth", "ground-walk", "walk-frames", "winter-clothing", "contact-shadows", "snowman-build", "snow-angel", "seasons-rink-buy") else "5")]
     if name in ("family-bin-move-in", "wardrobe", "wardrobe-bitmap"):
         start = ["--neighborhood", "1"]
     if name in ("upper-grid", "seasons-wallpaper"):
         start = ["--house", "7"]
-    if name in ("sim-shading", "vehicle-lights", "vehicle-shadows", "vehicle-carpool", "upper-grid", "seasons-wallpaper", "indoor-lamp"):
+    if name in ("sim-shading", "vehicle-lights", "vehicle-shadows", "vehicle-carpool", "upper-grid", "seasons-wallpaper", "indoor-lamp", "roof-placement"):
         start += ["--width", "1280", "--height", "958"]
+    if name == "action-slide":
+        start += ["--scale", "2"]
+    if name == "wedding":
+        start += ["--mute-capture", "--fps", "30"]
     if name == "cutaway-corner":
         start = ["--house", "6", "--zoom", "near"]
     if name == "autumn-neighbors":
@@ -7724,17 +8690,17 @@ quit
         settings = data / "Settings/options.json"
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text(json.dumps({"language": 4}))
-    if name in ("fence-faces", "mystery-man"):
+    if name in ("fence-faces", "mystery-man", "wedding"):
         start += ["--zoom", "near", "--width", "1280", "--height", "958"]
-    if name == "tutorial-flash":
+    if name.startswith("tutorial-"):
         start += ["--zoom", "far", "--width", "1280", "--height", "958"]
     if name == "shadow-stability":
         start += ["--width", "1280", "--height", "958", "--zoom", "near"]
-    if name in ("pool-delete", "ui-framework", "catalog-search", "eyedropper", "modes", "cursors", "help-and-dispose", "catalog", "catalog-selection", "buy-rooms", "build-tools", "diagonal-panels", "diagonal-coverage", "diagonal-complex", "diagonal-detail", "diagonal-prints", "diagonal-stone", "diagonal-clear", "diagonal-glazing", "wide-window", "diagonal-wide", "diagonal-decor", "diagonal-wall", "diagonal-door", "wall-scaffold", "portrait-select", "foundation", "basement", "basement-house", "foundation-house", "perf-play", "perf-plain", "perf-pip", "perf-pip", "foundation-room", "unfinished-room", "foundation-first", "foundation-edge", "foundation-hill", "foundation-pick", "fence-drag", "foundation-pool", "foundation-porch", "foundation-floors", "foundation-paint", "foundation-slope"):
+    if name in ("pool-delete", "ui-framework", "catalog-search", "eyedropper", "modes", "cursors", "help-and-dispose", "catalog", "catalog-selection", "buy-rooms", "build-tools", "diagonal-panels", "diagonal-coverage", "diagonal-complex", "diagonal-detail", "diagonal-prints", "diagonal-stone", "diagonal-clear", "diagonal-glazing", "wide-window", "diagonal-wide", "diagonal-decor", "diagonal-wall", "diagonal-door", "wall-scaffold", "portrait-select", "foundation", "basement", "basement-house", "foundation-house", "perf-play", "perf-plain", "perf-pip", "perf-pip", "foundation-room", "unfinished-room", "foundation-first", "foundation-edge", "foundation-hill", "foundation-pick", "fence-drag", "foundation-pool", "foundation-porch", "foundation-floors", "foundation-paint", "foundation-slope", "wall-height", "foundation-wall-lamp"):
         start += ["--width", "1280", "--height", "958"]
     if name in ("ui-small","ui-large"):
         start += ["--width","1280","--height","958","--scale", "1.65" if name == "ui-small" else "3.1"]
-    check_audio = name in ("generations-pregnancy", "generations-try-baby", "generations-expecting", "create-family", "studio-music", "lot-ambience")
+    check_audio = name in ("generations-pregnancy", "generations-try-baby", "generations-expecting", "create-family", "studio-music", "lot-ambience", "wedding")
     flow_env = env | {"SDL_AUDIO_DRIVER": "dummy"} if check_audio else env
     if name == "move-between-floors":
         flow_env = flow_env | {"SIMS_NATIVE_TEST_FIXTURE": "1"}
@@ -7788,6 +8754,40 @@ quit
         for stage in ("tile", "removed"):
             if abs(wall_brightness(stage) - filled) > 10:
                 return f"interior wall lighting changed with flooring ({stage})"
+    if name == "roof-placement":
+        from PIL import Image, ImageChops
+
+        def roof_frame(part, box=(360, 140, 990, 650)):
+            with Image.open(shots / f"roof-{part}.png") as frame:
+                return frame.convert("RGB").resize((1280, 958)).crop(box)
+
+        def changed(a, b):
+            diff = ImageChops.difference(roof_frame(a), roof_frame(b)).convert("L")
+            return sum(diff.histogram()[12:])
+
+        for preview, placed in (("hover", "one"), ("drag", "placed"), ("top-drag", "top-placed"), ("cancelled", "erased")):
+            if changed(preview, placed) > 40:
+                return f"roof {preview} differs from {placed}"
+        for a, b in (("cancelled", "hover"), ("hover", "drag"), ("placed", "selected"),
+                     ("selected", "erase"), ("erased", "placed"), ("placed", "top-placed")):
+            if changed(a, b) < 500:
+                return f"no visible roof change between {a} and {b}"
+        wall = (365, 140, 555, 215)
+        if ImageChops.difference(roof_frame("inside", wall), roof_frame("inside-clear", wall)).getbbox():
+            return "roof visible through the upstairs wall"
+        corner = roof_frame("front", (412, 315, 432, 330)).convert("L")
+        if corner.getextrema()[0] < 95:
+            return "shingles protrude through the upstairs corner"
+    if name == "missed-rides":
+        actions = [line for line in output.splitlines() if "actions: Sim at" in line]
+        if len(actions) != 2 or "[Walk to School]" not in actions[0] or "[At School]" not in actions[1]:
+            return f"Expected Cassandra to walk to school and remain there after the bus left, got {actions}"
+    if name == "action-slide":
+        queues = [line.split("[", 1)[1].split("]", 1)[0] for line in output.splitlines() if "actions: Sim at" in line]
+        original = "Invite Downtown, Use, Joke"
+        moved = "Joke, Invite Downtown, Use"
+        if queues != [original, moved, moved, moved, original, "Joke, Use", "Joke, Use"]:
+            return f"unexpected queue order during drag, abort, reverse, click and resume: {queues}"
     if name == "family-bin-move-in" and output.count("SimsSDL: family moved in") != 1:
         return "expected one successful household move-in"
     if name == "vehicle-shadows":
@@ -7853,8 +8853,10 @@ quit
                 return f"Missing Create a Sim audio cue {cue}"
     if name == "needs-decay":
         settings = data / "Settings/options.json"
-        if json.loads(settings.read_text()).get("needsDecayPercent") != 50:
-            return "Play Options did not save half-speed needs decay"
+        if json.loads(settings.read_text()).get("dayLengthPercent") != 200:
+            return "Play Options did not save Longer Days"
+        if json.loads(settings.read_text()).get("needsDecayPercent") != 0:
+            return "Play Options did not save 0% needs decay"
         script.write_text(f"""autodismiss
 waitfor lot
 waitfor quiet
@@ -7865,7 +8867,9 @@ wait 20
 control Next Play Page
 wait 20
 shot {shots}/needs-decay-restored.png
-control Needs Decay 100%
+control Previous Day Length
+control Previous Day Length
+control Previous Needs Decay
 wait 10
 quit
 """)
@@ -7873,10 +8877,16 @@ quit
         (shots / "needs-decay-restart.log").write_text(second.stdout + second.stderr)
         if second.returncode or second.timed_out or "script failed" in second.stderr:
             return f"Needs decay restart failed: {second.stderr[-400:]}"
+        if json.loads(settings.read_text()).get("dayLengthPercent") != 100:
+            return "Play Options did not reset Longer Days"
         if json.loads(settings.read_text()).get("needsDecayPercent") != 100:
             return "Play Options did not reset needs decay to the original rate"
     if name == "language-restart" and json.loads(settings.read_text()).get("language") != 0:
         return "Play Options did not restore automatic language detection"
+    if name.startswith("tutorial-escape"):
+        cancelled = (result.stdout + result.stderr).partition(": key escape")[2]
+        if 'dialog "' in cancelled or "Native request" in cancelled and "failed" in cancelled:
+            return "the tutorial carried on after Escape"
     if name == "tutorial-flash" and "The tutorial encountered an error and could not continue" in result.stdout + result.stderr:
         return "the original tutorial reported a fatal error"
     if name == "tutorial-flash" and "This panel shows details about the selected character's job" not in result.stdout + result.stderr:

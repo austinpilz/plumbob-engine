@@ -129,6 +129,42 @@ public sealed class SimulationClockManagerTests
         Assert.Equal(0x00010000u, entry.Flags);
     }
 
+    [Theory]
+    [InlineData(100, 30)]
+    [InlineData(150, 45)]
+    [InlineData(200, 60)]
+    [InlineData(300, 90)]
+    [InlineData(400, 120)]
+    public void LongerDaysKeepExactMinutesAtEveryRate(int percent, int ticks)
+    {
+        var clock = new SimulationClock { DayLengthPercent = percent };
+        for (int i = 1; i < ticks; i++)
+        {
+            Assert.False(clock.Tick(true).MinuteChanged);
+            clock.Tick(false);
+        }
+        Assert.True(clock.Tick(true).MinuteChanged);
+        Assert.Equal((ticks, 1, 0), (clock.Ticks, clock.Minute, clock.Second));
+    }
+
+    [Fact]
+    public void LongerDaysHalvesClockProgressWithoutSkippingSimulationTicks()
+    {
+        var world = new SimulationWorld();
+        world.Clock.Restore(23, 59, 0);
+        world.Clock.DayLengthPercent = 200;
+        for (int i = 0; i < 60; i++) world.AdvanceSimulationTick(true);
+        Assert.Equal(60, world.Clock.Ticks);
+        Assert.Equal((1, 0, 0, 0), (world.Clock.Day, world.Clock.Hour, world.Clock.Minute, world.Clock.Second));
+        world.AdvanceSimulationTick(false);
+        Assert.Equal(0, world.Clock.Second);
+        world.AdvanceSimulationTick(true);
+        world.Clock.DayLengthPercent = 100;
+        world.AdvanceSimulationTick(true);
+        Assert.Equal(3, world.Clock.Second);
+        Assert.Equal(62, world.Clock.Ticks);
+    }
+
     [Fact]
     public void SimulationWorldAdvancesClockOnlyAfterAnAllowedManagerPass()
     {

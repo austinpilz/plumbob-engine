@@ -5,6 +5,35 @@ namespace SimsEngine.Tests;
 
 public sealed class InteractionActionCancellationTests
 {
+    [Theory]
+    [InlineData(61, 63, 62, 63, 61)]
+    [InlineData(63, 61, 63, 61, 62)]
+    public void MovingPendingActionChangesDequeueOrderAcrossWrap(int source, int target, int first, int second, int third)
+    {
+        var world = new SimulationWorld();
+        var person = world.Add(new XPerson(10, PrimitiveTestWorld.Definition(XPerson.PersonType)));
+        person.CurrentActionRecord = Action(30, 60);
+        person.ActionQueueCurrent = 6;
+        person.ActionQueueEnd = 9;
+        for (int i = 0; i < 3; i++)
+        {
+            var slot = Action((short)(31 + i), 61 + i);
+            slot.Secondary = slot.Owner;
+            person.ActionQueue[(6 + i) & 7] = slot;
+        }
+
+        Assert.False(world.MoveQueuedAction(person, 60, target));
+        Assert.False(world.MoveQueuedAction(person, source, 99));
+        Assert.True(world.MoveQueuedAction(person, source, target));
+        Assert.Equal(60, person.CurrentActionRecord.Sequence);
+        foreach (var expected in new[] { first, second, third })
+        {
+            Assert.True(SimulationWorld.TryDequeueInteractionAction(person, out var next));
+            Assert.Equal(expected, next!.Sequence);
+            Assert.Equal(expected - 30, next.Owner!.Id);
+        }
+    }
+
     [Fact]
     public void CancellingQueuedSequenceRebuildsWrappedRingAndPreservesSurvivorOrder()
     {

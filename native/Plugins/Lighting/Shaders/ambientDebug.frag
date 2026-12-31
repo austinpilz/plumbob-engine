@@ -586,6 +586,7 @@ void main() {
     float key = centre.w < 0.25 ? (0.62 - closedCentreDepth) / 0.003
                                 : (0.62 - texelFetch(groundMap, fullPx, 0).r) / 0.003 + ambient.view.w;
     vec3 here = lotPoint(p.xy, key, centre.w > 0.25, ambient.frame.xy);
+    if (centre.w < 0.25) here = roomPoint(here, built);
     float riseHere;
     if (centre.w > 0.25) {
         riseHere = 0.0;

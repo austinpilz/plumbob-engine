@@ -1,7 +1,7 @@
-static const float _13296[5] = { 0.0625f, 0.25f, 0.375f, 0.25f, 0.0625f };
-static const float _13389[3] = { -8.5f, -3.5f, 2.0f };
-static const float3 _13726[8] = { float3(0.2199999988079071044921875f, -0.100000001490116119384765625f, 0.039999999105930328369140625f), float3(0.23000000417232513427734375f, 0.100000001490116119384765625f, 0.039999999105930328369140625f), float3(0.25f, 0.0f, 0.14000000059604644775390625f), float3(0.319999992847442626953125f, 0.0f, 0.07999999821186065673828125f), float3(0.2800000011920928955078125f, 0.0f, 0.3400000035762786865234375f), float3(0.449999988079071044921875f, 0.0f, 0.5f), float3(0.300000011920928955078125f, -0.14000000059604644775390625f, -0.2199999988079071044921875f), float3(0.300000011920928955078125f, 0.14000000059604644775390625f, -0.2199999988079071044921875f) };
-static const float _13823[8] = { 1.0f, 1.0f, 0.85000002384185791015625f, 0.60000002384185791015625f, 0.7200000286102294921875f, 0.5f, 0.62000000476837158203125f, 0.62000000476837158203125f };
+static const float _13458[5] = { 0.0625f, 0.25f, 0.375f, 0.25f, 0.0625f };
+static const float _13551[3] = { -8.5f, -3.5f, 2.0f };
+static const float3 _13888[8] = { float3(0.2199999988079071044921875f, -0.100000001490116119384765625f, 0.039999999105930328369140625f), float3(0.23000000417232513427734375f, 0.100000001490116119384765625f, 0.039999999105930328369140625f), float3(0.25f, 0.0f, 0.14000000059604644775390625f), float3(0.319999992847442626953125f, 0.0f, 0.07999999821186065673828125f), float3(0.2800000011920928955078125f, 0.0f, 0.3400000035762786865234375f), float3(0.449999988079071044921875f, 0.0f, 0.5f), float3(0.300000011920928955078125f, -0.14000000059604644775390625f, -0.2199999988079071044921875f), float3(0.300000011920928955078125f, 0.14000000059604644775390625f, -0.2199999988079071044921875f) };
+static const float _13985[8] = { 1.0f, 1.0f, 0.85000002384185791015625f, 0.60000002384185791015625f, 0.7200000286102294921875f, 0.5f, 0.62000000476837158203125f, 0.62000000476837158203125f };
 
 cbuffer Ambient : register(b0, space3)
 {
@@ -141,27 +141,27 @@ float closeSpritePinholesDepth(int2 fullPx, float rawDepth, float scale, int2 li
         return rawDepth;
     }
     float dR2 = min(depthMap.Load(int3(clamp(fullPx + int2(s1, 0), int2(0, 0), limitPx), 0)).x, depthMap.Load(int3(clamp(fullPx + int2(s2, 0), int2(0, 0), limitPx), 0)).x);
-    bool _933 = rawDepth >= 1.0f;
-    bool _948;
-    if (_933)
+    bool _950 = rawDepth >= 1.0f;
+    bool _965;
+    if (_950)
     {
-        bool _937 = dR2 >= 1.0f;
-        bool _947;
-        if (!_937)
+        bool _954 = dR2 >= 1.0f;
+        bool _964;
+        if (!_954)
         {
-            _947 = abs(dL2 - dR2) >= 0.00179999996908009052276611328125f;
+            _964 = abs(dL2 - dR2) >= 0.00179999996908009052276611328125f;
         }
         else
         {
-            _947 = _937;
+            _964 = _954;
         }
-        _948 = _947;
+        _965 = _964;
     }
     else
     {
-        _948 = _933;
+        _965 = _950;
     }
-    if (_948)
+    if (_965)
     {
         return rawDepth;
     }
@@ -169,17 +169,17 @@ float closeSpritePinholesDepth(int2 fullPx, float rawDepth, float scale, int2 li
     float dD2 = min(depthMap.Load(int3(clamp(fullPx + int2(0, s1), int2(0, 0), limitPx), 0)).x, depthMap.Load(int3(clamp(fullPx + int2(0, s2), int2(0, 0), limitPx), 0)).x);
     if (rawDepth >= 1.0f)
     {
-        bool _1004 = max(dU2, dD2) < 1.0f;
-        bool _1012;
-        if (_1004)
+        bool _1021 = max(dU2, dD2) < 1.0f;
+        bool _1029;
+        if (_1021)
         {
-            _1012 = abs(dU2 - dD2) < 0.00179999996908009052276611328125f;
+            _1029 = abs(dU2 - dD2) < 0.00179999996908009052276611328125f;
         }
         else
         {
-            _1012 = _1004;
+            _1029 = _1021;
         }
-        if (_1012)
+        if (_1029)
         {
             return 0.25f * (((dL2 + dR2) + dU2) + dD2);
         }
@@ -190,17 +190,17 @@ float closeSpritePinholesDepth(int2 fullPx, float rawDepth, float scale, int2 li
     float dNE = depthMap.Load(int3(clamp(fullPx + int2(s1, -s1), int2(0, 0), limitPx), 0)).x;
     float dSW = depthMap.Load(int3(clamp(fullPx + int2(-s1, s1), int2(0, 0), limitPx), 0)).x;
     float bridge = min(min(max(dL2, dR2), max(dU2, dD2)), min(max(dNW, dSE), max(dNE, dSW)));
-    bool _1095 = bridge < 1.0f;
-    bool _1103;
-    if (_1095)
+    bool _1112 = bridge < 1.0f;
+    bool _1120;
+    if (_1112)
     {
-        _1103 = (rawDepth - bridge) > 0.000349999987520277500152587890625f;
+        _1120 = (rawDepth - bridge) > 0.000349999987520277500152587890625f;
     }
     else
     {
-        _1103 = _1095;
+        _1120 = _1112;
     }
-    return _1103 ? bridge : rawDepth;
+    return _1120 ? bridge : rawDepth;
 }
 
 float receiverDepth(int2 pixel, int2 limit, int kind, bool onSnow, inout float4 centre)
@@ -243,114 +243,292 @@ int voxelAoRows(int2 oSize)
 float3 lotPoint(float2 scene, float key, bool terrain, float2 frame)
 {
     float2 local = scene - frame;
-    float _601;
+    float _618;
     if (terrain)
     {
-        _601 = ((16.0f * key) - local.y) / 40.0f;
+        _618 = ((16.0f * key) - local.y) / 40.0f;
     }
     else
     {
-        _601 = ((16.0f * key) - local.y) / 52.799999237060546875f;
+        _618 = ((16.0f * key) - local.y) / 52.799999237060546875f;
     }
-    float h = _601;
-    float _624;
+    float h = _618;
+    float _641;
     if (terrain)
     {
-        _624 = key;
+        _641 = key;
     }
     else
     {
-        _624 = key - (0.800000011920928955078125f * h);
+        _641 = key - (0.800000011920928955078125f * h);
     }
-    float s = _624;
+    float s = _641;
     float u = local.x / 32.0f;
     return float3(0.5f * (s + u), 0.5f * (s - u), h);
+}
+
+int indoorBandH(int2 size)
+{
+    if (size.x <= 1)
+    {
+        return 1;
+    }
+    int orient = int(ambient_clouds.z + 0.5f);
+    int _1509;
+    if ((orient & 1) == 0)
+    {
+        _1509 = int(ambient_drift.w + 0.5f);
+    }
+    else
+    {
+        _1509 = int(ambient_drift.z + 0.5f);
+    }
+    int hTiles = _1509;
+    int margin = int(ambient_frame.w + 0.5f);
+    int _1530;
+    if (hTiles > 0)
+    {
+        _1530 = hTiles + (2 * margin);
+    }
+    else
+    {
+        _1530 = size.x;
+    }
+    return _1530;
+}
+
+int indoorStories(int2 size, int bandH)
+{
+    int _1546;
+    if (size.x <= 1)
+    {
+        _1546 = 2;
+    }
+    else
+    {
+        _1546 = max(1, (size.y / (2 * bandH)));
+    }
+    return _1546;
+}
+
+int4 indoorData(int2 at, int row, int width, int bandH)
+{
+    bool _1596 = width <= 1;
+    bool _1603;
+    if (!_1596)
+    {
+        _1603 = at.x < 0;
+    }
+    else
+    {
+        _1603 = _1596;
+    }
+    bool _1610;
+    if (!_1603)
+    {
+        _1610 = at.y < 0;
+    }
+    else
+    {
+        _1610 = _1603;
+    }
+    bool _1618;
+    if (!_1610)
+    {
+        _1618 = at.x >= width;
+    }
+    else
+    {
+        _1618 = _1610;
+    }
+    bool _1626;
+    if (!_1618)
+    {
+        _1626 = at.y >= bandH;
+    }
+    else
+    {
+        _1626 = _1618;
+    }
+    if (_1626)
+    {
+        return int4(0, 0, 0, 0);
+    }
+    return int4((indoorMap.Load(int3(int2(at.x, at.y + (row * bandH)), 0)) * 255.0f) + 0.5f.xxxx);
+}
+
+int maskCatFast(int2 at, int cat, int row, int2 size, int bandH, int stories)
+{
+    if ((row < 0) || (row >= stories))
+    {
+        return 0;
+    }
+    if (cat >= 3)
+    {
+        int2 param = at;
+        int param_1 = stories + row;
+        int param_2 = size.x;
+        int param_3 = bandH;
+        return indoorData(param, param_1, param_2, param_3)[cat - 3];
+    }
+    int2 param_4 = at;
+    int param_5 = row;
+    int param_6 = size.x;
+    int param_7 = bandH;
+    return indoorData(param_4, param_5, param_6, param_7)[cat];
+}
+
+int maskCatAt(int2 at, int cat, int row)
+{
+    uint _1957_dummy_parameter;
+    int2 size = int2(spvTextureSize(indoorMap, uint(0), _1957_dummy_parameter));
+    int2 param = size;
+    int bandH = indoorBandH(param);
+    int2 param_1 = size;
+    int param_2 = bandH;
+    int stories = indoorStories(param_1, param_2);
+    int2 param_3 = at;
+    int param_4 = cat;
+    int param_5 = row;
+    int2 param_6 = size;
+    int param_7 = bandH;
+    int param_8 = stories;
+    return maskCatFast(param_3, param_4, param_5, param_6, param_7, param_8);
+}
+
+float floorHeight(int code, int row, float fallback)
+{
+    float _1985;
+    if (code == 0)
+    {
+        _1985 = fallback;
+    }
+    else
+    {
+        _1985 = (ambient_contact.w + (float(row) * 2.9500000476837158203125f)) + (float(code - 1) / 8.0f);
+    }
+    return _1985;
+}
+
+float floorAt(int2 at, int row, float fallback)
+{
+    int2 param = at;
+    int param_1 = 1;
+    int param_2 = row;
+    int param_3 = maskCatAt(param, param_1, param_2);
+    int param_4 = row;
+    float param_5 = fallback;
+    return floorHeight(param_3, param_4, param_5);
+}
+
+float3 roomPoint(float3 lot, float4 built)
+{
+    bool _2636 = built.w > 0.100000001490116119384765625f;
+    bool _2643;
+    if (!_2636)
+    {
+        _2643 = built.x < 0.5f;
+    }
+    else
+    {
+        _2643 = _2636;
+    }
+    if (_2643)
+    {
+        return lot;
+    }
+    int row = int((built.y * 255.0f) + 0.5f);
+    int2 param = int2(floor(lot.xy + ambient_frame.w.xx));
+    int param_1 = 0;
+    float param_2 = ambient_contact.w;
+    float base = floorAt(param, param_1, param_2);
+    return float3(lot.xy, min(lot.z, (base + (float(row + 1) * 2.9500000476837158203125f)) - 0.1500000059604644775390625f));
 }
 
 float groundAt(float2 pixel)
 {
     int2 ip = clamp(int2(floor(pixel)), int2(0, 0), max((int2(ambient_extent.xy) - int2(1, 1)), int2(0, 0)));
     float ground = groundMap.Load(int3(ip, 0)).x;
-    float _1427;
+    float _1356;
     if (ground < 1.0f)
     {
-        _1427 = (((0.62000000476837158203125f - ground) / 0.0030000000260770320892333984375f) + ambient_view.w) * 27.7128124237060546875f;
+        _1356 = (((0.62000000476837158203125f - ground) / 0.0030000000260770320892333984375f) + ambient_view.w) * 27.7128124237060546875f;
     }
     else
     {
-        _1427 = -100000.0f;
+        _1356 = -100000.0f;
     }
-    return _1427;
+    return _1356;
 }
 
 float terrainBaseClamped(float2 _point, float fallback)
 {
     float2 size = ambient_drift.zw;
-    bool _2904 = size.x <= 0.0f;
-    bool _2911;
-    if (!_2904)
+    bool _3099 = size.x <= 0.0f;
+    bool _3106;
+    if (!_3099)
     {
-        _2911 = size.y <= 0.0f;
+        _3106 = size.y <= 0.0f;
     }
     else
     {
-        _2911 = _2904;
+        _3106 = _3099;
     }
-    if (_2911)
+    if (_3106)
     {
         return fallback;
     }
     int orientation = int(ambient_clouds.z + 0.5f);
-    float2 _2924;
+    float2 _3119;
     if (orientation == 1)
     {
-        _2924 = float2(_point.y, size.y - _point.x);
+        _3119 = float2(_point.y, size.y - _point.x);
     }
     else
     {
-        float2 _2938;
+        float2 _3133;
         if (orientation == 2)
         {
-            _2938 = size - _point;
+            _3133 = size - _point;
         }
         else
         {
-            float2 _2947;
+            float2 _3142;
             if (orientation == 3)
             {
-                _2947 = float2(size.x - _point.y, _point.x);
+                _3142 = float2(size.x - _point.y, _point.x);
             }
             else
             {
-                _2947 = _point;
+                _3142 = _point;
             }
-            _2938 = _2947;
+            _3133 = _3142;
         }
-        _2924 = _2938;
+        _3119 = _3133;
     }
-    float2 source = _2924;
-    uint _2966_dummy_parameter;
-    int2 mapSize = int2(spvTextureSize(overheadMap, uint(0), _2966_dummy_parameter));
-    bool _2973 = mapSize.y >= (mapSize.x * 2);
-    bool _2979;
-    if (_2973)
+    float2 source = _3119;
+    uint _3161_dummy_parameter;
+    int2 mapSize = int2(spvTextureSize(overheadMap, uint(0), _3161_dummy_parameter));
+    bool _3168 = mapSize.y >= (mapSize.x * 2);
+    bool _3174;
+    if (_3168)
     {
-        _2979 = mapSize.x > 1;
+        _3174 = mapSize.x > 1;
     }
     else
     {
-        _2979 = _2973;
+        _3174 = _3168;
     }
-    int2 _2980;
-    if (_2979)
+    int2 _3175;
+    if (_3174)
     {
-        _2980 = int2(mapSize.x, mapSize.x);
+        _3175 = int2(mapSize.x, mapSize.x);
     }
     else
     {
-        _2980 = mapSize;
+        _3175 = mapSize;
     }
-    int2 baseSize = _2980;
+    int2 baseSize = _3175;
     if (baseSize.x <= 1)
     {
         return fallback;
@@ -370,70 +548,70 @@ float terrainBaseAt(float2 _point, float fallback)
 {
     float2 size = ambient_drift.zw;
     int orientation = int(ambient_clouds.z + 0.5f);
-    float2 _2769;
+    float2 _2964;
     if (orientation == 1)
     {
-        _2769 = float2(_point.y, size.y - _point.x);
+        _2964 = float2(_point.y, size.y - _point.x);
     }
     else
     {
-        float2 _2783;
+        float2 _2978;
         if (orientation == 2)
         {
-            _2783 = size - _point;
+            _2978 = size - _point;
         }
         else
         {
-            float2 _2792;
+            float2 _2987;
             if (orientation == 3)
             {
-                _2792 = float2(size.x - _point.y, _point.x);
+                _2987 = float2(size.x - _point.y, _point.x);
             }
             else
             {
-                _2792 = _point;
+                _2987 = _point;
             }
-            _2783 = _2792;
+            _2978 = _2987;
         }
-        _2769 = _2783;
+        _2964 = _2978;
     }
-    float2 source = _2769;
-    bool _2810 = any(bool2(source.x < 0.0f.xx.x, source.y < 0.0f.xx.y));
-    bool _2818;
-    if (!_2810)
+    float2 source = _2964;
+    bool _3005 = any(bool2(source.x < 0.0f.xx.x, source.y < 0.0f.xx.y));
+    bool _3013;
+    if (!_3005)
     {
-        _2818 = any(bool2(source.x >= size.x, source.y >= size.y));
+        _3013 = any(bool2(source.x >= size.x, source.y >= size.y));
     }
     else
     {
-        _2818 = _2810;
+        _3013 = _3005;
     }
-    if (_2818)
+    if (_3013)
     {
         return fallback;
     }
-    uint _2826_dummy_parameter;
-    int2 mapSize = int2(spvTextureSize(overheadMap, uint(0), _2826_dummy_parameter));
-    bool _2833 = mapSize.y >= (mapSize.x * 2);
-    bool _2839;
-    if (_2833)
+    uint _3021_dummy_parameter;
+    int2 mapSize = int2(spvTextureSize(overheadMap, uint(0), _3021_dummy_parameter));
+    bool _3028 = mapSize.y >= (mapSize.x * 2);
+    bool _3034;
+    if (_3028)
     {
-        _2839 = mapSize.x > 1;
+        _3034 = mapSize.x > 1;
     }
     else
     {
-        _2839 = _2833;
+        _3034 = _3028;
     }
-    int2 _2840;
-    if (_2839)
+    int2 _3035;
+    if (_3034)
     {
-        _2840 = int2(mapSize.x, mapSize.x);
+        _3035 = int2(mapSize.x, mapSize.x);
     }
     else
     {
-        _2840 = mapSize;
+        _3035 = mapSize;
     }
-    int2 baseSize = _2840;
+    int2 baseSize = _3035;
     float2 texelsPerTile = float2(baseSize) / max(size, 1.0f.xx);
     int2 at = int2(floor(source * texelsPerTile));
     if (any(bool2(at.x >= baseSize.x, at.y >= baseSize.y)))
@@ -459,16 +637,16 @@ float riseAt(float2 pixel, float z)
         return 0.0f;
     }
     float slope = ((below - ground) * ambient_view.z) / 4.0f;
-    float _4082;
+    float _4276;
     if (slope > 0.100000001490116119384765625f)
     {
-        _4082 = max(0.0f, (z - ground) / ((slope * 4.0f) / 3.0f));
+        _4276 = max(0.0f, (z - ground) / ((slope * 4.0f) / 3.0f));
     }
     else
     {
-        _4082 = 0.0f;
+        _4276 = 0.0f;
     }
-    return _4082;
+    return _4276;
 }
 
 float spriteFlatness(float2 pixel, float hereZ, float scale)
@@ -517,188 +695,34 @@ float spriteFlatness(float2 pixel, float hereZ, float scale)
 
 float3 snowSurfaceOffset(float4 lift)
 {
-    float3 _1444;
+    float3 _1373;
     if (lift.z > 0.5f)
     {
-        _1444 = float3(1.25f, 1.25f, 1.0f) * lift.y;
+        _1373 = float3(1.25f, 1.25f, 1.0f) * lift.y;
     }
     else
     {
-        _1444 = 0.0f.xxx;
+        _1373 = 0.0f.xxx;
     }
-    return _1444;
-}
-
-int indoorBandH(int2 size)
-{
-    if (size.x <= 1)
-    {
-        return 1;
-    }
-    int orient = int(ambient_clouds.z + 0.5f);
-    int _1580;
-    if ((orient & 1) == 0)
-    {
-        _1580 = int(ambient_drift.w + 0.5f);
-    }
-    else
-    {
-        _1580 = int(ambient_drift.z + 0.5f);
-    }
-    int hTiles = _1580;
-    int margin = int(ambient_frame.w + 0.5f);
-    int _1601;
-    if (hTiles > 0)
-    {
-        _1601 = hTiles + (2 * margin);
-    }
-    else
-    {
-        _1601 = size.x;
-    }
-    return _1601;
-}
-
-int indoorStories(int2 size, int bandH)
-{
-    int _1617;
-    if (size.x <= 1)
-    {
-        _1617 = 2;
-    }
-    else
-    {
-        _1617 = max(1, (size.y / (2 * bandH)));
-    }
-    return _1617;
+    return _1373;
 }
 
 int indoorStories()
 {
-    uint _1634_dummy_parameter;
-    int2 size = int2(spvTextureSize(indoorMap, uint(0), _1634_dummy_parameter));
+    uint _1563_dummy_parameter;
+    int2 size = int2(spvTextureSize(indoorMap, uint(0), _1563_dummy_parameter));
     int2 param = size;
     int2 param_1 = size;
     int param_2 = indoorBandH(param);
     return indoorStories(param_1, param_2);
 }
 
-int4 indoorData(int2 at, int row, int width, int bandH)
-{
-    bool _1667 = width <= 1;
-    bool _1674;
-    if (!_1667)
-    {
-        _1674 = at.x < 0;
-    }
-    else
-    {
-        _1674 = _1667;
-    }
-    bool _1681;
-    if (!_1674)
-    {
-        _1681 = at.y < 0;
-    }
-    else
-    {
-        _1681 = _1674;
-    }
-    bool _1689;
-    if (!_1681)
-    {
-        _1689 = at.x >= width;
-    }
-    else
-    {
-        _1689 = _1681;
-    }
-    bool _1697;
-    if (!_1689)
-    {
-        _1697 = at.y >= bandH;
-    }
-    else
-    {
-        _1697 = _1689;
-    }
-    if (_1697)
-    {
-        return int4(0, 0, 0, 0);
-    }
-    return int4((indoorMap.Load(int3(int2(at.x, at.y + (row * bandH)), 0)) * 255.0f) + 0.5f.xxxx);
-}
-
-int maskCatFast(int2 at, int cat, int row, int2 size, int bandH, int stories)
-{
-    if ((row < 0) || (row >= stories))
-    {
-        return 0;
-    }
-    if (cat >= 3)
-    {
-        int2 param = at;
-        int param_1 = stories + row;
-        int param_2 = size.x;
-        int param_3 = bandH;
-        return indoorData(param, param_1, param_2, param_3)[cat - 3];
-    }
-    int2 param_4 = at;
-    int param_5 = row;
-    int param_6 = size.x;
-    int param_7 = bandH;
-    return indoorData(param_4, param_5, param_6, param_7)[cat];
-}
-
-int maskCatAt(int2 at, int cat, int row)
-{
-    uint _2028_dummy_parameter;
-    int2 size = int2(spvTextureSize(indoorMap, uint(0), _2028_dummy_parameter));
-    int2 param = size;
-    int bandH = indoorBandH(param);
-    int2 param_1 = size;
-    int param_2 = bandH;
-    int stories = indoorStories(param_1, param_2);
-    int2 param_3 = at;
-    int param_4 = cat;
-    int param_5 = row;
-    int2 param_6 = size;
-    int param_7 = bandH;
-    int param_8 = stories;
-    return maskCatFast(param_3, param_4, param_5, param_6, param_7, param_8);
-}
-
-float floorHeight(int code, int row, float fallback)
-{
-    float _2056;
-    if (code == 0)
-    {
-        _2056 = fallback;
-    }
-    else
-    {
-        _2056 = (ambient_contact.w + (float(row) * 2.9500000476837158203125f)) + (float(code - 1) / 8.0f);
-    }
-    return _2056;
-}
-
-float floorAt(int2 at, int row, float fallback)
-{
-    int2 param = at;
-    int param_1 = 1;
-    int param_2 = row;
-    int param_3 = maskCatAt(param, param_1, param_2);
-    int param_4 = row;
-    float param_5 = fallback;
-    return floorHeight(param_3, param_4, param_5);
-}
-
 float matchArchWall(float3 rawHere, float2 sceneXY, float rawKey, float nSurfX, out float3 outWallPos, out float2 outWallN)
 {
     outWallPos = rawHere;
     outWallN = 0.0f.xx;
-    uint _3052_dummy_parameter;
-    int2 mSize = int2(spvTextureSize(indoorMap, uint(0), _3052_dummy_parameter));
+    uint _3247_dummy_parameter;
+    int2 mSize = int2(spvTextureSize(indoorMap, uint(0), _3247_dummy_parameter));
     if (mSize.x <= 1)
     {
         return 0.0f;
@@ -725,55 +749,55 @@ float matchArchWall(float3 rawHere, float2 sceneXY, float rawKey, float nSurfX, 
     float2 diagonalAt = atS;
     float hasNx = step(0.1500000059604644775390625f, abs(nSurfX));
     float clampedNx = clamp(nSurfX, -0.75f, 0.75f);
-    float _3197;
-    int _3245;
-    int _3252;
-    int _3274;
-    float _3295;
-    float _3414;
-    float _3435;
-    float2 _3455;
-    float2 _3462;
-    float2 _3473;
-    float2 _3489;
-    float2 _3500;
-    float2 _3507;
-    bool _3664;
-    float _3825;
+    float _3391;
+    int _3439;
+    int _3446;
+    int _3468;
+    float _3489;
+    float _3608;
+    float _3629;
+    float2 _3649;
+    float2 _3656;
+    float2 _3667;
+    float2 _3683;
+    float2 _3694;
+    float2 _3701;
+    bool _3858;
+    float _4019;
     for (int cy = 0; cy <= 1; cy++)
     {
         for (int cx = 0; cx <= 1; cx++)
         {
             int2 cell = baseCell + int2(cx, cy);
-            bool _3146 = cell.x < 0;
-            bool _3153;
-            if (!_3146)
+            bool _3340 = cell.x < 0;
+            bool _3347;
+            if (!_3340)
             {
-                _3153 = cell.y < 0;
+                _3347 = cell.y < 0;
             }
             else
             {
-                _3153 = _3146;
+                _3347 = _3340;
             }
-            bool _3162;
-            if (!_3153)
+            bool _3356;
+            if (!_3347)
             {
-                _3162 = cell.x >= mSize.x;
+                _3356 = cell.x >= mSize.x;
             }
             else
             {
-                _3162 = _3153;
+                _3356 = _3347;
             }
-            bool _3170;
-            if (!_3162)
+            bool _3364;
+            if (!_3356)
             {
-                _3170 = cell.y >= bandH;
+                _3364 = cell.y >= bandH;
             }
             else
             {
-                _3170 = _3162;
+                _3364 = _3356;
             }
-            if (_3170)
+            if (_3364)
             {
                 continue;
             }
@@ -791,41 +815,41 @@ float matchArchWall(float3 rawHere, float2 sceneXY, float rawKey, float nSurfX, 
             {
                 float2 param_11 = (float2(cell) + 0.5f.xx) - ambient_frame.w.xx;
                 float param_12 = ambient_contact.w;
-                _3197 = terrainBaseAt(param_11, param_12);
+                _3391 = terrainBaseAt(param_11, param_12);
             }
             else
             {
-                _3197 = ambient_contact.w + (float(baseCode - 1) / 8.0f);
+                _3391 = ambient_contact.w + (float(baseCode - 1) / 8.0f);
             }
-            float base0 = _3197;
+            float base0 = _3391;
             int rBase = clamp(int(floor((shifted.z - base0) / 2.9500000476837158203125f)), 0, stories - 1);
             int wBits = 0;
             for (int rOff = 0; rOff <= 2; rOff++)
             {
                 if (rOff == 0)
                 {
-                    _3245 = rBase;
+                    _3439 = rBase;
                 }
                 else
                 {
                     if (rOff == 1)
                     {
-                        _3252 = rBase - 1;
+                        _3446 = rBase - 1;
                     }
                     else
                     {
-                        _3252 = rBase + 1;
+                        _3446 = rBase + 1;
                     }
-                    _3245 = _3252;
+                    _3439 = _3446;
                 }
-                int r = _3245;
+                int r = _3439;
                 if ((r < 0) || (r >= stories))
                 {
                     continue;
                 }
                 if (r == 0)
                 {
-                    _3274 = baseCode;
+                    _3468 = baseCode;
                 }
                 else
                 {
@@ -835,29 +859,29 @@ float matchArchWall(float3 rawHere, float2 sceneXY, float rawKey, float nSurfX, 
                     int2 param_16 = mSize;
                     int param_17 = bandH;
                     int param_18 = stories;
-                    _3274 = maskCatFast(param_13, param_14, param_15, param_16, param_17, param_18);
+                    _3468 = maskCatFast(param_13, param_14, param_15, param_16, param_17, param_18);
                 }
-                int rowCode = _3274;
+                int rowCode = _3468;
                 if (rowCode == 0)
                 {
-                    _3295 = base0 + (float(r) * 2.9500000476837158203125f);
+                    _3489 = base0 + (float(r) * 2.9500000476837158203125f);
                 }
                 else
                 {
-                    _3295 = (ambient_contact.w + (float(r) * 2.9500000476837158203125f)) + (float(rowCode - 1) / 8.0f);
+                    _3489 = (ambient_contact.w + (float(r) * 2.9500000476837158203125f)) + (float(rowCode - 1) / 8.0f);
                 }
-                float floorZ = _3295;
-                bool _3320 = shifted.z < (floorZ - 0.1599999964237213134765625f);
-                bool _3331;
-                if (!_3320)
+                float floorZ = _3489;
+                bool _3514 = shifted.z < (floorZ - 0.1599999964237213134765625f);
+                bool _3525;
+                if (!_3514)
                 {
-                    _3331 = shifted.z > ((floorZ + 2.9500000476837158203125f) + 0.07999999821186065673828125f);
+                    _3525 = shifted.z > ((floorZ + 2.9500000476837158203125f) + 0.07999999821186065673828125f);
                 }
                 else
                 {
-                    _3331 = _3320;
+                    _3525 = _3514;
                 }
-                if (_3331)
+                if (_3525)
                 {
                     continue;
                 }
@@ -887,76 +911,76 @@ float matchArchWall(float3 rawHere, float2 sceneXY, float rawKey, float nSurfX, 
                 {
                     continue;
                 }
-                bool2 _3409 = (d <= 1).xx;
-                float2 wn = float2(_3409.x ? float2(1.0f, 0.0f).x : float2(0.0f, 1.0f).x, _3409.y ? float2(1.0f, 0.0f).y : float2(0.0f, 1.0f).y);
+                bool2 _3603 = (d <= 1).xx;
+                float2 wn = float2(_3603.x ? float2(1.0f, 0.0f).x : float2(0.0f, 1.0f).x, _3603.y ? float2(1.0f, 0.0f).y : float2(0.0f, 1.0f).y);
                 if (d <= 1)
                 {
-                    _3414 = clamp(atS.y - cMin.y, -0.20000000298023223876953125f, 1.0f);
+                    _3608 = clamp(atS.y - cMin.y, -0.20000000298023223876953125f, 1.0f);
                 }
                 else
                 {
-                    _3414 = clamp(atS.x - cMin.x, -0.20000000298023223876953125f, 1.0f);
+                    _3608 = clamp(atS.x - cMin.x, -0.20000000298023223876953125f, 1.0f);
                 }
-                float pS = _3414;
+                float pS = _3608;
                 if (d <= 1)
                 {
-                    _3435 = clamp(atR.y - cMin.y, -0.20000000298023223876953125f, 1.0f);
+                    _3629 = clamp(atR.y - cMin.y, -0.20000000298023223876953125f, 1.0f);
                 }
                 else
                 {
-                    _3435 = clamp(atR.x - cMin.x, -0.20000000298023223876953125f, 1.0f);
+                    _3629 = clamp(atR.x - cMin.x, -0.20000000298023223876953125f, 1.0f);
                 }
-                float pR = _3435;
+                float pR = _3629;
                 if (d == 0)
                 {
-                    _3455 = cMin;
+                    _3649 = cMin;
                 }
                 else
                 {
                     if (d == 1)
                     {
-                        _3462 = float2(cMax.x, cMin.y);
+                        _3656 = float2(cMax.x, cMin.y);
                     }
                     else
                     {
                         if (d == 2)
                         {
-                            _3473 = cMin;
+                            _3667 = cMin;
                         }
                         else
                         {
-                            _3473 = float2(cMin.x, cMax.y);
+                            _3667 = float2(cMin.x, cMax.y);
                         }
-                        _3462 = _3473;
+                        _3656 = _3667;
                     }
-                    _3455 = _3462;
+                    _3649 = _3656;
                 }
-                float2 segA = _3455;
+                float2 segA = _3649;
                 if (d == 0)
                 {
-                    _3489 = float2(cMin.x, cMax.y);
+                    _3683 = float2(cMin.x, cMax.y);
                 }
                 else
                 {
                     if (d == 1)
                     {
-                        _3500 = cMax;
+                        _3694 = cMax;
                     }
                     else
                     {
                         if (d == 2)
                         {
-                            _3507 = float2(cMax.x, cMin.y);
+                            _3701 = float2(cMax.x, cMin.y);
                         }
                         else
                         {
-                            _3507 = cMax;
+                            _3701 = cMax;
                         }
-                        _3500 = _3507;
+                        _3694 = _3701;
                     }
-                    _3489 = _3500;
+                    _3683 = _3694;
                 }
-                float2 segB = _3489;
+                float2 segB = _3683;
                 float2 clS = lerp(segA, segB, pS.xx);
                 float2 clR = lerp(segA, segB, pR.xx);
                 float dS = length(atS - clS);
@@ -966,8 +990,8 @@ float matchArchWall(float3 rawHere, float2 sceneXY, float rawKey, float nSurfX, 
                 float w = 1.0f - smoothstep(0.07999999821186065673828125f, 0.1599999964237213134765625f, dist);
                 if (w > 0.0f)
                 {
-                    bool2 _3571 = useR.xx;
-                    float2 closest = float2(_3571.x ? clR.x : clS.x, _3571.y ? clR.y : clS.y);
+                    bool2 _3765 = useR.xx;
+                    float2 closest = float2(_3765.x ? clR.x : clS.x, _3765.y ? clR.y : clS.y);
                     float pSeg = useR ? pR : pS;
                     float2 segMid = (segA + segB) * 0.5f;
                     float camDelta = (segMid.x + segMid.y) - (closest.x + closest.y);
@@ -985,13 +1009,13 @@ float matchArchWall(float3 rawHere, float2 sceneXY, float rawKey, float nSurfX, 
                         float column = (atS.x - atS.y) - (segA.x - segA.y);
                         if (d <= 1)
                         {
-                            _3664 = (column > 0.0f) || (column < (-1.0f));
+                            _3858 = (column > 0.0f) || (column < (-1.0f));
                         }
                         else
                         {
-                            _3664 = (column < 0.0f) || (column > 1.0f);
+                            _3858 = (column < 0.0f) || (column > 1.0f);
                         }
-                        bestOverhangs = _3664;
+                        bestOverhangs = _3858;
                         snappedAt = closest + (wn * 0.0350000001490116119384765625f);
                     }
                 }
@@ -1012,8 +1036,8 @@ float matchArchWall(float3 rawHere, float2 sceneXY, float rawKey, float nSurfX, 
                 float w_1 = 1.0f - smoothstep(0.07999999821186065673828125f, 0.1599999964237213134765625f, dist_1);
                 if (w_1 > 0.0f)
                 {
-                    bool2 _3782 = useR_1.xx;
-                    float2 closest_1 = float2(_3782.x ? clR_1.x : clS_1.x, _3782.y ? clR_1.y : clS_1.y);
+                    bool2 _3976 = useR_1.xx;
+                    float2 closest_1 = float2(_3976.x ? clR_1.x : clS_1.x, _3976.y ? clR_1.y : clS_1.y);
                     if ((pS_1 > 0.0f) && (pS_1 < 1.0f))
                     {
                         hasDiagonal = true;
@@ -1024,13 +1048,13 @@ float matchArchWall(float3 rawHere, float2 sceneXY, float rawKey, float nSurfX, 
                     float camDelta_1 = (segMid_1.x + segMid_1.y) - (closest_1.x + closest_1.y);
                     if ((pSeg_1 <= 0.00200000009499490261077880859375f) || (pSeg_1 >= 0.99800002574920654296875f))
                     {
-                        _3825 = (camDelta_1 < (-0.20000000298023223876953125f)) ? 0.449999988079071044921875f : 0.14000000059604644775390625f;
+                        _4019 = (camDelta_1 < (-0.20000000298023223876953125f)) ? 0.449999988079071044921875f : 0.14000000059604644775390625f;
                     }
                     else
                     {
-                        _3825 = 0.0f;
+                        _4019 = 0.0f;
                     }
-                    float endPen_1 = _3825;
+                    float endPen_1 = _4019;
                     float nxBonus_1 = (hasNx * 0.119999997317790985107421875f) * (1.0f - abs(clampedNx));
                     float score_1 = ((1.0f - (dist_1 / 0.1599999964237213134765625f)) - endPen_1) + nxBonus_1;
                     bestW = max(bestW, w_1);
@@ -1058,8 +1082,8 @@ float matchArchWall(float3 rawHere, float2 sceneXY, float rawKey, float nSurfX, 
                 float w_2 = 1.0f - smoothstep(0.07999999821186065673828125f, 0.1599999964237213134765625f, dist_2);
                 if (w_2 > 0.0f)
                 {
-                    bool2 _3963 = useR_2.xx;
-                    float2 closest_2 = float2(_3963.x ? clR_2.x : clS_2.x, _3963.y ? clR_2.y : clS_2.y);
+                    bool2 _4157 = useR_2.xx;
+                    float2 closest_2 = float2(_4157.x ? clR_2.x : clS_2.x, _4157.y ? clR_2.y : clS_2.y);
                     float pSeg_2 = useR_2 ? pR_2 : pS_2;
                     float2 segMid_2 = cMin + 0.5f.xx;
                     float camDelta_2 = (segMid_2.x + segMid_2.y) - (closest_2.x + closest_2.y);
@@ -1093,6 +1117,14 @@ float matchArchWall(float3 rawHere, float2 sceneXY, float rawKey, float nSurfX, 
     return bestW;
 }
 
+float wallBase(int a, int b)
+{
+    int param = max(a, b);
+    int param_1 = 0;
+    float param_2 = ambient_contact.w;
+    return floorHeight(param, param_1, param_2);
+}
+
 float3 builtWallPoint(float2 sceneXY, float key, float2 n)
 {
     float2 param = sceneXY;
@@ -1120,6 +1152,40 @@ float3 builtWallPoint(float2 sceneXY, float key, float2 n)
     if (length(snapped - at) > 0.25f)
     {
         snapped = at;
+    }
+    float2 joint = floor(snapped + 0.5f.xx);
+    float2 delta = snapped - joint;
+    bool _2149 = max(n.x, n.y) > 0.89999997615814208984375f;
+    bool _2160;
+    if (_2149)
+    {
+        _2160 = max(abs(delta.x), abs(delta.y)) < 0.100000001490116119384765625f;
+    }
+    else
+    {
+        _2160 = _2149;
+    }
+    if (_2160)
+    {
+        int2 cell = int2(joint);
+        int2 face = int2(round(n));
+        int2 param_4 = cell;
+        int param_5 = 1;
+        int param_6 = 0;
+        int2 param_7 = cell - face;
+        int param_8 = 1;
+        int param_9 = 0;
+        int param_10 = maskCatAt(param_4, param_5, param_6);
+        int param_11 = maskCatAt(param_7, param_8, param_9);
+        float base0 = wallBase(param_10, param_11);
+        int row = clamp(int(floor((shifted.z - base0) / 2.9500000476837158203125f)), 0, indoorStories() - 1);
+        int2 param_12 = cell;
+        int param_13 = 3;
+        int param_14 = row;
+        if ((maskCatAt(param_12, param_13, param_14) & 5) == 5)
+        {
+            snapped += ((0.100000001490116119384765625f.xx - delta) * float2(face.yx));
+        }
     }
     return float3((snapped + (n * 0.0350000001490116119384765625f)) - ambient_frame.w.xx, shifted.z);
 }
@@ -1151,26 +1217,26 @@ float sampleHullDilated(float2 op, float key, int yOffset, int2 sliceMax, float 
 float dualViewHullSolid(float3 q, int2 oSize, int halfH, float topMarginHalf, int2 sliceMax, float2 lotSz, float pad)
 {
     float2 op0 = float2(((q.x - q.y) + lotSz.x) * 16.0f, (((q.x + q.y) * 8.0f) - (q.z * 20.0f)) + topMarginHalf);
-    bool _6358 = any(bool2(op0.x < 0.0f.xx.x, op0.y < 0.0f.xx.y));
-    bool _6368;
-    if (!_6358)
+    bool _6552 = any(bool2(op0.x < 0.0f.xx.x, op0.y < 0.0f.xx.y));
+    bool _6562;
+    if (!_6552)
     {
-        _6368 = op0.x >= float(oSize.x);
+        _6562 = op0.x >= float(oSize.x);
     }
     else
     {
-        _6368 = _6358;
+        _6562 = _6552;
     }
-    bool _6377;
-    if (!_6368)
+    bool _6571;
+    if (!_6562)
     {
-        _6377 = op0.y >= float(halfH);
+        _6571 = op0.y >= float(halfH);
     }
     else
     {
-        _6377 = _6368;
+        _6571 = _6562;
     }
-    if (_6377)
+    if (_6571)
     {
         return 0.0f;
     }
@@ -1186,26 +1252,26 @@ float dualViewHullSolid(float3 q, int2 oSize, int halfH, float topMarginHalf, in
     }
     float3 qB = float3(lotSz.y - q.y, q.x, q.z);
     float2 op1 = float2(((qB.x - qB.y) + lotSz.x) * 16.0f, (((qB.x + qB.y) * 8.0f) - (qB.z * 20.0f)) + topMarginHalf);
-    bool _6441 = any(bool2(op1.x < 0.0f.xx.x, op1.y < 0.0f.xx.y));
-    bool _6451;
-    if (!_6441)
+    bool _6635 = any(bool2(op1.x < 0.0f.xx.x, op1.y < 0.0f.xx.y));
+    bool _6645;
+    if (!_6635)
     {
-        _6451 = op1.x >= float(oSize.x);
+        _6645 = op1.x >= float(oSize.x);
     }
     else
     {
-        _6451 = _6441;
+        _6645 = _6635;
     }
-    bool _6460;
-    if (!_6451)
+    bool _6654;
+    if (!_6645)
     {
-        _6460 = op1.y >= float(halfH);
+        _6654 = op1.y >= float(halfH);
     }
     else
     {
-        _6460 = _6451;
+        _6654 = _6645;
     }
-    if (_6460)
+    if (_6654)
     {
         return 0.0f;
     }
@@ -1225,8 +1291,8 @@ int structureDistance(int4 ground)
 
 float indoors(float3 lot)
 {
-    uint _2255_dummy_parameter;
-    int2 mSize = int2(spvTextureSize(indoorMap, uint(0), _2255_dummy_parameter));
+    uint _2397_dummy_parameter;
+    int2 mSize = int2(spvTextureSize(indoorMap, uint(0), _2397_dummy_parameter));
     int2 param = mSize;
     int bandH = indoorBandH(param);
     int2 param_1 = mSize;
@@ -1236,62 +1302,62 @@ float indoors(float3 lot)
     int2 base = int2(floor(cell));
     float2 f = clamp(((frac(cell) - 0.5f.xx) / 0.20000000298023223876953125f.xx) + 0.5f.xx, 0.0f.xx, 1.0f.xx);
     float sum = 0.0f;
-    float _2305;
-    float _2318;
-    float2 _2452;
-    float2 _2458;
+    float _2447;
+    float _2460;
+    float2 _2594;
+    float2 _2600;
     for (int i = 0; i < 4; i++)
     {
         if ((i & 1) == 1)
         {
-            _2305 = f.x;
+            _2447 = f.x;
         }
         else
         {
-            _2305 = 1.0f - f.x;
+            _2447 = 1.0f - f.x;
         }
         if ((i >> 1) == 1)
         {
-            _2318 = f.y;
+            _2460 = f.y;
         }
         else
         {
-            _2318 = 1.0f - f.y;
+            _2460 = 1.0f - f.y;
         }
-        float weight = _2305 * _2318;
+        float weight = _2447 * _2460;
         int2 at = base + int2(i & 1, i >> 1);
         int2 param_3 = at;
         int param_4 = 0;
         int param_5 = mSize.x;
         int param_6 = bandH;
         int4 data = indoorData(param_3, param_4, param_5, param_6);
-        bool _2348 = i == 0;
-        bool _2355;
-        if (_2348)
+        bool _2490 = i == 0;
+        bool _2497;
+        if (_2490)
         {
             int4 param_7 = data;
-            _2355 = structureDistance(param_7) >= 2;
+            _2497 = structureDistance(param_7) >= 2;
         }
         else
         {
-            _2355 = _2348;
+            _2497 = _2490;
         }
-        if (_2355)
+        if (_2497)
         {
             return 0.0f;
         }
         int baseCode = data.y;
-        bool _2363 = baseCode == 0;
-        bool _2371;
-        if (!_2363)
+        bool _2505 = baseCode == 0;
+        bool _2513;
+        if (!_2505)
         {
-            _2371 = (data.w & 2) == 0;
+            _2513 = (data.w & 2) == 0;
         }
         else
         {
-            _2371 = _2363;
+            _2513 = _2505;
         }
-        if (_2371)
+        if (_2513)
         {
             continue;
         }
@@ -1325,22 +1391,22 @@ float indoors(float3 lot)
         }
         if (part == 1)
         {
-            _2452 = float2(1.0f, -1.0f);
+            _2594 = float2(1.0f, -1.0f);
         }
         else
         {
             if (part == 2)
             {
-                _2458 = float2(-1.0f, 1.0f);
+                _2600 = float2(-1.0f, 1.0f);
             }
             else
             {
-                bool2 _2464 = (part == 3).xx;
-                _2458 = float2(_2464.x ? (-1.0f).xx.x : 1.0f.xx.x, _2464.y ? (-1.0f).xx.y : 1.0f.xx.y);
+                bool2 _2606 = (part == 3).xx;
+                _2600 = float2(_2606.x ? (-1.0f).xx.x : 1.0f.xx.x, _2606.y ? (-1.0f).xx.y : 1.0f.xx.y);
             }
-            _2452 = _2458;
+            _2594 = _2600;
         }
-        float2 toward = _2452;
+        float2 toward = _2594;
         sum += (weight * smoothstep(-0.0599999986588954925537109375f, 0.0599999986588954925537109375f, dot(((lot.xy + ambient_frame.w.xx) - float2(at)) - 0.5f.xx, toward)));
     }
     return sum;
@@ -1354,48 +1420,48 @@ int cellRoom(int4 data, float2 localU)
     {
         return room;
     }
-    float2 _1821;
+    float2 _1750;
     if (part == 1)
     {
-        _1821 = float2(1.0f, -1.0f);
+        _1750 = float2(1.0f, -1.0f);
     }
     else
     {
-        float2 _1829;
+        float2 _1758;
         if (part == 2)
         {
-            _1829 = float2(-1.0f, 1.0f);
+            _1758 = float2(-1.0f, 1.0f);
         }
         else
         {
-            bool2 _1839 = (part == 3).xx;
-            _1829 = float2(_1839.x ? (-1.0f).xx.x : 1.0f.xx.x, _1839.y ? (-1.0f).xx.y : 1.0f.xx.y);
+            bool2 _1768 = (part == 3).xx;
+            _1758 = float2(_1768.x ? (-1.0f).xx.x : 1.0f.xx.x, _1768.y ? (-1.0f).xx.y : 1.0f.xx.y);
         }
-        _1821 = _1829;
+        _1750 = _1758;
     }
-    float2 toward = _1821;
+    float2 toward = _1750;
     return (dot(localU - 0.5f.xx, toward) >= 0.0f) ? room : 0;
 }
 
 int4 indoorCell(int2 at, int row)
 {
-    uint _1724_dummy_parameter;
-    int2 size = int2(spvTextureSize(indoorMap, uint(0), _1724_dummy_parameter));
+    uint _1653_dummy_parameter;
+    int2 size = int2(spvTextureSize(indoorMap, uint(0), _1653_dummy_parameter));
     int2 param = size;
     int bandH = indoorBandH(param);
-    bool _1730 = row < 0;
-    bool _1741;
-    if (!_1730)
+    bool _1659 = row < 0;
+    bool _1670;
+    if (!_1659)
     {
         int2 param_1 = size;
         int param_2 = bandH;
-        _1741 = row >= indoorStories(param_1, param_2);
+        _1670 = row >= indoorStories(param_1, param_2);
     }
     else
     {
-        _1741 = _1730;
+        _1670 = _1659;
     }
-    if (_1741)
+    if (_1670)
     {
         return int4(0, 0, 0, 0);
     }
@@ -1420,8 +1486,8 @@ float floorWallAO(float3 here)
     float2 at = here.xy + ambient_frame.w.xx;
     int2 cell = int2(floor(at));
     float2 u = frac(at);
-    uint _11581_dummy_parameter;
-    int2 size = int2(spvTextureSize(indoorMap, uint(0), _11581_dummy_parameter));
+    uint _11743_dummy_parameter;
+    int2 size = int2(spvTextureSize(indoorMap, uint(0), _11743_dummy_parameter));
     int2 param = size;
     int band = indoorBandH(param);
     int2 param_1 = size;
@@ -1460,47 +1526,47 @@ float floorWallAO(float3 here)
     int4 param_19 = data;
     float2 param_20 = u;
     int rHere = cellRoom(param_19, param_20);
-    uint _11672_dummy_parameter;
-    float2 gridSize = float2(int2(spvTextureSize(heightMap, uint(0), _11672_dummy_parameter)));
+    uint _11834_dummy_parameter;
+    float2 gridSize = float2(int2(spvTextureSize(heightMap, uint(0), _11834_dummy_parameter)));
     float occ = 0.0f;
-    float _11686;
-    float _11694;
-    float _11703;
-    int2 _11800;
-    int2 _11807;
-    float2 _11821;
-    float2 _11830;
-    float2 _11839;
-    float2 _11880;
-    float2 _11889;
-    float2 _11898;
+    float _11848;
+    float _11856;
+    float _11865;
+    int2 _11962;
+    int2 _11969;
+    float2 _11983;
+    float2 _11992;
+    float2 _12001;
+    float2 _12042;
+    float2 _12051;
+    float2 _12060;
     for (int d = 0; d < 4; d++)
     {
         if (d == 0)
         {
-            _11686 = u.x;
+            _11848 = u.x;
         }
         else
         {
             if (d == 1)
             {
-                _11694 = 1.0f - u.x;
+                _11856 = 1.0f - u.x;
             }
             else
             {
                 if (d == 2)
                 {
-                    _11703 = u.y;
+                    _11865 = u.y;
                 }
                 else
                 {
-                    _11703 = 1.0f - u.y;
+                    _11865 = 1.0f - u.y;
                 }
-                _11694 = _11703;
+                _11856 = _11865;
             }
-            _11686 = _11694;
+            _11848 = _11856;
         }
-        float dist = _11686;
+        float dist = _11848;
         if (dist >= 0.560000002384185791015625f)
         {
             continue;
@@ -1529,90 +1595,90 @@ float floorWallAO(float3 here)
         {
             if (d == 0)
             {
-                _11800 = int2(-1, 0);
+                _11962 = int2(-1, 0);
             }
             else
             {
                 if (d == 1)
                 {
-                    _11807 = int2(1, 0);
+                    _11969 = int2(1, 0);
                 }
                 else
                 {
-                    bool2 _11814 = (d == 2).xx;
-                    _11807 = int2(_11814.x ? int2(0, -1).x : int2(0, 1).x, _11814.y ? int2(0, -1).y : int2(0, 1).y);
+                    bool2 _11976 = (d == 2).xx;
+                    _11969 = int2(_11976.x ? int2(0, -1).x : int2(0, 1).x, _11976.y ? int2(0, -1).y : int2(0, 1).y);
                 }
-                _11800 = _11807;
+                _11962 = _11969;
             }
-            int2 _step = _11800;
+            int2 _step = _11962;
             if (d == 0)
             {
-                _11821 = float2(0.9900000095367431640625f, u.y);
+                _11983 = float2(0.9900000095367431640625f, u.y);
             }
             else
             {
                 if (d == 1)
                 {
-                    _11830 = float2(0.00999999977648258209228515625f, u.y);
+                    _11992 = float2(0.00999999977648258209228515625f, u.y);
                 }
                 else
                 {
                     if (d == 2)
                     {
-                        _11839 = float2(u.x, 0.9900000095367431640625f);
+                        _12001 = float2(u.x, 0.9900000095367431640625f);
                     }
                     else
                     {
-                        _11839 = float2(u.x, 0.00999999977648258209228515625f);
+                        _12001 = float2(u.x, 0.00999999977648258209228515625f);
                     }
-                    _11830 = _11839;
+                    _11992 = _12001;
                 }
-                _11821 = _11830;
+                _11983 = _11992;
             }
-            float2 nbrU = _11821;
+            float2 nbrU = _11983;
             int2 param_21 = cell + _step;
             int param_22 = row;
             float2 param_23 = nbrU;
             int rNbr = effectiveRoomAt(param_21, param_22, param_23);
-            bool _11864 = rHere == rNbr;
-            bool _11873;
-            if (!_11864)
+            bool _12026 = rHere == rNbr;
+            bool _12035;
+            if (!_12026)
             {
-                _11873 = (rHere == 0) && (rNbr == 0);
+                _12035 = (rHere == 0) && (rNbr == 0);
             }
             else
             {
-                _11873 = _11864;
+                _12035 = _12026;
             }
-            if (_11873)
+            if (_12035)
             {
                 continue;
             }
             if (d == 0)
             {
-                _11880 = float2(0.0f, u.y);
+                _12042 = float2(0.0f, u.y);
             }
             else
             {
                 if (d == 1)
                 {
-                    _11889 = float2(1.0f, u.y);
+                    _12051 = float2(1.0f, u.y);
                 }
                 else
                 {
                     if (d == 2)
                     {
-                        _11898 = float2(u.x, 0.0f);
+                        _12060 = float2(u.x, 0.0f);
                     }
                     else
                     {
-                        _11898 = float2(u.x, 1.0f);
+                        _12060 = float2(u.x, 1.0f);
                     }
-                    _11889 = _11898;
+                    _12051 = _12060;
                 }
-                _11880 = _11889;
+                _12042 = _12051;
             }
-            float2 edgeLocal = _11880;
+            float2 edgeLocal = _12042;
             float2 edgePos = float2(cell) + edgeLocal;
             float2 dirF = float2(_step);
             float hA = ((0.5f - heightMap.SampleLevel(_heightMap_sampler, ((edgePos + (dirF * 0.0500000007450580596923828125f)) * ambient_frame.z) / gridSize, 0.0f).x) * 128.0f) - here.z;
@@ -1677,28 +1743,28 @@ float floorWallAO(float3 here)
             int part = data.z & 7;
             if (part != 0)
             {
-                float _12171;
+                float _12333;
                 if (part <= 2)
                 {
-                    _12171 = abs(u.x - u.y) * 0.707106769084930419921875f;
+                    _12333 = abs(u.x - u.y) * 0.707106769084930419921875f;
                 }
                 else
                 {
-                    _12171 = abs((u.x + u.y) - 1.0f) * 0.707106769084930419921875f;
+                    _12333 = abs((u.x + u.y) - 1.0f) * 0.707106769084930419921875f;
                 }
-                float dist_5 = _12171;
+                float dist_5 = _12333;
                 if (dist_5 < 0.560000002384185791015625f)
                 {
-                    float2 _12198;
+                    float2 _12360;
                     if (part <= 2)
                     {
-                        _12198 = (0.5f * (u.x + u.y)).xx;
+                        _12360 = (0.5f * (u.x + u.y)).xx;
                     }
                     else
                     {
-                        _12198 = float2(0.5f * ((u.x - u.y) + 1.0f), 0.5f * ((u.y - u.x) + 1.0f));
+                        _12360 = float2(0.5f * ((u.x - u.y) + 1.0f), 0.5f * ((u.y - u.x) + 1.0f));
                     }
-                    float2 edgeLocal_1 = _12198;
+                    float2 edgeLocal_1 = _12360;
                     float2 edgePos_1 = float2(cell) + edgeLocal_1;
                     float hD = ((0.5f - heightMap.SampleLevel(_heightMap_sampler, (edgePos_1 * ambient_frame.z) / gridSize, 0.0f).x) * 128.0f) - here.z;
                     float wallPresent_1 = smoothstep(0.07999999821186065673828125f, 0.2800000011920928955078125f, hD);
@@ -1732,21 +1798,21 @@ float dynamicSimOccAt(float3 q, float pad)
         return 0.0f;
     }
     float2 scene = float2(32.0f * (q.x - q.y), (16.0f * (q.x + q.y)) - (40.0f * q.z)) + ambient_frame.xy;
-    uint _6109_dummy_parameter;
-    float2 wSize = float2(int2(spvTextureSize(worldDepthMap, uint(0), _6109_dummy_parameter)));
+    uint _6303_dummy_parameter;
+    float2 wSize = float2(int2(spvTextureSize(worldDepthMap, uint(0), _6303_dummy_parameter)));
     float2 wp = ambient_shadowView.xy + (scene * ambient_shadowView.z);
-    bool _6122 = any(bool2(wp.x < 0.5f.xx.x, wp.y < 0.5f.xx.y));
-    bool _6132;
-    if (!_6122)
+    bool _6316 = any(bool2(wp.x < 0.5f.xx.x, wp.y < 0.5f.xx.y));
+    bool _6326;
+    if (!_6316)
     {
-        float2 _6129 = wSize - 0.5f.xx;
-        _6132 = any(bool2(wp.x >= _6129.x, wp.y >= _6129.y));
+        float2 _6323 = wSize - 0.5f.xx;
+        _6326 = any(bool2(wp.x >= _6323.x, wp.y >= _6323.y));
     }
     else
     {
-        _6132 = _6122;
+        _6326 = _6316;
     }
-    if (_6132)
+    if (_6326)
     {
         return 0.0f;
     }
@@ -1775,52 +1841,52 @@ float simFootAO(float3 here)
     float3 qC = float3(here.xy, here.z + 0.054999999701976776123046875f);
     float2 sceneC = float2(32.0f * (qC.x - qC.y), (16.0f * (qC.x + qC.y)) - (40.0f * qC.z)) + ambient_frame.xy;
     float2 wpC = ambient_shadowView.xy + (sceneC * ambient_shadowView.z);
-    bool _13163 = wpC.x < (ambient_dynShadowBounds.x - 8.0f);
-    bool _13173;
-    if (!_13163)
+    bool _13325 = wpC.x < (ambient_dynShadowBounds.x - 8.0f);
+    bool _13335;
+    if (!_13325)
     {
-        _13173 = wpC.y < (ambient_dynShadowBounds.y - 8.0f);
+        _13335 = wpC.y < (ambient_dynShadowBounds.y - 8.0f);
     }
     else
     {
-        _13173 = _13163;
+        _13335 = _13325;
     }
-    bool _13183;
-    if (!_13173)
+    bool _13345;
+    if (!_13335)
     {
-        _13183 = wpC.x > (ambient_dynShadowBounds.z + 8.0f);
+        _13345 = wpC.x > (ambient_dynShadowBounds.z + 8.0f);
     }
     else
     {
-        _13183 = _13173;
+        _13345 = _13335;
     }
-    bool _13193;
-    if (!_13183)
+    bool _13355;
+    if (!_13345)
     {
-        _13193 = wpC.y > (ambient_dynShadowBounds.w + 8.0f);
+        _13355 = wpC.y > (ambient_dynShadowBounds.w + 8.0f);
     }
     else
     {
-        _13193 = _13183;
+        _13355 = _13345;
     }
-    if (_13193)
+    if (_13355)
     {
         return 0.0f;
     }
-    uint _13200_dummy_parameter;
-    float2 wSize = float2(int2(spvTextureSize(worldDepthMap, uint(0), _13200_dummy_parameter)));
-    bool _13205 = any(bool2(wpC.x < 8.0f.xx.x, wpC.y < 8.0f.xx.y));
-    bool _13215;
-    if (!_13205)
+    uint _13362_dummy_parameter;
+    float2 wSize = float2(int2(spvTextureSize(worldDepthMap, uint(0), _13362_dummy_parameter)));
+    bool _13367 = any(bool2(wpC.x < 8.0f.xx.x, wpC.y < 8.0f.xx.y));
+    bool _13377;
+    if (!_13367)
     {
-        float2 _13212 = wSize - 8.0f.xx;
-        _13215 = any(bool2(wpC.x >= _13212.x, wpC.y >= _13212.y));
+        float2 _13374 = wSize - 8.0f.xx;
+        _13377 = any(bool2(wpC.x >= _13374.x, wpC.y >= _13374.y));
     }
     else
     {
-        _13215 = _13205;
+        _13377 = _13367;
     }
-    if (_13215)
+    if (_13377)
     {
         return 0.0f;
     }
@@ -1843,13 +1909,13 @@ float simFootAO(float3 here)
     float acc = 0.0f;
     for (int iy = -2; iy <= 2; iy++)
     {
-        float wy = _13296[iy + 2];
+        float wy = _13458[iy + 2];
         for (int ix = -2; ix <= 2; ix++)
         {
             float3 q = float3(here.xy + (float2(float(ix), float(iy)) * 0.0500000007450580596923828125f), here.z + 0.054999999701976776123046875f);
             float3 param_2 = q;
             float param_3 = 0.100000001490116119384765625f;
-            acc += (dynamicSimOccAt(param_2, param_3) * (_13296[ix + 2] * wy));
+            acc += (dynamicSimOccAt(param_2, param_3) * (_13458[ix + 2] * wy));
         }
     }
     return clamp(1.0f - exp((-acc) * 2.599999904632568359375f), 0.0f, 1.0f);
@@ -1875,35 +1941,35 @@ float3 sampleBakedGroundAO(float2 lotXY, int levelRow, int2 oSize)
         return 0.0f.xxx;
     }
     float2 p = (lotXY * 8.0f) - 0.5f.xx;
-    bool _12969 = p.x < (-0.5f);
-    bool _12976;
-    if (!_12969)
+    bool _13131 = p.x < (-0.5f);
+    bool _13138;
+    if (!_13131)
     {
-        _12976 = p.y < (-0.5f);
+        _13138 = p.y < (-0.5f);
     }
     else
     {
-        _12976 = _12969;
+        _13138 = _13131;
     }
-    bool _12985;
-    if (!_12976)
+    bool _13147;
+    if (!_13138)
     {
-        _12985 = p.x >= float(aoSize);
+        _13147 = p.x >= float(aoSize);
     }
     else
     {
-        _12985 = _12976;
+        _13147 = _13138;
     }
-    bool _12994;
-    if (!_12985)
+    bool _13156;
+    if (!_13147)
     {
-        _12994 = p.y >= float(aoSize);
+        _13156 = p.y >= float(aoSize);
     }
     else
     {
-        _12994 = _12985;
+        _13156 = _13147;
     }
-    if (_12994)
+    if (_13156)
     {
         return 0.0f.xxx;
     }
@@ -1952,18 +2018,18 @@ float offLotGroundAO(float3 here, float scale, inout float outContact)
     float sumH = 0.0f;
     for (int r = 0; r < 3; r++)
     {
-        float sy = ambient_view.y + ((snapScene.y + _13389[r]) * scale);
-        bool _13400 = sy < 0.0f;
-        bool _13409;
-        if (!_13400)
+        float sy = ambient_view.y + ((snapScene.y + _13551[r]) * scale);
+        bool _13562 = sy < 0.0f;
+        bool _13571;
+        if (!_13562)
         {
-            _13409 = sy > float(limit.y);
+            _13571 = sy > float(limit.y);
         }
         else
         {
-            _13409 = _13400;
+            _13571 = _13562;
         }
-        if (_13409)
+        if (_13571)
         {
             continue;
         }
@@ -1971,17 +2037,17 @@ float offLotGroundAO(float3 here, float scale, inout float outContact)
         for (int c = -6; c <= 6; c++)
         {
             float sx = ambient_view.x + ((snapScene.x + (float(c) * 2.5f)) * scale);
-            bool _13438 = sx < 0.0f;
-            bool _13447;
-            if (!_13438)
+            bool _13600 = sx < 0.0f;
+            bool _13609;
+            if (!_13600)
             {
-                _13447 = sx > float(limit.x);
+                _13609 = sx > float(limit.x);
             }
             else
             {
-                _13447 = _13438;
+                _13609 = _13600;
             }
-            if (_13447)
+            if (_13609)
             {
                 continue;
             }
@@ -2036,15 +2102,15 @@ float wallCornerAO(float3 here, float2 horizN)
     float2 at = planePos + (horizN * 0.100000001490116119384765625f);
     int2 baseCell = int2(floor(at - 0.5f.xx));
     float occ = 0.0f;
-    int2 _12536;
-    int2 _12542;
-    float2 _12569;
-    float2 _12576;
-    float2 _12587;
-    float2 _12603;
-    float2 _12614;
-    float2 _12621;
-    float2 _12655;
+    int2 _12698;
+    int2 _12704;
+    float2 _12731;
+    float2 _12738;
+    float2 _12749;
+    float2 _12765;
+    float2 _12776;
+    float2 _12783;
+    float2 _12817;
     for (int cy = 0; cy <= 1; cy++)
     {
         for (int cx = 0; cx <= 1; cx++)
@@ -2073,22 +2139,22 @@ float wallCornerAO(float3 here, float2 horizN)
                 }
                 if (d == 0)
                 {
-                    _12536 = int2(-1, 0);
+                    _12698 = int2(-1, 0);
                 }
                 else
                 {
                     if (d == 1)
                     {
-                        _12542 = int2(1, 0);
+                        _12704 = int2(1, 0);
                     }
                     else
                     {
-                        bool2 _12548 = (d == 2).xx;
-                        _12542 = int2(_12548.x ? int2(0, -1).x : int2(0, 1).x, _12548.y ? int2(0, -1).y : int2(0, 1).y);
+                        bool2 _12710 = (d == 2).xx;
+                        _12704 = int2(_12710.x ? int2(0, -1).x : int2(0, 1).x, _12710.y ? int2(0, -1).y : int2(0, 1).y);
                     }
-                    _12536 = _12542;
+                    _12698 = _12704;
                 }
-                int2 _step = _12536;
+                int2 _step = _12698;
                 float perpWeight = 1.0f - smoothstep(0.7599999904632568359375f, 0.949999988079071044921875f, -dot(float2(_step), horizN));
                 if (perpWeight <= 0.001000000047497451305389404296875f)
                 {
@@ -2096,54 +2162,54 @@ float wallCornerAO(float3 here, float2 horizN)
                 }
                 if (d == 0)
                 {
-                    _12569 = cMin;
+                    _12731 = cMin;
                 }
                 else
                 {
                     if (d == 1)
                     {
-                        _12576 = float2(cMax.x, cMin.y);
+                        _12738 = float2(cMax.x, cMin.y);
                     }
                     else
                     {
                         if (d == 2)
                         {
-                            _12587 = cMin;
+                            _12749 = cMin;
                         }
                         else
                         {
-                            _12587 = float2(cMin.x, cMax.y);
+                            _12749 = float2(cMin.x, cMax.y);
                         }
-                        _12576 = _12587;
+                        _12738 = _12749;
                     }
-                    _12569 = _12576;
+                    _12731 = _12738;
                 }
-                float2 segA = _12569;
+                float2 segA = _12731;
                 if (d == 0)
                 {
-                    _12603 = float2(cMin.x, cMax.y);
+                    _12765 = float2(cMin.x, cMax.y);
                 }
                 else
                 {
                     if (d == 1)
                     {
-                        _12614 = cMax;
+                        _12776 = cMax;
                     }
                     else
                     {
                         if (d == 2)
                         {
-                            _12621 = float2(cMax.x, cMin.y);
+                            _12783 = float2(cMax.x, cMin.y);
                         }
                         else
                         {
-                            _12621 = cMax;
+                            _12783 = cMax;
                         }
-                        _12614 = _12621;
+                        _12776 = _12783;
                     }
-                    _12603 = _12614;
+                    _12765 = _12776;
                 }
-                float2 segB = _12603;
+                float2 segB = _12765;
                 float frontHemi = smoothstep(0.14000000059604644775390625f, 0.449999988079071044921875f, max(dot(segA - planePos, horizN), dot(segB - planePos, horizN)));
                 if (frontHemi <= 0.001000000047497451305389404296875f)
                 {
@@ -2151,13 +2217,13 @@ float wallCornerAO(float3 here, float2 horizN)
                 }
                 if (d <= 1)
                 {
-                    _12655 = float2(segA.x, clamp(at.y, cMin.y, cMax.y));
+                    _12817 = float2(segA.x, clamp(at.y, cMin.y, cMax.y));
                 }
                 else
                 {
-                    _12655 = float2(clamp(at.x, cMin.x, cMax.x), segA.y);
+                    _12817 = float2(clamp(at.x, cMin.x, cMax.x), segA.y);
                 }
-                float2 closest = _12655;
+                float2 closest = _12817;
                 float dist = length(at - closest);
                 if (dist >= 0.4600000083446502685546875f)
                 {
@@ -2221,16 +2287,16 @@ float foundationFenceAO(float3 here, float2 normal, float groundZ)
         return 0.0f;
     }
     bool diagonal = min(normal.x, normal.y) > 0.5f;
-    int _2141;
+    int _2283;
     if (diagonal)
     {
-        _2141 = 5;
+        _2283 = 5;
     }
     else
     {
-        _2141 = (normal.x > 0.5f) ? 4 : 1;
+        _2283 = (normal.x > 0.5f) ? 4 : 1;
     }
-    int outward = _2141;
+    int outward = _2283;
     int2 param = post;
     int param_1 = 4;
     int param_2 = 0;
@@ -2286,46 +2352,46 @@ float sampleHullSlice(float2 op, float key, int yOffset, int2 sliceMax, float pa
     {
         return 0.0f;
     }
-    float _5088;
+    float _5282;
     if (f00 == 0)
     {
-        _5088 = 0.0f;
+        _5282 = 0.0f;
     }
     else
     {
-        _5088 = smoothstep(-pad, 0.039999999105930328369140625f, ((float(f00) / 256.0f) - 16.0f) - key) * smoothstep(-pad, 0.039999999105930328369140625f, key - ((float((r00.z * 256) + r00.w) / 256.0f) - 16.0f));
+        _5282 = smoothstep(-pad, 0.039999999105930328369140625f, ((float(f00) / 256.0f) - 16.0f) - key) * smoothstep(-pad, 0.039999999105930328369140625f, key - ((float((r00.z * 256) + r00.w) / 256.0f) - 16.0f));
     }
-    float v00 = _5088;
-    float _5120;
+    float v00 = _5282;
+    float _5314;
     if (f10 == 0)
     {
-        _5120 = 0.0f;
+        _5314 = 0.0f;
     }
     else
     {
-        _5120 = smoothstep(-pad, 0.039999999105930328369140625f, ((float(f10) / 256.0f) - 16.0f) - key) * smoothstep(-pad, 0.039999999105930328369140625f, key - ((float((r10.z * 256) + r10.w) / 256.0f) - 16.0f));
+        _5314 = smoothstep(-pad, 0.039999999105930328369140625f, ((float(f10) / 256.0f) - 16.0f) - key) * smoothstep(-pad, 0.039999999105930328369140625f, key - ((float((r10.z * 256) + r10.w) / 256.0f) - 16.0f));
     }
-    float v10 = _5120;
-    float _5152;
+    float v10 = _5314;
+    float _5346;
     if (f01 == 0)
     {
-        _5152 = 0.0f;
+        _5346 = 0.0f;
     }
     else
     {
-        _5152 = smoothstep(-pad, 0.039999999105930328369140625f, ((float(f01) / 256.0f) - 16.0f) - key) * smoothstep(-pad, 0.039999999105930328369140625f, key - ((float((r01.z * 256) + r01.w) / 256.0f) - 16.0f));
+        _5346 = smoothstep(-pad, 0.039999999105930328369140625f, ((float(f01) / 256.0f) - 16.0f) - key) * smoothstep(-pad, 0.039999999105930328369140625f, key - ((float((r01.z * 256) + r01.w) / 256.0f) - 16.0f));
     }
-    float v01 = _5152;
-    float _5184;
+    float v01 = _5346;
+    float _5378;
     if (f11 == 0)
     {
-        _5184 = 0.0f;
+        _5378 = 0.0f;
     }
     else
     {
-        _5184 = smoothstep(-pad, 0.039999999105930328369140625f, ((float(f11) / 256.0f) - 16.0f) - key) * smoothstep(-pad, 0.039999999105930328369140625f, key - ((float((r11.z * 256) + r11.w) / 256.0f) - 16.0f));
+        _5378 = smoothstep(-pad, 0.039999999105930328369140625f, ((float(f11) / 256.0f) - 16.0f) - key) * smoothstep(-pad, 0.039999999105930328369140625f, key - ((float((r11.z * 256) + r11.w) / 256.0f) - 16.0f));
     }
-    float v11 = _5184;
+    float v11 = _5378;
     return lerp(lerp(v00, v10, f.x), lerp(v01, v11, f.x), f.y);
 }
 
@@ -2333,26 +2399,26 @@ float dualViewHullAtPrecomp(float3 q, int2 oSize, int halfH, float topMarginHalf
 {
     float pad = 0.180000007152557373046875f + (0.0199999995529651641845703125f * spreadPx);
     float2 op0 = float2(((q.x - q.y) + lotSz.x) * 16.0f, (((q.x + q.y) * 8.0f) - (q.z * 20.0f)) + topMarginHalf);
-    bool _5942 = any(bool2(op0.x < 0.0f.xx.x, op0.y < 0.0f.xx.y));
-    bool _5952;
-    if (!_5942)
+    bool _6136 = any(bool2(op0.x < 0.0f.xx.x, op0.y < 0.0f.xx.y));
+    bool _6146;
+    if (!_6136)
     {
-        _5952 = op0.x >= float(oSize.x);
+        _6146 = op0.x >= float(oSize.x);
     }
     else
     {
-        _5952 = _5942;
+        _6146 = _6136;
     }
-    bool _5961;
-    if (!_5952)
+    bool _6155;
+    if (!_6146)
     {
-        _5961 = op0.y >= float(halfH);
+        _6155 = op0.y >= float(halfH);
     }
     else
     {
-        _5961 = _5952;
+        _6155 = _6146;
     }
-    if (_5961)
+    if (_6155)
     {
         return 0.0f;
     }
@@ -2369,26 +2435,26 @@ float dualViewHullAtPrecomp(float3 q, int2 oSize, int halfH, float topMarginHalf
     }
     float3 qB = float3(lotSz.y - q.y, q.x, q.z);
     float2 op1 = float2(((qB.x - qB.y) + lotSz.x) * 16.0f, (((qB.x + qB.y) * 8.0f) - (qB.z * 20.0f)) + topMarginHalf);
-    bool _6028 = any(bool2(op1.x < 0.0f.xx.x, op1.y < 0.0f.xx.y));
-    bool _6038;
-    if (!_6028)
+    bool _6222 = any(bool2(op1.x < 0.0f.xx.x, op1.y < 0.0f.xx.y));
+    bool _6232;
+    if (!_6222)
     {
-        _6038 = op1.x >= float(oSize.x);
+        _6232 = op1.x >= float(oSize.x);
     }
     else
     {
-        _6038 = _6028;
+        _6232 = _6222;
     }
-    bool _6047;
-    if (!_6038)
+    bool _6241;
+    if (!_6232)
     {
-        _6047 = op1.y >= float(halfH);
+        _6241 = op1.y >= float(halfH);
     }
     else
     {
-        _6047 = _6038;
+        _6241 = _6232;
     }
-    if (_6047)
+    if (_6241)
     {
         return 0.0f;
     }
@@ -2420,10 +2486,10 @@ float voxelWallAO(float3 here, float2 horizN, float floorZ, int2 vSize, int vHal
     float floorLim = floorZ + 0.119999997317790985107421875f;
     float sum = 0.0f;
     float wSum = 0.0f;
-    float _13802;
+    float _13964;
     for (int i = 0; i < 8; i++)
     {
-        float3 o = _13726[i];
+        float3 o = _13888[i];
         float qz = here.z + o.z;
         if (((i >= 4) && (i <= 5)) && (qz > ceilLim))
         {
@@ -2449,15 +2515,15 @@ float voxelWallAO(float3 here, float2 horizN, float floorZ, int2 vSize, int vHal
             int2 param_14 = vSliceMax;
             float2 param_15 = lotSz;
             float param_16 = 0.75f;
-            _13802 = dualViewHullAtPrecomp(param_10, param_11, param_12, param_13, param_14, param_15, param_16);
+            _13964 = dualViewHullAtPrecomp(param_10, param_11, param_12, param_13, param_14, param_15, param_16);
         }
         else
         {
-            _13802 = 0.0f;
+            _13964 = 0.0f;
         }
-        float occ = _13802;
-        sum += (occ * _13823[i]);
-        wSum += _13823[i];
+        float occ = _13964;
+        sum += (occ * _13985[i]);
+        wSum += _13985[i];
     }
     float raw = sum / max(wSum, 9.9999997473787516355514526367188e-05f);
     return clamp((raw - 0.0350000001490116119384765625f) * 1.32000005245208740234375f, 0.0f, 1.0f);
@@ -2473,52 +2539,52 @@ float simWallProximityAO(float3 here, float2 horizN)
     float3 param = probe;
     float2 sc = sceneOf(param);
     float2 wp = ambient_shadowView.xy + (sc * ambient_shadowView.z);
-    bool _13887 = wp.x < (ambient_dynShadowBounds.x - 8.0f);
-    bool _13897;
-    if (!_13887)
+    bool _14049 = wp.x < (ambient_dynShadowBounds.x - 8.0f);
+    bool _14059;
+    if (!_14049)
     {
-        _13897 = wp.y < (ambient_dynShadowBounds.y - 8.0f);
+        _14059 = wp.y < (ambient_dynShadowBounds.y - 8.0f);
     }
     else
     {
-        _13897 = _13887;
+        _14059 = _14049;
     }
-    bool _13907;
-    if (!_13897)
+    bool _14069;
+    if (!_14059)
     {
-        _13907 = wp.x > (ambient_dynShadowBounds.z + 8.0f);
+        _14069 = wp.x > (ambient_dynShadowBounds.z + 8.0f);
     }
     else
     {
-        _13907 = _13897;
+        _14069 = _14059;
     }
-    bool _13917;
-    if (!_13907)
+    bool _14079;
+    if (!_14069)
     {
-        _13917 = wp.y > (ambient_dynShadowBounds.w + 8.0f);
+        _14079 = wp.y > (ambient_dynShadowBounds.w + 8.0f);
     }
     else
     {
-        _13917 = _13907;
+        _14079 = _14069;
     }
-    if (_13917)
+    if (_14079)
     {
         return 0.0f;
     }
-    uint _13924_dummy_parameter;
-    float2 wSize = float2(int2(spvTextureSize(worldDepthMap, uint(0), _13924_dummy_parameter)));
-    bool _13929 = any(bool2(wp.x < 6.0f.xx.x, wp.y < 6.0f.xx.y));
-    bool _13939;
-    if (!_13929)
+    uint _14086_dummy_parameter;
+    float2 wSize = float2(int2(spvTextureSize(worldDepthMap, uint(0), _14086_dummy_parameter)));
+    bool _14091 = any(bool2(wp.x < 6.0f.xx.x, wp.y < 6.0f.xx.y));
+    bool _14101;
+    if (!_14091)
     {
-        float2 _13936 = wSize - 6.0f.xx;
-        _13939 = any(bool2(wp.x >= _13936.x, wp.y >= _13936.y));
+        float2 _14098 = wSize - 6.0f.xx;
+        _14101 = any(bool2(wp.x >= _14098.x, wp.y >= _14098.y));
     }
     else
     {
-        _13939 = _13929;
+        _14101 = _14091;
     }
-    if (_13939)
+    if (_14101)
     {
         return 0.0f;
     }
@@ -2572,9 +2638,9 @@ float spriteWallProximityAO(float3 here, int row, float storySpriteZ)
         return 0.0f;
     }
     float occ = 0.0f;
-    float _12341;
-    float _12349;
-    float _12358;
+    float _12503;
+    float _12511;
+    float _12520;
     for (int d = 0; d < 4; d++)
     {
         if ((wEdges & (1 << d)) == 0)
@@ -2583,29 +2649,29 @@ float spriteWallProximityAO(float3 here, int row, float storySpriteZ)
         }
         if (d == 0)
         {
-            _12341 = u.x;
+            _12503 = u.x;
         }
         else
         {
             if (d == 1)
             {
-                _12349 = 1.0f - u.x;
+                _12511 = 1.0f - u.x;
             }
             else
             {
                 if (d == 2)
                 {
-                    _12358 = u.y;
+                    _12520 = u.y;
                 }
                 else
                 {
-                    _12358 = 1.0f - u.y;
+                    _12520 = 1.0f - u.y;
                 }
-                _12349 = _12358;
+                _12511 = _12520;
             }
-            _12341 = _12349;
+            _12503 = _12511;
         }
-        float dist = _12341;
+        float dist = _12503;
         if (dist >= 0.439999997615814208984375f)
         {
             continue;
@@ -2681,96 +2747,96 @@ bool inCellPart(int part, float2 localU)
     {
         return true;
     }
-    float2 _7166;
+    float2 _7360;
     if (part == 1)
     {
-        _7166 = float2(1.0f, -1.0f);
+        _7360 = float2(1.0f, -1.0f);
     }
     else
     {
-        float2 _7172;
+        float2 _7366;
         if (part == 2)
         {
-            _7172 = float2(-1.0f, 1.0f);
+            _7366 = float2(-1.0f, 1.0f);
         }
         else
         {
-            bool2 _7178 = (part == 3).xx;
-            _7172 = float2(_7178.x ? (-1.0f).xx.x : 1.0f.xx.x, _7178.y ? (-1.0f).xx.y : 1.0f.xx.y);
+            bool2 _7372 = (part == 3).xx;
+            _7366 = float2(_7372.x ? (-1.0f).xx.x : 1.0f.xx.x, _7372.y ? (-1.0f).xx.y : 1.0f.xx.y);
         }
-        _7166 = _7172;
+        _7360 = _7366;
     }
-    float2 toward = _7166;
+    float2 toward = _7360;
     return dot(localU - 0.5f.xx, toward) >= 0.0f;
 }
 
 float lampFoundationVis(float3 here, float3 lampLot, float topZ)
 {
-    bool3 _7199 = (here.z < lampLot.z).xxx;
-    float3 lo = float3(_7199.x ? here.x : lampLot.x, _7199.y ? here.y : lampLot.y, _7199.z ? here.z : lampLot.z);
-    bool3 _7209 = (here.z < lampLot.z).xxx;
-    float3 hi = float3(_7209.x ? lampLot.x : here.x, _7209.y ? lampLot.y : here.y, _7209.z ? lampLot.z : here.z);
+    bool3 _7393 = (here.z < lampLot.z).xxx;
+    float3 lo = float3(_7393.x ? here.x : lampLot.x, _7393.y ? here.y : lampLot.y, _7393.z ? here.z : lampLot.z);
+    bool3 _7403 = (here.z < lampLot.z).xxx;
+    float3 hi = float3(_7403.x ? lampLot.x : here.x, _7403.y ? lampLot.y : here.y, _7403.z ? lampLot.z : here.z);
     if (topZ < (-1000.0f))
     {
         return 1.0f;
     }
     float depth = topZ - lo.z;
-    bool _7223 = depth < 0.0599999986588954925537109375f;
-    bool _7232;
-    if (!_7223)
+    bool _7417 = depth < 0.0599999986588954925537109375f;
+    bool _7426;
+    if (!_7417)
     {
-        _7232 = hi.z < (topZ + 0.0500000007450580596923828125f);
+        _7426 = hi.z < (topZ + 0.0500000007450580596923828125f);
     }
     else
     {
-        _7232 = _7223;
+        _7426 = _7417;
     }
-    if (_7232)
+    if (_7426)
     {
         return 1.0f;
     }
     float t = depth / (hi.z - lo.z);
     float2 dirXY = hi.xy - lo.xy;
     float lenXY = length(dirXY);
-    float2 _7262;
+    float2 _7456;
     if (lenXY > 9.9999997473787516355514526367188e-05f)
     {
-        _7262 = (dirXY / lenXY.xx) * 0.039999999105930328369140625f;
+        _7456 = (dirXY / lenXY.xx) * 0.039999999105930328369140625f;
     }
     else
     {
-        _7262 = 0.0f.xx;
+        _7456 = 0.0f.xx;
     }
-    float2 p = ((lo.xy + (dirXY * t)) + _7262) + ambient_frame.w.xx;
+    float2 p = ((lo.xy + (dirXY * t)) + _7456) + ambient_frame.w.xx;
     int2 c = int2(floor(p));
     int2 param = c;
     int param_1 = 0;
     int4 slab = indoorCell(param, param_1);
-    bool _7289 = (slab.z & 8) == 0;
-    bool _7305;
-    if (!_7289)
+    bool _7483 = (slab.z & 8) == 0;
+    bool _7499;
+    if (!_7483)
     {
         int param_2 = slab.y;
         int param_3 = 0;
         float param_4 = topZ - 1.0f;
-        _7305 = abs(floorHeight(param_2, param_3, param_4) - topZ) > 0.20000000298023223876953125f;
+        _7499 = abs(floorHeight(param_2, param_3, param_4) - topZ) > 0.20000000298023223876953125f;
     }
     else
     {
-        _7305 = _7289;
+        _7499 = _7483;
     }
-    bool _7320;
-    if (!_7305)
+    bool _7514;
+    if (!_7499)
     {
         int param_5 = slab.z & 7;
         float2 param_6 = p - float2(c);
-        _7320 = !inCellPart(param_5, param_6);
+        _7514 = !inCellPart(param_5, param_6);
     }
     else
     {
-        _7320 = _7305;
+        _7514 = _7499;
     }
-    if (_7320)
+    if (_7514)
     {
         return 1.0f;
     }
@@ -2810,54 +2876,54 @@ float lampFloorVis(float3 here, float3 lampLot, float onFlatFloor)
     float dz = here.z - lampLot.z;
     int sMin = max(1, int(floor(((zMin - base0) - 0.300000011920928955078125f) / 2.9500000476837158203125f)));
     int sMax = min((stories - 1), int(ceil(((zMax - base0) + 0.300000011920928955078125f) / 2.9500000476837158203125f)));
-    float _7491;
+    float _7685;
     for (int s = sMin; s <= sMax; s++)
     {
         float nomZ = base0 + (float(s) * 2.9500000476837158203125f);
-        bool _7450 = nomZ > (zMin + 0.0500000007450580596923828125f);
-        bool _7457;
-        if (_7450)
+        bool _7644 = nomZ > (zMin + 0.0500000007450580596923828125f);
+        bool _7651;
+        if (_7644)
         {
-            _7457 = nomZ < (zMax - 0.0500000007450580596923828125f);
+            _7651 = nomZ < (zMax - 0.0500000007450580596923828125f);
         }
         else
         {
-            _7457 = _7450;
+            _7651 = _7644;
         }
-        bool between = _7457;
-        bool _7460 = onFlatFloor > 0.5f;
-        bool _7469;
-        if (_7460)
+        bool between = _7651;
+        bool _7654 = onFlatFloor > 0.5f;
+        bool _7663;
+        if (_7654)
         {
-            _7469 = lampLot.z < (here.z - 0.20000000298023223876953125f);
+            _7663 = lampLot.z < (here.z - 0.20000000298023223876953125f);
         }
         else
         {
-            _7469 = _7460;
+            _7663 = _7654;
         }
-        bool _7478;
-        if (_7469)
+        bool _7672;
+        if (_7663)
         {
-            _7478 = abs(here.z - nomZ) < 0.23999999463558197021484375f;
+            _7672 = abs(here.z - nomZ) < 0.23999999463558197021484375f;
         }
         else
         {
-            _7478 = _7469;
+            _7672 = _7663;
         }
-        bool underReceiverFloor = _7478;
+        bool underReceiverFloor = _7672;
         if ((!between) && (!underReceiverFloor))
         {
             continue;
         }
         if (abs(dz) > 9.9999997473787516355514526367188e-05f)
         {
-            _7491 = clamp((nomZ - lampLot.z) / dz, 0.0f, 1.0f);
+            _7685 = clamp((nomZ - lampLot.z) / dz, 0.0f, 1.0f);
         }
         else
         {
-            _7491 = 1.0f;
+            _7685 = 1.0f;
         }
-        float t = _7491;
+        float t = _7685;
         float2 p = lerp(lampLot.xy, here.xy, t.xx) + ambient_frame.w.xx;
         int2 c = int2(floor(p));
         int2 param_9 = c;
@@ -2867,59 +2933,59 @@ float lampFloorVis(float3 here, float3 lampLot, float onFlatFloor)
         int param_12 = s;
         float param_13 = nomZ;
         float slabZ = floorHeight(param_11, param_12, param_13);
-        bool _7538 = slabZ > (zMin + 0.0500000007450580596923828125f);
-        bool _7545;
-        if (_7538)
+        bool _7732 = slabZ > (zMin + 0.0500000007450580596923828125f);
+        bool _7739;
+        if (_7732)
         {
-            _7545 = slabZ < (zMax - 0.0500000007450580596923828125f);
+            _7739 = slabZ < (zMax - 0.0500000007450580596923828125f);
         }
         else
         {
-            _7545 = _7538;
+            _7739 = _7732;
         }
-        bool slabBetween = _7545;
-        bool _7548 = onFlatFloor > 0.5f;
-        bool _7556;
-        if (_7548)
+        bool slabBetween = _7739;
+        bool _7742 = onFlatFloor > 0.5f;
+        bool _7750;
+        if (_7742)
         {
-            _7556 = lampLot.z < (slabZ - 0.20000000298023223876953125f);
+            _7750 = lampLot.z < (slabZ - 0.20000000298023223876953125f);
         }
         else
         {
-            _7556 = _7548;
+            _7750 = _7742;
         }
-        bool _7565;
-        if (_7556)
+        bool _7759;
+        if (_7750)
         {
-            _7565 = abs(here.z - slabZ) < 0.23999999463558197021484375f;
+            _7759 = abs(here.z - slabZ) < 0.23999999463558197021484375f;
         }
         else
         {
-            _7565 = _7556;
+            _7759 = _7750;
         }
-        bool slabUnderFloor = _7565;
-        bool _7568 = slabBetween || slabUnderFloor;
-        bool _7574;
-        if (_7568)
+        bool slabUnderFloor = _7759;
+        bool _7762 = slabBetween || slabUnderFloor;
+        bool _7768;
+        if (_7762)
         {
-            _7574 = slab.y != 0;
+            _7768 = slab.y != 0;
         }
         else
         {
-            _7574 = _7568;
+            _7768 = _7762;
         }
-        bool _7587;
-        if (_7574)
+        bool _7781;
+        if (_7768)
         {
             int param_14 = slab.z & 7;
             float2 param_15 = p - float2(c);
-            _7587 = inCellPart(param_14, param_15);
+            _7781 = inCellPart(param_14, param_15);
         }
         else
         {
-            _7587 = _7574;
+            _7781 = _7768;
         }
-        if (_7587)
+        if (_7781)
         {
             return 0.0f;
         }
@@ -2935,34 +3001,53 @@ bool clearSegment(int4 ground, float2 delta)
 
 int rayRoom(int2 cell, int4 ground, int row, float2 localU)
 {
-    bool _1855 = ground.y == 0;
-    bool _1863;
-    if (!_1855)
+    bool _1784 = ground.y == 0;
+    bool _1792;
+    if (!_1784)
     {
-        _1863 = (ground.w & 2) == 0;
+        _1792 = (ground.w & 2) == 0;
     }
     else
     {
-        _1863 = _1855;
+        _1792 = _1784;
     }
-    if (_1863)
+    if (_1792)
     {
         return 0;
     }
-    int4 _1869;
+    int4 _1798;
     if (row == 0)
     {
-        _1869 = ground;
+        _1798 = ground;
     }
     else
     {
         int2 param = cell;
         int param_1 = row;
-        _1869 = indoorCell(param, param_1);
+        _1798 = indoorCell(param, param_1);
     }
-    int4 param_2 = _1869;
+    int4 param_2 = _1798;
     float2 param_3 = localU;
     return cellRoom(param_2, param_3);
+}
+
+float wallFloorAt(int2 cell, int2 to, int row, float base0)
+{
+    if (row == 0)
+    {
+        return base0;
+    }
+    int2 param = cell;
+    int param_1 = 1;
+    int param_2 = row;
+    int2 param_3 = to;
+    int param_4 = 1;
+    int param_5 = row;
+    int code = max(maskCatAt(param, param_1, param_2), maskCatAt(param_3, param_4, param_5));
+    int param_6 = code;
+    int param_7 = row;
+    float param_8 = base0 + (float(row) * 2.9500000476837158203125f);
+    return floorHeight(param_6, param_7, param_8);
 }
 
 float lampWallVis(float3 here, float3 lampLot, float onFlatFloor, float2 horizN)
@@ -2975,8 +3060,8 @@ float lampWallVis(float3 here, float3 lampLot, float onFlatFloor, float2 horizN)
     {
         return 1.0f;
     }
-    uint _7631_dummy_parameter;
-    int2 maskTexSize = int2(spvTextureSize(indoorMap, uint(0), _7631_dummy_parameter));
+    uint _7825_dummy_parameter;
+    int2 maskTexSize = int2(spvTextureSize(indoorMap, uint(0), _7825_dummy_parameter));
     int2 param = maskTexSize;
     int maskBandH = indoorBandH(param);
     int2 param_1 = maskTexSize;
@@ -3004,98 +3089,96 @@ float lampWallVis(float3 here, float3 lampLot, float onFlatFloor, float2 horizN)
     {
         return 1.0f;
     }
-    float _7785;
-    int _7841;
-    float _7862;
-    float _7885;
-    float _7961;
-    int2 _8033;
-    float _8089;
-    float2 _8127;
-    float _8188;
+    float _7979;
+    int _8035;
+    float _8056;
+    float _8079;
+    float _8155;
+    int2 _8227;
+    float2 _8305;
     for (int i = 0; i < 28; i++)
     {
-        bool _7725 = cell.x < 0;
-        bool _7731;
-        if (_7725)
+        bool _7919 = cell.x < 0;
+        bool _7925;
+        if (_7919)
         {
-            _7731 = stepDir.x <= 0;
+            _7925 = stepDir.x <= 0;
         }
         else
         {
-            _7731 = _7725;
+            _7925 = _7919;
         }
-        bool _7746;
-        if (!_7731)
+        bool _7940;
+        if (!_7925)
         {
-            bool _7739 = cell.x >= maskTexSize.x;
-            bool _7745;
-            if (_7739)
+            bool _7933 = cell.x >= maskTexSize.x;
+            bool _7939;
+            if (_7933)
             {
-                _7745 = stepDir.x >= 0;
+                _7939 = stepDir.x >= 0;
             }
             else
             {
-                _7745 = _7739;
+                _7939 = _7933;
             }
-            _7746 = _7745;
+            _7940 = _7939;
         }
         else
         {
-            _7746 = _7731;
+            _7940 = _7925;
         }
-        bool _7759;
-        if (!_7746)
+        bool _7953;
+        if (!_7940)
         {
-            bool _7752 = cell.y < 0;
-            bool _7758;
-            if (_7752)
+            bool _7946 = cell.y < 0;
+            bool _7952;
+            if (_7946)
             {
-                _7758 = stepDir.y <= 0;
+                _7952 = stepDir.y <= 0;
             }
             else
             {
-                _7758 = _7752;
+                _7952 = _7946;
             }
-            _7759 = _7758;
+            _7953 = _7952;
         }
         else
         {
-            _7759 = _7746;
+            _7953 = _7940;
         }
-        bool _7773;
-        if (!_7759)
+        bool _7967;
+        if (!_7953)
         {
-            bool _7766 = cell.y >= maskBandH;
-            bool _7772;
-            if (_7766)
+            bool _7960 = cell.y >= maskBandH;
+            bool _7966;
+            if (_7960)
             {
-                _7772 = stepDir.y >= 0;
+                _7966 = stepDir.y >= 0;
             }
             else
             {
-                _7772 = _7766;
+                _7966 = _7960;
             }
-            _7773 = _7772;
+            _7967 = _7966;
         }
         else
         {
-            _7773 = _7759;
+            _7967 = _7953;
         }
-        if (_7773)
+        if (_7967)
         {
             break;
         }
         bool alongX = next.x < next.y;
         if (alongX)
         {
-            _7785 = next.x;
+            _7979 = next.x;
         }
         else
         {
-            _7785 = next.y;
+            _7979 = next.y;
         }
-        float t = _7785;
+        float t = _7979;
         float segEnd = min(t, maxT);
         int cellCode0 = cellData.y;
         if ((segEnd > tPrev) && (cellCode0 != 0))
@@ -3105,75 +3188,75 @@ float lampWallVis(float3 here, float3 lampLot, float onFlatFloor, float2 horizN)
             int rowCell = clamp(int(floor(((zMid - cellBase0) + 0.0500000007450580596923828125f) / 2.9500000476837158203125f)), 0, stories - 1);
             if (rowCell == 0)
             {
-                _7841 = cellData.z;
+                _8035 = cellData.z;
             }
             else
             {
                 int2 param_9 = cell;
                 int param_10 = 2;
                 int param_11 = rowCell;
-                _7841 = maskCatAt(param_9, param_10, param_11);
+                _8035 = maskCatAt(param_9, param_10, param_11);
             }
-            int part = _7841 & 7;
+            int part = _8035 & 7;
             if (part != 0)
             {
                 if (part <= 2)
                 {
-                    _7862 = direction.x - direction.y;
+                    _8056 = direction.x - direction.y;
                 }
                 else
                 {
-                    _7862 = direction.x + direction.y;
+                    _8056 = direction.x + direction.y;
                 }
-                float denom = _7862;
+                float denom = _8056;
                 if (abs(denom) > 9.9999997473787516355514526367188e-05f)
                 {
                     if (part <= 2)
                     {
-                        _7885 = ((start.y - float(cell.y)) - (start.x - float(cell.x))) / denom;
+                        _8079 = ((start.y - float(cell.y)) - (start.x - float(cell.x))) / denom;
                     }
                     else
                     {
-                        _7885 = ((1.0f - (start.x - float(cell.x))) - (start.y - float(cell.y))) / denom;
+                        _8079 = ((1.0f - (start.x - float(cell.x))) - (start.y - float(cell.y))) / denom;
                     }
-                    float tDiag = _7885;
-                    bool _7925 = tDiag > max(tPrev, 0.02999999932944774627685546875f);
-                    bool _7932;
-                    if (_7925)
+                    float tDiag = _8079;
+                    bool _8119 = tDiag > max(tPrev, 0.02999999932944774627685546875f);
+                    bool _8126;
+                    if (_8119)
                     {
-                        _7932 = tDiag <= (segEnd + 9.9999997473787516355514526367188e-05f);
+                        _8126 = tDiag <= (segEnd + 9.9999997473787516355514526367188e-05f);
                     }
                     else
                     {
-                        _7932 = _7925;
+                        _8126 = _8119;
                     }
-                    if (_7932)
+                    if (_8126)
                     {
                         float2 uDiag = (start + (direction * tDiag)) - float2(cell);
-                        bool _7948 = all(bool2(uDiag.x >= (-0.00999999977648258209228515625f).xx.x, uDiag.y >= (-0.00999999977648258209228515625f).xx.y));
-                        bool _7955;
-                        if (_7948)
+                        bool _8142 = all(bool2(uDiag.x >= (-0.00999999977648258209228515625f).xx.x, uDiag.y >= (-0.00999999977648258209228515625f).xx.y));
+                        bool _8149;
+                        if (_8142)
                         {
-                            _7955 = all(bool2(uDiag.x <= 1.0099999904632568359375f.xx.x, uDiag.y <= 1.0099999904632568359375f.xx.y));
+                            _8149 = all(bool2(uDiag.x <= 1.0099999904632568359375f.xx.x, uDiag.y <= 1.0099999904632568359375f.xx.y));
                         }
                         else
                         {
-                            _7955 = _7948;
+                            _8149 = _8142;
                         }
-                        if (_7955)
+                        if (_8149)
                         {
                             if (rowCell == 0)
                             {
-                                _7961 = cellBase0;
+                                _8155 = cellBase0;
                             }
                             else
                             {
                                 int2 param_12 = cell;
                                 int param_13 = rowCell;
                                 float param_14 = cellBase0 + (float(rowCell) * 2.9500000476837158203125f);
-                                _7961 = floorAt(param_12, param_13, param_14);
+                                _8155 = floorAt(param_12, param_13, param_14);
                             }
-                            float floorH = _7961;
+                            float floorH = _8155;
                             if (min(here.z, lampLot.z) < ((floorH + 2.9500000476837158203125f) - topGuard))
                             {
                                 float relH = (here.z + (tDiag * rise)) - floorH;
@@ -3196,98 +3279,82 @@ float lampWallVis(float3 here, float3 lampLot, float onFlatFloor, float2 horizN)
         }
         if (alongX)
         {
-            _8033 = int2(stepDir.x, 0);
+            _8227 = int2(stepDir.x, 0);
         }
         else
         {
-            _8033 = int2(0, stepDir.y);
+            _8227 = int2(0, stepDir.y);
         }
-        int2 to = cell + _8033;
+        int2 to = cell + _8227;
         int2 param_15 = to;
         int param_16 = 0;
         int param_17 = maskTexSize.x;
         int param_18 = maskBandH;
         int4 toData = indoorData(param_15, param_16, param_17, param_18);
         int toCode0 = toData.y;
-        bool _8059 = t > 0.02999999932944774627685546875f;
-        bool _8069;
-        if (_8059)
+        bool _8253 = t > 0.02999999932944774627685546875f;
+        bool _8263;
+        if (_8253)
         {
-            _8069 = ((cellData.w | toData.w) & 2) != 0;
+            _8263 = ((cellData.w | toData.w) & 2) != 0;
         }
         else
         {
-            _8069 = _8059;
+            _8263 = _8253;
         }
-        bool _8076;
-        if (_8069)
+        bool _8270;
+        if (_8263)
         {
-            _8076 = (cellCode0 | toCode0) != 0;
+            _8270 = (cellCode0 | toCode0) != 0;
         }
         else
         {
-            _8076 = _8069;
+            _8270 = _8263;
         }
-        if (_8076)
+        if (_8270)
         {
             float zCross = here.z + (t * rise);
-            if (cellCode0 != 0)
-            {
-                _8089 = ambient_contact.w + (float(cellCode0 - 1) / 8.0f);
-            }
-            else
-            {
-                _8089 = ambient_contact.w + (float(toCode0 - 1) / 8.0f);
-            }
-            float base0 = _8089;
+            int param_19 = cellCode0;
+            int param_20 = toCode0;
+            float base0 = wallBase(param_19, param_20);
             int row = clamp(int(floor(((zCross - base0) + 0.0500000007450580596923828125f) / 2.9500000476837158203125f)), 0, stories - 1);
             float2 crossing = start + (direction * t);
             if (alongX)
             {
-                _8127 = float2(float(stepDir.x), 0.0f);
+                _8305 = float2(float(stepDir.x), 0.0f);
             }
             else
             {
-                _8127 = float2(0.0f, float(stepDir.y));
+                _8305 = float2(0.0f, float(stepDir.y));
             }
-            float2 edgeStep = _8127;
-            int2 param_19 = cell;
-            int4 param_20 = cellData;
-            int param_21 = row;
-            float2 param_22 = (crossing - float2(cell)) - (edgeStep * 0.00999999977648258209228515625f);
-            int roomA = rayRoom(param_19, param_20, param_21, param_22);
-            int2 param_23 = to;
-            int4 param_24 = toData;
-            int param_25 = row;
-            float2 param_26 = (crossing - float2(to)) + (edgeStep * 0.00999999977648258209228515625f);
-            int roomB = rayRoom(param_23, param_24, param_25, param_26);
-            bool _8174 = roomA != roomB;
-            bool _8182;
-            if (_8174)
+            float2 edgeStep = _8305;
+            int2 param_21 = cell;
+            int4 param_22 = cellData;
+            int param_23 = row;
+            float2 param_24 = (crossing - float2(cell)) - (edgeStep * 0.00999999977648258209228515625f);
+            int roomA = rayRoom(param_21, param_22, param_23, param_24);
+            int2 param_25 = to;
+            int4 param_26 = toData;
+            int param_27 = row;
+            float2 param_28 = (crossing - float2(to)) + (edgeStep * 0.00999999977648258209228515625f);
+            int roomB = rayRoom(param_25, param_26, param_27, param_28);
+            bool _8352 = roomA != roomB;
+            bool _8360;
+            if (_8352)
             {
-                _8182 = (roomA > 0) || (roomB > 0);
+                _8360 = (roomA > 0) || (roomB > 0);
             }
             else
             {
-                _8182 = _8174;
+                _8360 = _8352;
             }
-            if (_8182)
+            if (_8360)
             {
-                if (row == 0)
-                {
-                    _8188 = base0;
-                }
-                else
-                {
-                    int2 param_27 = to;
-                    int param_28 = row;
-                    float param_29 = base0 + (float(row) * 2.9500000476837158203125f);
-                    int2 param_30 = cell;
-                    int param_31 = row;
-                    float param_32 = floorAt(param_27, param_28, param_29);
-                    _8188 = floorAt(param_30, param_31, param_32);
-                }
-                float floorH_1 = _8188;
+                int2 param_29 = cell;
+                int2 param_30 = to;
+                int param_31 = row;
+                float param_32 = base0;
+                float floorH_1 = wallFloorAt(param_29, param_30, param_31, param_32);
                 if (min(here.z, lampLot.z) < ((floorH_1 + 2.9500000476837158203125f) - topGuard))
                 {
                     float relH_1 = zCross - floorH_1;
@@ -3347,35 +3414,35 @@ int4 voxelColumn(int2 cell, inout int2 cachedCell, inout int4 cachedBounds)
 
 bool voxelColumnOverlap(float2 xy, float qMinZ, float qMaxZ, int size, float2 lotSz, inout int2 cachedCell, inout int4 cachedBounds)
 {
-    bool _5278 = xy.x < (-0.449999988079071044921875f);
-    bool _5285;
-    if (!_5278)
+    bool _5472 = xy.x < (-0.449999988079071044921875f);
+    bool _5479;
+    if (!_5472)
     {
-        _5285 = xy.y < (-0.449999988079071044921875f);
+        _5479 = xy.y < (-0.449999988079071044921875f);
     }
     else
     {
-        _5285 = _5278;
+        _5479 = _5472;
     }
-    bool _5295;
-    if (!_5285)
+    bool _5489;
+    if (!_5479)
     {
-        _5295 = xy.x > (lotSz.x + 0.449999988079071044921875f);
+        _5489 = xy.x > (lotSz.x + 0.449999988079071044921875f);
     }
     else
     {
-        _5295 = _5285;
+        _5489 = _5479;
     }
-    bool _5305;
-    if (!_5295)
+    bool _5499;
+    if (!_5489)
     {
-        _5305 = xy.y > (lotSz.y + 0.449999988079071044921875f);
+        _5499 = xy.y > (lotSz.y + 0.449999988079071044921875f);
     }
     else
     {
-        _5305 = _5295;
+        _5499 = _5489;
     }
-    if (_5305)
+    if (_5499)
     {
         return false;
     }
@@ -3383,78 +3450,78 @@ bool voxelColumnOverlap(float2 xy, float qMinZ, float qMaxZ, int size, float2 lo
     int param_1 = size;
     int2 cell = voxelCell(param, param_1);
     int2 delta = abs(cell - cachedCell);
-    bool _5322 = cachedBounds.x == 0;
-    bool _5333;
-    if (_5322)
+    bool _5516 = cachedBounds.x == 0;
+    bool _5527;
+    if (_5516)
     {
-        _5333 = max(delta.x, delta.y) < cachedBounds.y;
+        _5527 = max(delta.x, delta.y) < cachedBounds.y;
     }
     else
     {
-        _5333 = _5322;
+        _5527 = _5516;
     }
-    if (_5333)
+    if (_5527)
     {
         return false;
     }
     int2 param_2 = cell;
     int2 param_3 = cachedCell;
     int4 param_4 = cachedBounds;
-    int4 _5344 = voxelColumn(param_2, param_3, param_4);
+    int4 _5538 = voxelColumn(param_2, param_3, param_4);
     cachedCell = param_3;
     cachedBounds = param_4;
-    int4 bounds = _5344;
-    bool _5349 = bounds.x == 0;
-    bool _5363;
-    if (!_5349)
+    int4 bounds = _5538;
+    bool _5543 = bounds.x == 0;
+    bool _5557;
+    if (!_5543)
     {
-        _5363 = qMinZ > ((float(bounds.x - 1) * 0.125f) - 3.61999988555908203125f);
+        _5557 = qMinZ > ((float(bounds.x - 1) * 0.125f) - 3.61999988555908203125f);
     }
     else
     {
-        _5363 = _5349;
+        _5557 = _5543;
     }
-    if (_5363)
+    if (_5557)
     {
         return false;
     }
-    bool _5369 = bounds.y > 0;
-    bool _5381;
-    if (_5369)
+    bool _5563 = bounds.y > 0;
+    bool _5575;
+    if (_5563)
     {
-        _5381 = qMaxZ < ((float(bounds.y - 1) * 0.125f) - 4.38000011444091796875f);
+        _5575 = qMaxZ < ((float(bounds.y - 1) * 0.125f) - 4.38000011444091796875f);
     }
     else
     {
-        _5381 = _5369;
+        _5575 = _5563;
     }
-    if (_5381)
+    if (_5575)
     {
         return false;
     }
-    bool _5387 = bounds.z == 0;
-    bool _5399;
-    if (!_5387)
+    bool _5581 = bounds.z == 0;
+    bool _5593;
+    if (!_5581)
     {
-        _5399 = qMinZ > ((float(bounds.z - 1) * 0.125f) - 3.61999988555908203125f);
+        _5593 = qMinZ > ((float(bounds.z - 1) * 0.125f) - 3.61999988555908203125f);
     }
     else
     {
-        _5399 = _5387;
+        _5593 = _5581;
     }
-    if (_5399)
+    if (_5593)
     {
-        bool _5404 = bounds.w == 0;
-        bool _5416;
-        if (!_5404)
+        bool _5598 = bounds.w == 0;
+        bool _5610;
+        if (!_5598)
         {
-            _5416 = qMaxZ < ((float(bounds.w - 1) * 0.125f) - 4.38000011444091796875f);
+            _5610 = qMaxZ < ((float(bounds.w - 1) * 0.125f) - 4.38000011444091796875f);
         }
         else
         {
-            _5416 = _5404;
+            _5610 = _5598;
         }
-        if (_5416)
+        if (_5610)
         {
             return false;
         }
@@ -3476,35 +3543,35 @@ float sampleHullIntervalSlice(float2 op, float kMin, float kMax, float pad, floa
     float2 gUv = (float2(gi) + float2(1.0f, float(yOffset) + 1.0f)) * invVSize;
     float4 gR = voxelMap.GatherRed(_voxelMap_sampler, gUv) * 255.0f;
     float maxR = max(max(gR.x, gR.y), max(gR.z, gR.w));
-    bool _5485 = maxR < 0.5f;
-    bool _5496;
-    if (!_5485)
+    bool _5679 = maxR < 0.5f;
+    bool _5690;
+    if (!_5679)
     {
-        _5496 = (maxR - 14.8999996185302734375f) < (kMin - pad);
+        _5690 = (maxR - 14.8999996185302734375f) < (kMin - pad);
     }
     else
     {
-        _5496 = _5485;
+        _5690 = _5679;
     }
-    if (_5496)
+    if (_5690)
     {
         return 0.0f;
     }
     float4 gG = 0.0f.xxxx;
-    bool _5506 = (kMin - pad) < (-15.0f);
-    bool _5526;
-    if (!_5506)
+    bool _5700 = (kMin - pad) < (-15.0f);
+    bool _5720;
+    if (!_5700)
     {
         float4 param = floor(gR + 0.5f.xxxx) - 16.0f.xxxx;
         float param_1 = kMin - pad;
         float param_2 = kMin + kTop;
-        _5526 = hullNeedsFraction(param, param_1, param_2);
+        _5720 = hullNeedsFraction(param, param_1, param_2);
     }
     else
     {
-        _5526 = _5506;
+        _5720 = _5700;
     }
-    if (_5526)
+    if (_5720)
     {
         gG = voxelMap.GatherGreen(_voxelMap_sampler, gUv) * 255.0f;
     }
@@ -3540,26 +3607,26 @@ float sampleHullIntervalSlice(float2 op, float kMin, float kMax, float pad, floa
 float evalHullInterval3D(float3 qSub, float3 halfStepQ, float pad, float kTop, int2 oSize, int halfH, float topMarginHalf, int2 sliceMax, float2 lotSz, float2 invVSize)
 {
     float2 op0 = float2(((qSub.x - qSub.y) + lotSz.x) * 16.0f, (((qSub.x + qSub.y) * 8.0f) - (qSub.z * 20.0f)) + topMarginHalf);
-    bool _5734 = any(bool2(op0.x < 0.0f.xx.x, op0.y < 0.0f.xx.y));
-    bool _5744;
-    if (!_5734)
+    bool _5928 = any(bool2(op0.x < 0.0f.xx.x, op0.y < 0.0f.xx.y));
+    bool _5938;
+    if (!_5928)
     {
-        _5744 = op0.x >= float(oSize.x);
+        _5938 = op0.x >= float(oSize.x);
     }
     else
     {
-        _5744 = _5734;
+        _5938 = _5928;
     }
-    bool _5753;
-    if (!_5744)
+    bool _5947;
+    if (!_5938)
     {
-        _5753 = op0.y >= float(halfH);
+        _5947 = op0.y >= float(halfH);
     }
     else
     {
-        _5753 = _5744;
+        _5947 = _5938;
     }
-    if (_5753)
+    if (_5947)
     {
         return 0.0f;
     }
@@ -3580,26 +3647,26 @@ float evalHullInterval3D(float3 qSub, float3 halfStepQ, float pad, float kTop, i
     }
     float3 qB = float3(lotSz.y - qSub.y, qSub.x, qSub.z);
     float2 op1 = float2(((qB.x - qB.y) + lotSz.x) * 16.0f, (((qB.x + qB.y) * 8.0f) - (qB.z * 20.0f)) + topMarginHalf);
-    bool _5841 = any(bool2(op1.x < 0.0f.xx.x, op1.y < 0.0f.xx.y));
-    bool _5851;
-    if (!_5841)
+    bool _6035 = any(bool2(op1.x < 0.0f.xx.x, op1.y < 0.0f.xx.y));
+    bool _6045;
+    if (!_6035)
     {
-        _5851 = op1.x >= float(oSize.x);
+        _6045 = op1.x >= float(oSize.x);
     }
     else
     {
-        _5851 = _5841;
+        _6045 = _6035;
     }
-    bool _5860;
-    if (!_5851)
+    bool _6054;
+    if (!_6045)
     {
-        _5860 = op1.y >= float(halfH);
+        _6054 = op1.y >= float(halfH);
     }
     else
     {
-        _5860 = _5851;
+        _6054 = _6045;
     }
-    if (_5860)
+    if (_6054)
     {
         return 0.0f;
     }
@@ -3621,53 +3688,53 @@ void stepHullCone4(float3 qMid, float3 dQ, float3 coneU, float3 coneV, float rTi
 {
     float marginPx = (rTiles * 24.0f) + 3.0f;
     float2 op0Mid = float2(((qMid.x - qMid.y) + lotSz.x) * 16.0f, (((qMid.x + qMid.y) * 8.0f) - (qMid.z * 20.0f)) + topMarginHalf);
-    float2 _6922 = (-marginPx).xx;
-    bool _6924 = any(bool2(op0Mid.x < _6922.x, op0Mid.y < _6922.y));
-    bool _6936;
-    if (!_6924)
+    float2 _7116 = (-marginPx).xx;
+    bool _7118 = any(bool2(op0Mid.x < _7116.x, op0Mid.y < _7116.y));
+    bool _7130;
+    if (!_7118)
     {
-        _6936 = op0Mid.x >= (float(oSize.x) + marginPx);
+        _7130 = op0Mid.x >= (float(oSize.x) + marginPx);
     }
     else
     {
-        _6936 = _6924;
+        _7130 = _7118;
     }
-    bool _6947;
-    if (!_6936)
+    bool _7141;
+    if (!_7130)
     {
-        _6947 = op0Mid.y >= (float(halfH) + marginPx);
+        _7141 = op0Mid.y >= (float(halfH) + marginPx);
     }
     else
     {
-        _6947 = _6936;
+        _7141 = _7130;
     }
-    if (_6947)
+    if (_7141)
     {
         return;
     }
     float3 qBMid = float3(lotSz.y - qMid.y, qMid.x, qMid.z);
     float2 op1Mid = float2(((qBMid.x - qBMid.y) + lotSz.x) * 16.0f, (((qBMid.x + qBMid.y) * 8.0f) - (qBMid.z * 20.0f)) + topMarginHalf);
-    float2 _6988 = (-marginPx).xx;
-    bool _6990 = any(bool2(op1Mid.x < _6988.x, op1Mid.y < _6988.y));
-    bool _7002;
-    if (!_6990)
+    float2 _7182 = (-marginPx).xx;
+    bool _7184 = any(bool2(op1Mid.x < _7182.x, op1Mid.y < _7182.y));
+    bool _7196;
+    if (!_7184)
     {
-        _7002 = op1Mid.x >= (float(oSize.x) + marginPx);
+        _7196 = op1Mid.x >= (float(oSize.x) + marginPx);
     }
     else
     {
-        _7002 = _6990;
+        _7196 = _7184;
     }
-    bool _7013;
-    if (!_7002)
+    bool _7207;
+    if (!_7196)
     {
-        _7013 = op1Mid.y >= (float(halfH) + marginPx);
+        _7207 = op1Mid.y >= (float(halfH) + marginPx);
     }
     else
     {
-        _7013 = _7002;
+        _7207 = _7196;
     }
-    if (_7013)
+    if (_7207)
     {
         return;
     }
@@ -3695,8 +3762,8 @@ void stepHullCone4(float3 qMid, float3 dQ, float3 coneU, float3 coneV, float rTi
     float3 vScaled = coneV * rTiles;
     float3 offA = (uScaled * 0.560000002384185791015625f) + (vScaled * 0.23999999463558197021484375f);
     float3 offB = ((-uScaled) * 0.23999999463558197021484375f) + (vScaled * 0.560000002384185791015625f);
-    float3 _7101[4] = { -offA, -offB, offB, offA };
-    float3 offsets[4] = _7101;
+    float3 _7295[4] = { -offA, -offB, offB, offA };
+    float3 offsets[4] = _7295;
     for (int i = 0; i < 4; i++)
     {
         if (laneLit[i] <= 0.006000000052154064178466796875f)
@@ -3714,27 +3781,27 @@ void stepHullCone4(float3 qMid, float3 dQ, float3 coneU, float3 coneV, float rTi
         float2 param_18 = lotSz;
         float2 param_19 = invVSize;
         float occ = evalHullInterval3D(param_10, param_11, param_12, param_13, param_14, param_15, param_16, param_17, param_18, param_19) * distFade;
-        float4 _7150 = min(laneLit, (1.0f - occ).xxxx);
-        int4 _7153 = i.xxxx;
-        bool4 _7154 = bool4(int4(0, 1, 2, 3).x == _7153.x, int4(0, 1, 2, 3).y == _7153.y, int4(0, 1, 2, 3).z == _7153.z, int4(0, 1, 2, 3).w == _7153.w);
-        laneLit = float4(_7154.x ? _7150.x : laneLit.x, _7154.y ? _7150.y : laneLit.y, _7154.z ? _7150.z : laneLit.z, _7154.w ? _7150.w : laneLit.w);
+        float4 _7344 = min(laneLit, (1.0f - occ).xxxx);
+        int4 _7347 = i.xxxx;
+        bool4 _7348 = bool4(int4(0, 1, 2, 3).x == _7347.x, int4(0, 1, 2, 3).y == _7347.y, int4(0, 1, 2, 3).z == _7347.z, int4(0, 1, 2, 3).w == _7347.w);
+        laneLit = float4(_7348.x ? _7344.x : laneLit.x, _7348.y ? _7344.y : laneLit.y, _7348.z ? _7344.z : laneLit.z, _7348.w ? _7344.w : laneLit.w);
     }
 }
 
 float dynamicSimOccInterval(float2 wp, float2 wSize, float kMin, float kMax, float pad)
 {
-    bool _6553 = any(bool2(wp.x < 0.5f.xx.x, wp.y < 0.5f.xx.y));
-    bool _6563;
-    if (!_6553)
+    bool _6747 = any(bool2(wp.x < 0.5f.xx.x, wp.y < 0.5f.xx.y));
+    bool _6757;
+    if (!_6747)
     {
-        float2 _6560 = wSize - 0.5f.xx;
-        _6563 = any(bool2(wp.x >= _6560.x, wp.y >= _6560.y));
+        float2 _6754 = wSize - 0.5f.xx;
+        _6757 = any(bool2(wp.x >= _6754.x, wp.y >= _6754.y));
     }
     else
     {
-        _6563 = _6553;
+        _6757 = _6747;
     }
-    if (_6563)
+    if (_6757)
     {
         return 0.0f;
     }
@@ -3762,50 +3829,50 @@ void stepSimCone2(float3 qMid, float3 dQ, float pad, float rPx, float2 sunPerp, 
     float2 sceneMid = float2(32.0f * (qMid.x - qMid.y), (16.0f * (qMid.x + qMid.y)) - (40.0f * qMid.z)) + ambient_frame.xy;
     float2 wpMid = ambient_shadowView.xy + (sceneMid * ambient_shadowView.z);
     float rBound = (0.5f * rPx) + 2.0f;
-    bool _6705 = wpMid.x < (ambient_dynShadowBounds.x - rBound);
-    bool _6716;
-    if (!_6705)
+    bool _6899 = wpMid.x < (ambient_dynShadowBounds.x - rBound);
+    bool _6910;
+    if (!_6899)
     {
-        _6716 = wpMid.y < (ambient_dynShadowBounds.y - rBound);
+        _6910 = wpMid.y < (ambient_dynShadowBounds.y - rBound);
     }
     else
     {
-        _6716 = _6705;
+        _6910 = _6899;
     }
-    bool _6727;
-    if (!_6716)
+    bool _6921;
+    if (!_6910)
     {
-        _6727 = wpMid.x > (ambient_dynShadowBounds.z + rBound);
+        _6921 = wpMid.x > (ambient_dynShadowBounds.z + rBound);
     }
     else
     {
-        _6727 = _6716;
+        _6921 = _6910;
     }
-    bool _6738;
-    if (!_6727)
+    bool _6932;
+    if (!_6921)
     {
-        _6738 = wpMid.y > (ambient_dynShadowBounds.w + rBound);
+        _6932 = wpMid.y > (ambient_dynShadowBounds.w + rBound);
     }
     else
     {
-        _6738 = _6727;
+        _6932 = _6921;
     }
-    if (_6738)
+    if (_6932)
     {
         return;
     }
-    bool _6746 = any(bool2(wpMid.x < (-3.0f).xx.x, wpMid.y < (-3.0f).xx.y));
-    bool _6756;
-    if (!_6746)
+    bool _6940 = any(bool2(wpMid.x < (-3.0f).xx.x, wpMid.y < (-3.0f).xx.y));
+    bool _6950;
+    if (!_6940)
     {
-        float2 _6753 = wSize + 3.0f.xx;
-        _6756 = any(bool2(wpMid.x >= _6753.x, wpMid.y >= _6753.y));
+        float2 _6947 = wSize + 3.0f.xx;
+        _6950 = any(bool2(wpMid.x >= _6947.x, wpMid.y >= _6947.y));
     }
     else
     {
-        _6756 = _6746;
+        _6950 = _6940;
     }
-    if (_6756)
+    if (_6950)
     {
         return;
     }
@@ -3858,18 +3925,18 @@ void stepSimCone2(float3 qMid, float3 dQ, float pad, float rPx, float2 sunPerp, 
 
 float2 hiddenAtWorld(float2 wp, float key, float2 wSize, float shellDepth, float frontSoft)
 {
-    bool _4149 = any(bool2(wp.x < 1.0f.xx.x, wp.y < 1.0f.xx.y));
-    bool _4159;
-    if (!_4149)
+    bool _4343 = any(bool2(wp.x < 1.0f.xx.x, wp.y < 1.0f.xx.y));
+    bool _4353;
+    if (!_4343)
     {
-        float2 _4156 = wSize - 1.0f.xx;
-        _4159 = any(bool2(wp.x >= _4156.x, wp.y >= _4156.y));
+        float2 _4350 = wSize - 1.0f.xx;
+        _4353 = any(bool2(wp.x >= _4350.x, wp.y >= _4350.y));
     }
     else
     {
-        _4159 = _4149;
+        _4353 = _4343;
     }
-    if (_4159)
+    if (_4353)
     {
         return 0.0f.xx;
     }
@@ -3903,8 +3970,8 @@ float2 hiddenAtSoft(float3 q, float spreadPx, float2 rayPerp, float2 rayDirPx, f
     float key = (q.x + q.y) + (0.800000011920928955078125f * q.z);
     if (ambient_shadowView.w > 0.5f)
     {
-        uint _4403_dummy_parameter;
-        float2 wSize = float2(int2(spvTextureSize(worldDepthMap, uint(0), _4403_dummy_parameter)));
+        uint _4597_dummy_parameter;
+        float2 wSize = float2(int2(spvTextureSize(worldDepthMap, uint(0), _4597_dummy_parameter)));
         float2 wp = ambient_shadowView.xy + (scene * ambient_shadowView.z);
         float w1 = smoothstep(0.25f, 1.0f, spreadPx);
         float r = spreadPx * w1;
@@ -3918,26 +3985,26 @@ float2 hiddenAtSoft(float3 q, float spreadPx, float2 rayPerp, float2 rayDirPx, f
         return hiddenAtWorld(param, param_1, param_2, param_3, param_4);
     }
     float2 pixel = floor(ambient_view.xy + (scene * ambient_view.z)) + 0.5f.xx;
-    bool _4474 = any(bool2(pixel.x < 0.0f.xx.x, pixel.y < 0.0f.xx.y));
-    bool _4483;
-    if (!_4474)
+    bool _4668 = any(bool2(pixel.x < 0.0f.xx.x, pixel.y < 0.0f.xx.y));
+    bool _4677;
+    if (!_4668)
     {
-        _4483 = pixel.x >= ambient_extent.x;
+        _4677 = pixel.x >= ambient_extent.x;
     }
     else
     {
-        _4483 = _4474;
+        _4677 = _4668;
     }
-    bool _4492;
-    if (!_4483)
+    bool _4686;
+    if (!_4677)
     {
-        _4492 = pixel.y >= ambient_extent.y;
+        _4686 = pixel.y >= ambient_extent.y;
     }
     else
     {
-        _4492 = _4483;
+        _4686 = _4677;
     }
-    if (_4492)
+    if (_4686)
     {
         return float2(1.0f, 0.0f);
     }
@@ -3977,29 +4044,29 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
     }
     float3 outDir = toReceiver / dist3D.xxx;
     float3 simRay = (toReceiver - snowOffset) / dist3D.xxx;
-    uint _8375_dummy_parameter;
-    float2 gridSize = float2(int2(spvTextureSize(heightMap, uint(0), _8375_dummy_parameter)));
+    uint _8537_dummy_parameter;
+    float2 gridSize = float2(int2(spvTextureSize(heightMap, uint(0), _8537_dummy_parameter)));
     int2 hMax = int2(gridSize) - int2(1, 1);
-    uint _8385_dummy_parameter;
-    int2 vSize = int2(spvTextureSize(voxelMap, uint(0), _8385_dummy_parameter));
+    uint _8547_dummy_parameter;
+    int2 vSize = int2(spvTextureSize(voxelMap, uint(0), _8547_dummy_parameter));
     bool hasVoxels = vSize.x > 1;
     float2 invVSize = 1.0f.xx / float2(max(vSize, int2(1, 1)));
-    uint _8399_dummy_parameter;
-    float2 wSize = float2(int2(spvTextureSize(worldDepthMap, uint(0), _8399_dummy_parameter)));
-    int _8403;
+    uint _8561_dummy_parameter;
+    float2 wSize = float2(int2(spvTextureSize(worldDepthMap, uint(0), _8561_dummy_parameter)));
+    int _8565;
     if (hasVoxels)
     {
         int2 param = vSize;
-        _8403 = voxelAoRows(param);
+        _8565 = voxelAoRows(param);
     }
     else
     {
-        _8403 = 1;
+        _8565 = 1;
     }
-    int vAoRows = _8403;
+    int vAoRows = _8565;
     int vHalfH = ((vSize.x / 2) + 128) + (256 * vAoRows);
-    uint _8422_dummy_parameter;
-    int columnSize = int2(spvTextureSize(contactMap, uint(0), _8422_dummy_parameter)).x;
+    uint _8584_dummy_parameter;
+    int columnSize = int2(spvTextureSize(contactMap, uint(0), _8584_dummy_parameter)).x;
     bool hasColBounds = hasVoxels && (columnSize > 1);
     int2 cachedColumn = int2(-1, -1);
     int4 cachedBounds = int4(0, 0, 0, 0);
@@ -4008,16 +4075,16 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
     float2 lotSz = max(ambient_drift.zw, 1.0f.xx);
     float2 rayProj = float2(32.0f * (outDir.x - outDir.y), (16.0f * (outDir.x + outDir.y)) - (40.0f * outDir.z));
     float projLen = length(rayProj);
-    float2 _8473;
+    float2 _8635;
     if (projLen > 0.001000000047497451305389404296875f)
     {
-        _8473 = rayProj / projLen.xx;
+        _8635 = rayProj / projLen.xx;
     }
     else
     {
-        _8473 = float2(1.0f, 0.0f);
+        _8635 = float2(1.0f, 0.0f);
     }
-    float2 rayDirPx = _8473;
+    float2 rayDirPx = _8635;
     float2 rayPerp = float2(-rayDirPx.y, rayDirPx.x);
     float wScale = max(ambient_shadowView.z, 0.5f);
     float drBase = clamp(1.5f / max(projLen, 20.0f), 0.05200000107288360595703125f, 0.0719999969005584716796875f);
@@ -4027,46 +4094,46 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
     float keyRate = abs(signedKeyRate);
     float keyPerPx = signedKeyRate / max(projLen * wScale, 1.0f);
     float horizLen = length(outDir.xy);
-    float2 _8539;
+    float2 _8701;
     if (horizLen > 9.9999997473787516355514526367188e-05f)
     {
-        _8539 = outDir.xy / horizLen.xx;
+        _8701 = outDir.xy / horizLen.xx;
     }
     else
     {
-        _8539 = float2(1.0f, 0.0f);
+        _8701 = float2(1.0f, 0.0f);
     }
-    float2 lampAzimuth = _8539;
-    float2 _8552;
+    float2 lampAzimuth = _8701;
+    float2 _8714;
     if (horizLen > 9.9999997473787516355514526367188e-05f)
     {
-        _8552 = (float2(-outDir.y, outDir.x) / horizLen.xx) * 1.4500000476837158203125f;
+        _8714 = (float2(-outDir.y, outDir.x) / horizLen.xx) * 1.4500000476837158203125f;
     }
     else
     {
-        _8552 = float2(1.4500000476837158203125f, 0.0f);
+        _8714 = float2(1.4500000476837158203125f, 0.0f);
     }
-    float2 perpTexel = _8552;
+    float2 perpTexel = _8714;
     float lightRadiusScenePx = isFire ? 11.0f : 7.0f;
     float2 diskJitter = 0.0f.xx;
-    bool3 _8580 = (abs(outDir.z) < 0.920000016689300537109375f).xxx;
-    float3 refAxis = float3(_8580.x ? float3(0.0f, 0.0f, 1.0f).x : float3(1.0f, 0.0f, 0.0f).x, _8580.y ? float3(0.0f, 0.0f, 1.0f).y : float3(1.0f, 0.0f, 0.0f).y, _8580.z ? float3(0.0f, 0.0f, 1.0f).z : float3(1.0f, 0.0f, 0.0f).z);
+    bool3 _8742 = (abs(outDir.z) < 0.920000016689300537109375f).xxx;
+    float3 refAxis = float3(_8742.x ? float3(0.0f, 0.0f, 1.0f).x : float3(1.0f, 0.0f, 0.0f).x, _8742.y ? float3(0.0f, 0.0f, 1.0f).y : float3(1.0f, 0.0f, 0.0f).y, _8742.z ? float3(0.0f, 0.0f, 1.0f).z : float3(1.0f, 0.0f, 0.0f).z);
     float3 coneU = normalize(cross(outDir, refAxis));
     float3 coneV = cross(outDir, coneU);
     float4 laneLit = 1.0f.xxxx;
     float2 simLaneLit = 1.0f.xx;
     bool hasSimInLampRay = false;
-    bool _8597 = ambient_shadowView.w > 0.5f;
-    bool _8605;
-    if (_8597)
+    bool _8759 = ambient_shadowView.w > 0.5f;
+    bool _8767;
+    if (_8759)
     {
-        _8605 = ambient_dynShadowBounds.x <= ambient_dynShadowBounds.z;
+        _8767 = ambient_dynShadowBounds.x <= ambient_dynShadowBounds.z;
     }
     else
     {
-        _8605 = _8597;
+        _8767 = _8759;
     }
-    if (_8605)
+    if (_8767)
     {
         float3 param_1 = lampLot;
         float2 wpA = ambient_shadowView.xy + (sceneOf(param_1) * ambient_shadowView.z);
@@ -4075,44 +4142,44 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
         float padS = (2.599999904632568359375f * wScale) + 4.0f;
         float2 segMin = min(wpA, wpB) - padS.xx;
         float2 segMax = max(wpA, wpB) + padS.xx;
-        bool _8653 = segMax.x >= ambient_dynShadowBounds.x;
-        bool _8661;
-        if (_8653)
+        bool _8815 = segMax.x >= ambient_dynShadowBounds.x;
+        bool _8823;
+        if (_8815)
         {
-            _8661 = segMin.x <= ambient_dynShadowBounds.z;
+            _8823 = segMin.x <= ambient_dynShadowBounds.z;
         }
         else
         {
-            _8661 = _8653;
+            _8823 = _8815;
         }
-        bool _8669;
-        if (_8661)
+        bool _8831;
+        if (_8823)
         {
-            _8669 = segMax.y >= ambient_dynShadowBounds.y;
+            _8831 = segMax.y >= ambient_dynShadowBounds.y;
         }
         else
         {
-            _8669 = _8661;
+            _8831 = _8823;
         }
-        bool _8677;
-        if (_8669)
+        bool _8839;
+        if (_8831)
         {
-            _8677 = segMin.y <= ambient_dynShadowBounds.w;
+            _8839 = segMin.y <= ambient_dynShadowBounds.w;
         }
         else
         {
-            _8677 = _8669;
+            _8839 = _8831;
         }
-        hasSimInLampRay = _8677;
+        hasSimInLampRay = _8839;
     }
     float lampChebRate = max(max(abs(outDir.x), abs(outDir.y)), 9.9999997473787516355514526367188e-05f);
     float r = rStart;
     float solidRun = 0.0f;
     float lit = 1.0f;
-    float _8802;
-    float _8906;
-    float _9204;
-    float _9406;
+    float _8964;
+    float _9068;
+    float _9366;
+    float _9568;
     for (int i = 0; i < 32; i++)
     {
         if (r >= rEnd)
@@ -4132,66 +4199,66 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
             float3 param_3 = qStart;
             float3 param_4 = lampLot;
             bool param_5 = isFire;
-            bool _8746 = lampSampleMode(param_3, param_4, param_5) == 1;
-            bool _8752;
-            if (_8746)
+            bool _8908 = lampSampleMode(param_3, param_4, param_5) == 1;
+            bool _8914;
+            if (_8908)
             {
-                _8752 = qStart.x >= 0.0f;
+                _8914 = qStart.x >= 0.0f;
             }
             else
             {
-                _8752 = _8746;
+                _8914 = _8908;
             }
-            bool _8758;
-            if (_8752)
+            bool _8920;
+            if (_8914)
             {
-                _8758 = qStart.y >= 0.0f;
+                _8920 = qStart.y >= 0.0f;
             }
             else
             {
-                _8758 = _8752;
+                _8920 = _8914;
             }
-            bool _8766;
-            if (_8758)
+            bool _8928;
+            if (_8920)
             {
-                _8766 = qStart.x < lotSz.x;
+                _8928 = qStart.x < lotSz.x;
             }
             else
             {
-                _8766 = _8758;
+                _8928 = _8920;
             }
-            bool _8774;
-            if (_8766)
+            bool _8936;
+            if (_8928)
             {
-                _8774 = qStart.y < lotSz.y;
+                _8936 = qStart.y < lotSz.y;
             }
             else
             {
-                _8774 = _8766;
+                _8936 = _8928;
             }
-            if (_8774)
+            if (_8936)
             {
                 float2 param_6 = qStart.xy;
                 int param_7 = columnSize;
                 int2 param_8 = voxelCell(param_6, param_7);
                 int2 param_9 = cachedColumn;
                 int4 param_10 = cachedBounds;
-                int4 _8789 = voxelColumn(param_8, param_9, param_10);
+                int4 _8951 = voxelColumn(param_8, param_9, param_10);
                 cachedColumn = param_9;
                 cachedBounds = param_10;
-                int4 column = _8789;
+                int4 column = _8951;
                 if (column.x == 0)
                 {
                     int dCheb = column.y;
                     if (dCheb >= 2)
                     {
-                        _8802 = min(r + max(dr, (float(dCheb - 1) * 0.125f) / lampChebRate), rEnd);
+                        _8964 = min(r + max(dr, (float(dCheb - 1) * 0.125f) / lampChebRate), rEnd);
                     }
                     else
                     {
-                        _8802 = rNext;
+                        _8964 = rNext;
                     }
-                    r = _8802;
+                    r = _8964;
                     continue;
                 }
             }
@@ -4205,18 +4272,18 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
         if (sampleMode != 0)
         {
             float2 texel = (q.xy + ambient_frame.w.xx) * ambient_frame.z;
-            bool _8856 = all(bool2(texel.x >= 1.0f.xx.x, texel.y >= 1.0f.xx.y));
-            bool _8865;
-            if (_8856)
+            bool _9018 = all(bool2(texel.x >= 1.0f.xx.x, texel.y >= 1.0f.xx.y));
+            bool _9027;
+            if (_9018)
             {
-                float2 _8862 = gridSize - 1.0f.xx;
-                _8865 = all(bool2(texel.x <= _8862.x, texel.y <= _8862.y));
+                float2 _9024 = gridSize - 1.0f.xx;
+                _9027 = all(bool2(texel.x <= _9024.x, texel.y <= _9024.y));
             }
             else
             {
-                _8865 = _8856;
+                _9027 = _9018;
             }
-            if (_8865)
+            if (_9027)
             {
                 float dToReceiver = max(rEnd - rMid, 0.0f);
                 float coneFrac = clamp(dToReceiver / max(dist3D, 0.3499999940395355224609375f), 0.0f, 1.0f);
@@ -4227,13 +4294,13 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
                     float radial = length(q.xy - lampLot.xy);
                     if (sampleMode == 1)
                     {
-                        _8906 = smoothstep(0.4199999868869781494140625f, 0.7200000286102294921875f, radial);
+                        _9068 = smoothstep(0.4199999868869781494140625f, 0.7200000286102294921875f, radial);
                     }
                     else
                     {
-                        _8906 = (1.0f - smoothstep(0.2599999904632568359375f, 0.4199999868869781494140625f, radial)) * smoothstep(0.5f, 0.680000007152557373046875f, lampLot.z - q.z);
+                        _9068 = (1.0f - smoothstep(0.2599999904632568359375f, 0.4199999868869781494140625f, radial)) * smoothstep(0.5f, 0.680000007152557373046875f, lampLot.z - q.z);
                     }
-                    sourceFade *= _8906;
+                    sourceFade *= _9068;
                 }
                 float receiverFade = smoothstep(0.0f, max(0.1599999964237213134765625f, stepLen * 1.5f), rEnd - rMid);
                 float fade = sourceFade * receiverFade;
@@ -4246,9 +4313,9 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
                     float kTop = 0.0599999986588954925537109375f + (0.37999999523162841796875f * rTiles);
                     if (sampleMode == 1)
                     {
-                        bool _8973 = !hasColBounds;
-                        bool _9001;
-                        if (!_8973)
+                        bool _9135 = !hasColBounds;
+                        bool _9163;
+                        if (!_9135)
                         {
                             float2 param_14 = q.xy;
                             float param_15 = q.z - halfDz;
@@ -4257,16 +4324,16 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
                             float2 param_18 = lotSz;
                             int2 param_19 = cachedColumn;
                             int4 param_20 = cachedBounds;
-                            bool _8998 = voxelColumnOverlap(param_14, param_15, param_16, param_17, param_18, param_19, param_20);
+                            bool _9160 = voxelColumnOverlap(param_14, param_15, param_16, param_17, param_18, param_19, param_20);
                             cachedColumn = param_19;
                             cachedBounds = param_20;
-                            _9001 = _8998;
+                            _9163 = _9160;
                         }
                         else
                         {
-                            _9001 = _8973;
+                            _9163 = _9135;
                         }
-                        if (_9001)
+                        if (_9163)
                         {
                             float3 param_21 = q;
                             float3 param_22 = dQ;
@@ -4291,9 +4358,9 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
                     {
                         float3 qA = float3(lampLot.xy + (lampAzimuth * 0.4199999868869781494140625f), q.z);
                         float3 qB = float3(lampLot.xy - (lampAzimuth * 0.4199999868869781494140625f), q.z);
-                        bool _9060 = !hasColBounds;
-                        bool _9115;
-                        if (!_9060)
+                        bool _9222 = !hasColBounds;
+                        bool _9277;
+                        if (!_9222)
                         {
                             float2 param_36 = qA.xy;
                             float param_37 = q.z - halfDz;
@@ -4302,11 +4369,11 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
                             float2 param_40 = lotSz;
                             int2 param_41 = cachedColumn;
                             int4 param_42 = cachedBounds;
-                            bool _9085 = voxelColumnOverlap(param_36, param_37, param_38, param_39, param_40, param_41, param_42);
+                            bool _9247 = voxelColumnOverlap(param_36, param_37, param_38, param_39, param_40, param_41, param_42);
                             cachedColumn = param_41;
                             cachedBounds = param_42;
-                            bool _9114;
-                            if (_9085)
+                            bool _9276;
+                            if (_9247)
                             {
                                 float2 param_43 = qB.xy;
                                 float param_44 = q.z - halfDz;
@@ -4315,22 +4382,22 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
                                 float2 param_47 = lotSz;
                                 int2 param_48 = cachedColumn;
                                 int4 param_49 = cachedBounds;
-                                bool _9111 = voxelColumnOverlap(param_43, param_44, param_45, param_46, param_47, param_48, param_49);
+                                bool _9273 = voxelColumnOverlap(param_43, param_44, param_45, param_46, param_47, param_48, param_49);
                                 cachedColumn = param_48;
                                 cachedBounds = param_49;
-                                _9114 = _9111;
+                                _9276 = _9273;
                             }
                             else
                             {
-                                _9114 = _9085;
+                                _9276 = _9247;
                             }
-                            _9115 = _9114;
+                            _9277 = _9276;
                         }
                         else
                         {
-                            _9115 = _9060;
+                            _9277 = _9222;
                         }
-                        if (_9115)
+                        if (_9277)
                         {
                             float4 litA = laneLit;
                             float4 litB = laneLit;
@@ -4378,13 +4445,13 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
                     {
                         if (onSim > 0.5f)
                         {
-                            _9204 = smoothstep(0.4000000059604644775390625f, 0.64999997615814208984375f, dToReceiver);
+                            _9366 = smoothstep(0.4000000059604644775390625f, 0.64999997615814208984375f, dToReceiver);
                         }
                         else
                         {
-                            _9204 = 1.0f;
+                            _9366 = 1.0f;
                         }
-                        float simLampGuard = _9204;
+                        float simLampGuard = _9366;
                         if (simLampGuard > 0.00999999977648258209228515625f)
                         {
                             float rSimPx = clamp(0.3499999940395355224609375f + ((isFire ? 2.400000095367431640625f : 1.75f) * coneFrac), 0.3499999940395355224609375f, 2.400000095367431640625f) * wScale;
@@ -4409,17 +4476,17 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
                 }
                 else
                 {
-                    bool _9287 = sampleMode == 1;
-                    bool _9295;
-                    if (_9287)
+                    bool _9449 = sampleMode == 1;
+                    bool _9457;
+                    if (_9449)
                     {
-                        _9295 = (onSim < 0.5f) || (dToReceiver > 0.449999988079071044921875f);
+                        _9457 = (onSim < 0.5f) || (dToReceiver > 0.449999988079071044921875f);
                     }
                     else
                     {
-                        _9295 = _9287;
+                        _9457 = _9449;
                     }
-                    if (_9295)
+                    if (_9457)
                     {
                         float penZ = 0.07999999821186065673828125f + (0.10999999940395355224609375f * dToReceiver);
                         float4 tops = (0.5f.xxxx - heightMap.GatherRed(_heightMap_sampler, texel / gridSize)) * 128.0f;
@@ -4435,13 +4502,13 @@ float lampMarch(float3 here, float3 snowOffset, float3 lampLot, float onFlatFloo
                             float eroded = min(rawColumn, sideBlocked);
                             if (eroded > 0.64999997615814208984375f)
                             {
-                                _9406 = solidRun + stepLen;
+                                _9568 = solidRun + stepLen;
                             }
                             else
                             {
-                                _9406 = max(0.0f, solidRun - (2.0f * stepLen));
+                                _9568 = max(0.0f, solidRun - (2.0f * stepLen));
                             }
-                            solidRun = _9406;
+                            solidRun = _9568;
                             coreColumn = smoothstep(0.579999983310699462890625f, 0.920000016689300537109375f, eroded) * smoothstep(0.14000000059604644775390625f, 0.2800000011920928955078125f, solidRun);
                         }
                         else
@@ -4538,49 +4605,49 @@ float3 sampleStoryBounce(float2 lotXY, int levelRow, int stories, float2 camLotS
     float2 localPx = clamp((lotXY / camLotSz) * float2(sliceW, sliceH), 0.5f.xx, float2(sliceW - 0.5f, sliceH - 0.5f));
     float2 uv = (float2(float(colIdx) * sliceW, float(rowIdx) * sliceH) + localPx) / float2(bSize);
     float4 tap = bounceMap.SampleLevel(_bounceMap_sampler, uv, 0.0f);
-    float3 _14150;
+    float3 _14312;
     if (tap.w > 0.0199999995529651641845703125f)
     {
-        _14150 = tap.xyz / max(tap.w, 0.0500000007450580596923828125f).xxx;
+        _14312 = tap.xyz / max(tap.w, 0.0500000007450580596923828125f).xxx;
     }
     else
     {
-        _14150 = 0.0f.xxx;
+        _14312 = 0.0f.xxx;
     }
-    return _14150;
+    return _14312;
 }
 
 float3 gatherRoomBounceGI(float3 here, float2 horizN, float2 nLotXY, float isVertical, float onFlatFloor, float onDynamicSim, int storiesCount)
 {
-    uint _14167_dummy_parameter;
-    int2 bSize = int2(spvTextureSize(bounceMap, uint(0), _14167_dummy_parameter));
-    bool _14170 = bSize.x <= 1;
-    bool _14178;
-    if (!_14170)
+    uint _14329_dummy_parameter;
+    int2 bSize = int2(spvTextureSize(bounceMap, uint(0), _14329_dummy_parameter));
+    bool _14332 = bSize.x <= 1;
+    bool _14340;
+    if (!_14332)
     {
-        _14178 = ambient_skyExtra.w <= 0.001000000047497451305389404296875f;
+        _14340 = ambient_skyExtra.w <= 0.001000000047497451305389404296875f;
     }
     else
     {
-        _14178 = _14170;
+        _14340 = _14332;
     }
-    if (_14178)
+    if (_14340)
     {
         return 0.0f.xxx;
     }
     int orient = int(ambient_clouds.z + 0.5f);
-    float2 _14191;
+    float2 _14353;
     if ((orient & 1) == 0)
     {
-        _14191 = ambient_drift.zw;
+        _14353 = ambient_drift.zw;
     }
     else
     {
-        _14191 = ambient_drift.wz;
+        _14353 = ambient_drift.wz;
     }
-    float2 camLotSz = max(_14191, 1.0f.xx);
-    bool2 _14208 = (length(horizN) > 0.1500000059604644775390625f).xx;
-    float2 surfFwd = normalize(lerp(0.707106769084930419921875f.xx, float2(_14208.x ? horizN.x : 0.707106769084930419921875f.xx.x, _14208.y ? horizN.y : 0.707106769084930419921875f.xx.y), isVertical.xx));
+    float2 camLotSz = max(_14353, 1.0f.xx);
+    bool2 _14370 = (length(horizN) > 0.1500000059604644775390625f).xx;
+    float2 surfFwd = normalize(lerp(0.707106769084930419921875f.xx, float2(_14370.x ? horizN.x : 0.707106769084930419921875f.xx.x, _14370.y ? horizN.y : 0.707106769084930419921875f.xx.y), isVertical.xx));
     float frontPush = lerp(0.300000011920928955078125f, 0.0f, max(onFlatFloor, onDynamicSim));
     float2 probeXY = here.xy + (surfFwd * frontPush);
     float2 atHere = probeXY + ambient_frame.w.xx;
@@ -4647,105 +4714,105 @@ float3 gatherRoomBounceGI(float3 here, float2 horizN, float2 nLotXY, float isVer
     }
     float3 acc = 0.0f.xxx;
     float wSum = 0.0f;
-    float2 _14385;
-    float2 _14392;
-    float2 _14399;
-    float _14416;
-    float _14423;
-    float _14431;
-    float _14439;
+    float2 _14547;
+    float2 _14554;
+    float2 _14561;
+    float _14578;
+    float _14585;
+    float _14593;
+    float _14601;
     for (int k = 0; k < 5; k++)
     {
         if (k == 0)
         {
-            _14385 = off0;
+            _14547 = off0;
         }
         else
         {
             if (k == 1)
             {
-                _14392 = off1;
+                _14554 = off1;
             }
             else
             {
                 if (k == 2)
                 {
-                    _14399 = off2;
+                    _14561 = off2;
                 }
                 else
                 {
-                    bool2 _14408 = (k == 3).xx;
-                    _14399 = float2(_14408.x ? off3.x : off4.x, _14408.y ? off3.y : off4.y);
+                    bool2 _14570 = (k == 3).xx;
+                    _14561 = float2(_14570.x ? off3.x : off4.x, _14570.y ? off3.y : off4.y);
                 }
-                _14392 = _14399;
+                _14554 = _14561;
             }
-            _14385 = _14392;
+            _14547 = _14554;
         }
-        float2 offK = _14385;
+        float2 offK = _14547;
         if (k == 0)
         {
-            _14416 = w0;
+            _14578 = w0;
         }
         else
         {
             if (k == 1)
             {
-                _14423 = w14.x;
+                _14585 = w14.x;
             }
             else
             {
                 if (k == 2)
                 {
-                    _14431 = w14.y;
+                    _14593 = w14.y;
                 }
                 else
                 {
                     if (k == 3)
                     {
-                        _14439 = w14.z;
+                        _14601 = w14.z;
                     }
                     else
                     {
-                        _14439 = w14.w;
+                        _14601 = w14.w;
                     }
-                    _14431 = _14439;
+                    _14593 = _14601;
                 }
-                _14423 = _14431;
+                _14585 = _14593;
             }
-            _14416 = _14423;
+            _14578 = _14585;
         }
-        float wK = _14416;
+        float wK = _14578;
         float2 qXY = probeXY + offK;
-        bool _14457 = any(bool2(qXY.x < 0.0f.xx.x, qXY.y < 0.0f.xx.y));
-        bool _14465;
-        if (!_14457)
+        bool _14619 = any(bool2(qXY.x < 0.0f.xx.x, qXY.y < 0.0f.xx.y));
+        bool _14627;
+        if (!_14619)
         {
-            _14465 = any(bool2(qXY.x >= camLotSz.x, qXY.y >= camLotSz.y));
+            _14627 = any(bool2(qXY.x >= camLotSz.x, qXY.y >= camLotSz.y));
         }
         else
         {
-            _14465 = _14457;
+            _14627 = _14619;
         }
-        if (_14465)
+        if (_14627)
         {
             continue;
         }
         float2 qAt = qXY + ambient_frame.w.xx;
         int2 qCell = int2(floor(qAt));
-        bool _14480 = !clearFloor;
-        bool _14495;
-        if (_14480)
+        bool _14642 = !clearFloor;
+        bool _14657;
+        if (_14642)
         {
             int2 param_10 = qCell;
             int param_11 = levelRow;
             float2 param_12 = qAt - float2(qCell);
-            _14495 = effectiveRoomAt(param_10, param_11, param_12) != roomHere;
+            _14657 = effectiveRoomAt(param_10, param_11, param_12) != roomHere;
         }
         else
         {
-            _14495 = _14480;
+            _14657 = _14642;
         }
-        if (_14495)
+        if (_14657)
         {
             continue;
         }
@@ -4758,68 +4825,68 @@ float3 gatherRoomBounceGI(float3 here, float2 horizN, float2 nLotXY, float isVer
         acc += (b * wK);
         wSum += wK;
     }
-    float3 _14523;
+    float3 _14685;
     if (wSum > 0.00999999977648258209228515625f)
     {
-        _14523 = acc / wSum.xxx;
+        _14685 = acc / wSum.xxx;
     }
     else
     {
-        _14523 = 0.0f.xxx;
+        _14685 = 0.0f.xxx;
     }
-    return _14523;
+    return _14685;
 }
 
 float2 lotSource(float2 camera)
 {
     float2 size = ambient_drift.zw;
     int orientation = int(ambient_clouds.z + 0.5f);
-    float2 _2503;
+    float2 _2698;
     if (orientation == 1)
     {
-        _2503 = float2(camera.y, size.y - camera.x);
+        _2698 = float2(camera.y, size.y - camera.x);
     }
     else
     {
-        float2 _2517;
+        float2 _2712;
         if (orientation == 2)
         {
-            _2517 = size - camera;
+            _2712 = size - camera;
         }
         else
         {
-            float2 _2526;
+            float2 _2721;
             if (orientation == 3)
             {
-                _2526 = float2(size.x - camera.y, camera.x);
+                _2721 = float2(size.x - camera.y, camera.x);
             }
             else
             {
-                _2526 = camera;
+                _2721 = camera;
             }
-            _2517 = _2526;
+            _2712 = _2721;
         }
-        _2503 = _2517;
+        _2698 = _2712;
     }
-    return _2503;
+    return _2698;
 }
 
 bool pavedGround(float2 here)
 {
     float2 param = here;
     float2 lot = lotSource(param);
-    bool _10031 = any(bool2(lot.x < 1.0f.xx.x, lot.y < 1.0f.xx.y));
-    bool _10043;
-    if (!_10031)
+    bool _10193 = any(bool2(lot.x < 1.0f.xx.x, lot.y < 1.0f.xx.y));
+    bool _10205;
+    if (!_10193)
     {
-        float2 _10040 = ambient_drift.zw - 1.0f.xx;
-        _10043 = any(bool2(lot.x >= _10040.x, lot.y >= _10040.y));
+        float2 _10202 = ambient_drift.zw - 1.0f.xx;
+        _10205 = any(bool2(lot.x >= _10202.x, lot.y >= _10202.y));
     }
     else
     {
-        _10043 = _10031;
+        _10205 = _10193;
     }
-    if (_10043)
+    if (_10205)
     {
         float margin = ambient_drift.y;
         if (margin <= 0.0f)
@@ -4827,19 +4894,19 @@ bool pavedGround(float2 here)
             return false;
         }
         int2 at = int2(floor(lot + margin.xx));
-        bool _10063 = any(bool2(at.x < int2(0, 0).x, at.y < int2(0, 0).y));
-        bool _10074;
-        if (!_10063)
+        bool _10225 = any(bool2(at.x < int2(0, 0).x, at.y < int2(0, 0).y));
+        bool _10236;
+        if (!_10225)
         {
-            uint _10071_dummy_parameter;
-            int2 _10071 = int2(spvTextureSize(seasonalSurface, uint(0), _10071_dummy_parameter));
-            _10074 = any(bool2(at.x >= _10071.x, at.y >= _10071.y));
+            uint _10233_dummy_parameter;
+            int2 _10233 = int2(spvTextureSize(seasonalSurface, uint(0), _10233_dummy_parameter));
+            _10236 = any(bool2(at.x >= _10233.x, at.y >= _10233.y));
         }
         else
         {
-            _10074 = _10063;
+            _10236 = _10225;
         }
-        if (_10074)
+        if (_10236)
         {
             return false;
         }
@@ -4853,25 +4920,25 @@ bool pavedGround(float2 here)
     int param_2 = 2;
     int param_3 = 0;
     int floorBits = maskCatAt(param_1, param_2, param_3);
-    bool _10119 = (floorBits & 176) == 16;
-    bool _10129;
-    if (_10119)
+    bool _10281 = (floorBits & 176) == 16;
+    bool _10291;
+    if (_10281)
     {
         int param_4 = floorBits & 7;
         float2 param_5 = frac(at_1);
-        _10129 = inCellPart(param_4, param_5);
+        _10291 = inCellPart(param_4, param_5);
     }
     else
     {
-        _10129 = _10119;
+        _10291 = _10281;
     }
-    return _10129;
+    return _10291;
 }
 
 float2 windowSource(float3 glass, int room, int row)
 {
     float2 power = 0.0f.xx;
-    float2 _9631;
+    float2 _9793;
     for (int i = 0; i < 64; i++)
     {
         if (i >= int(ambient_lamp.x))
@@ -4887,20 +4954,20 @@ float2 windowSource(float3 glass, int room, int row)
         float2 at = pos.xy + ambient_frame.w.xx;
         int2 cell = int2(floor(at));
         float _distance = length(pos.xy - glass.xy);
-        bool _9580 = _distance >= 7.0f;
-        bool _9594;
-        if (!_9580)
+        bool _9742 = _distance >= 7.0f;
+        bool _9756;
+        if (!_9742)
         {
             int2 param_4 = cell;
             int param_5 = row;
             float2 param_6 = frac(at);
-            _9594 = effectiveRoomAt(param_4, param_5, param_6) != room;
+            _9756 = effectiveRoomAt(param_4, param_5, param_6) != room;
         }
         else
         {
-            _9594 = _9580;
+            _9756 = _9742;
         }
-        if (_9594)
+        if (_9756)
         {
             continue;
         }
@@ -4915,13 +4982,13 @@ float2 windowSource(float3 glass, int room, int row)
         float hit = abs(lamp.w) * (1.0f - smoothstep(0.5f, 7.0f, _distance));
         if (lamp.w < 0.0f)
         {
-            _9631 = float2(0.0f, hit);
+            _9793 = float2(0.0f, hit);
         }
         else
         {
-            _9631 = float2(hit, 0.0f);
+            _9793 = float2(hit, 0.0f);
         }
-        power += _9631;
+        power += _9793;
     }
     float total = power.x + power.y;
     return float2(1.0f - exp((-2.599999904632568359375f) * total), power.y / max(total, 9.9999997473787516355514526367188e-05f));
@@ -4938,8 +5005,8 @@ float windowVisibility(float3 here, float3 glass)
     float limit = 1.0f - (0.3499999940395355224609375f / span);
     float2 start = (here.xy + ambient_frame.w.xx) * ambient_frame.z;
     float2 delta = ray.xy * ambient_frame.z;
-    uint _9913_dummy_parameter;
-    float2 invSize = 1.0f.xx / float2(int2(spvTextureSize(heightMap, uint(0), _9913_dummy_parameter)));
+    uint _10075_dummy_parameter;
+    float2 invSize = 1.0f.xx / float2(int2(spvTextureSize(heightMap, uint(0), _10075_dummy_parameter)));
     int steps = int(ceil(limit * max(abs(delta.x), abs(delta.y))));
     float blocked = 0.0f;
     for (int i = 0; i < steps; i++)
@@ -4977,8 +5044,8 @@ float2 windowGroundLight(float3 here, bool reflectGround, inout float reflection
     float2 best = 0.0f.xx;
     float3 glass = 0.0f.xxx;
     float2 halfPane = 0.0f.xx;
-    uint _10161_dummy_parameter;
-    int2 size = int2(spvTextureSize(indoorMap, uint(0), _10161_dummy_parameter));
+    uint _10323_dummy_parameter;
+    int2 size = int2(spvTextureSize(indoorMap, uint(0), _10323_dummy_parameter));
     int2 param_3 = size;
     int bandH = indoorBandH(param_3);
     int2 param_4 = size;
@@ -4991,10 +5058,10 @@ float2 windowGroundLight(float3 here, bool reflectGround, inout float reflection
     int param_9 = bandH;
     int rows = indoorData(param_6, param_7, param_8, param_9).w;
     float2 normal;
-    float2 _10326;
-    float2 _10332;
+    float2 _10488;
+    float2 _10494;
     int room;
-    float2 _10398;
+    float2 _10560;
     while (rows != 0)
     {
         int y = (scan.y + firstbitlow(rows)) - 3;
@@ -5043,22 +5110,22 @@ float2 windowGroundLight(float3 here, bool reflectGround, inout float reflection
                     }
                     if (part == 1)
                     {
-                        _10326 = float2(-1.0f, 1.0f);
+                        _10488 = float2(-1.0f, 1.0f);
                     }
                     else
                     {
                         if (part == 2)
                         {
-                            _10332 = float2(1.0f, -1.0f);
+                            _10494 = float2(1.0f, -1.0f);
                         }
                         else
                         {
-                            bool2 _10338 = (part == 3).xx;
-                            _10332 = float2(_10338.x ? 1.0f.xx.x : (-1.0f).xx.x, _10338.y ? 1.0f.xx.y : (-1.0f).xx.y);
+                            bool2 _10500 = (part == 3).xx;
+                            _10494 = float2(_10500.x ? 1.0f.xx.x : (-1.0f).xx.x, _10500.y ? 1.0f.xx.y : (-1.0f).xx.y);
                         }
-                        _10326 = _10332;
+                        _10488 = _10494;
                     }
-                    normal = _10326 * 0.707107007503509521484375f;
+                    normal = _10488 * 0.707107007503509521484375f;
                     room = code >> 1;
                 }
                 else
@@ -5067,8 +5134,8 @@ float2 windowGroundLight(float3 here, bool reflectGround, inout float reflection
                     {
                         continue;
                     }
-                    bool2 _10359 = (axis == 0).xx;
-                    float2 stepDir = float2(_10359.x ? float2(1.0f, 0.0f).x : float2(0.0f, 1.0f).x, _10359.y ? float2(1.0f, 0.0f).y : float2(0.0f, 1.0f).y);
+                    bool2 _10521 = (axis == 0).xx;
+                    float2 stepDir = float2(_10521.x ? float2(1.0f, 0.0f).x : float2(0.0f, 1.0f).x, _10521.y ? float2(1.0f, 0.0f).y : float2(0.0f, 1.0f).y);
                     center -= (stepDir * 0.5f);
                     int4 param_21 = data;
                     float2 param_22 = 0.5f.xx - (stepDir * 0.4900000095367431640625f);
@@ -5083,13 +5150,13 @@ float2 windowGroundLight(float3 here, bool reflectGround, inout float reflection
                     }
                     if (a == 0)
                     {
-                        _10398 = stepDir;
+                        _10560 = stepDir;
                     }
                     else
                     {
-                        _10398 = -stepDir;
+                        _10560 = -stepDir;
                     }
-                    normal = _10398;
+                    normal = _10560;
                     room = max(a, b);
                 }
                 float depth = dot(at - center, normal);
@@ -5117,17 +5184,17 @@ float2 windowGroundLight(float3 here, bool reflectGround, inout float reflection
                     float blur = 0.180000007152557373046875f + (0.100000001490116119384765625f * travel);
                     mirror = (((1.0f - smoothstep(width - blur, width + blur, u)) * smoothstep(0.430000007152557373046875f, 0.9700000286102294921875f, h)) * (1.0f - smoothstep(1.87000000476837158203125f, 2.4300000667572021484375f, h))) * (1.0f - smoothstep(2.400000095367431640625f, 3.0f, depth));
                 }
-                bool _10546 = weight <= best.x;
-                bool _10552;
-                if (_10546)
+                bool _10708 = weight <= best.x;
+                bool _10714;
+                if (_10708)
                 {
-                    _10552 = mirror <= reflection;
+                    _10714 = mirror <= reflection;
                 }
                 else
                 {
-                    _10552 = _10546;
+                    _10714 = _10708;
                 }
-                if (_10552)
+                if (_10714)
                 {
                     continue;
                 }
@@ -5180,37 +5247,37 @@ bool nearWindow(int2 at, float2 u, int row, int2 size, int bandH, int stories)
     int param_4 = bandH;
     int param_5 = stories;
     int here = maskCatFast(param, param_1, param_2, param_3, param_4, param_5);
-    bool _1912 = u.x < 0.2199999988079071044921875f;
-    bool _1919;
-    if (_1912)
+    bool _1841 = u.x < 0.2199999988079071044921875f;
+    bool _1848;
+    if (_1841)
     {
-        _1919 = (here & 64) != 0;
+        _1848 = (here & 64) != 0;
     }
     else
     {
-        _1919 = _1912;
+        _1848 = _1841;
     }
-    if (_1919)
+    if (_1848)
     {
         return true;
     }
-    bool _1926 = u.y < 0.2199999988079071044921875f;
-    bool _1933;
-    if (_1926)
+    bool _1855 = u.y < 0.2199999988079071044921875f;
+    bool _1862;
+    if (_1855)
     {
-        _1933 = (here & 128) != 0;
+        _1862 = (here & 128) != 0;
     }
     else
     {
-        _1933 = _1926;
+        _1862 = _1855;
     }
-    if (_1933)
+    if (_1862)
     {
         return true;
     }
-    bool _1940 = u.x > 0.7799999713897705078125f;
-    bool _1959;
-    if (_1940)
+    bool _1869 = u.x > 0.7799999713897705078125f;
+    bool _1888;
+    if (_1869)
     {
         int2 param_6 = at + int2(1, 0);
         int param_7 = 4;
@@ -5218,19 +5285,19 @@ bool nearWindow(int2 at, float2 u, int row, int2 size, int bandH, int stories)
         int2 param_9 = size;
         int param_10 = bandH;
         int param_11 = stories;
-        _1959 = (maskCatFast(param_6, param_7, param_8, param_9, param_10, param_11) & 64) != 0;
+        _1888 = (maskCatFast(param_6, param_7, param_8, param_9, param_10, param_11) & 64) != 0;
     }
     else
     {
-        _1959 = _1940;
+        _1888 = _1869;
     }
-    if (_1959)
+    if (_1888)
     {
         return true;
     }
-    bool _1965 = u.y > 0.7799999713897705078125f;
-    bool _1984;
-    if (_1965)
+    bool _1894 = u.y > 0.7799999713897705078125f;
+    bool _1913;
+    if (_1894)
     {
         int2 param_12 = at + int2(0, 1);
         int param_13 = 4;
@@ -5238,27 +5305,27 @@ bool nearWindow(int2 at, float2 u, int row, int2 size, int bandH, int stories)
         int2 param_15 = size;
         int param_16 = bandH;
         int param_17 = stories;
-        _1984 = (maskCatFast(param_12, param_13, param_14, param_15, param_16, param_17) & 128) != 0;
+        _1913 = (maskCatFast(param_12, param_13, param_14, param_15, param_16, param_17) & 128) != 0;
     }
     else
     {
-        _1984 = _1965;
+        _1913 = _1894;
     }
-    if (_1984)
+    if (_1913)
     {
         return true;
     }
-    bool _1994 = abs(u.x - u.y) >= 0.2199999988079071044921875f;
-    bool _2005;
-    if (_1994)
+    bool _1923 = abs(u.x - u.y) >= 0.2199999988079071044921875f;
+    bool _1934;
+    if (_1923)
     {
-        _2005 = abs((u.x + u.y) - 1.0f) >= 0.2199999988079071044921875f;
+        _1934 = abs((u.x + u.y) - 1.0f) >= 0.2199999988079071044921875f;
     }
     else
     {
-        _2005 = _1994;
+        _1934 = _1923;
     }
-    if (_2005)
+    if (_1934)
     {
         return false;
     }
@@ -5287,8 +5354,8 @@ float windowRim(float3 here, int2 pixel, int2 limit)
 {
     float2 at = here.xy + ambient_frame.w.xx;
     int2 cell = int2(floor(at));
-    uint _9757_dummy_parameter;
-    int2 size = int2(spvTextureSize(indoorMap, uint(0), _9757_dummy_parameter));
+    uint _9919_dummy_parameter;
+    int2 size = int2(spvTextureSize(indoorMap, uint(0), _9919_dummy_parameter));
     int2 param = cell;
     float param_1 = here.z;
     float param_2 = ambient_contact.w;
@@ -5311,20 +5378,20 @@ float windowRim(float3 here, int2 pixel, int2 limit)
     int param_12 = row;
     float2 param_13 = frac(inner);
     int room = effectiveRoomAt(param_11, param_12, param_13);
-    bool _9809 = room == 0;
-    bool _9824;
-    if (!_9809)
+    bool _9971 = room == 0;
+    bool _9986;
+    if (!_9971)
     {
         int2 param_14 = int2(floor(outer));
         int param_15 = row;
         float2 param_16 = frac(outer);
-        _9824 = effectiveRoomAt(param_14, param_15, param_16) != 0;
+        _9986 = effectiveRoomAt(param_14, param_15, param_16) != 0;
     }
     else
     {
-        _9824 = _9809;
+        _9986 = _9971;
     }
-    if (_9824)
+    if (_9986)
     {
         return 0.0f;
     }
@@ -5352,71 +5419,71 @@ float architecturalExposure(float3 _point)
 {
     float2 size = ambient_drift.zw;
     int orientation = int(ambient_clouds.z + 0.5f);
-    float2 _2556;
+    float2 _2751;
     if (orientation == 1)
     {
-        _2556 = float2(_point.y, size.y - _point.x);
+        _2751 = float2(_point.y, size.y - _point.x);
     }
     else
     {
-        float2 _2570;
+        float2 _2765;
         if (orientation == 2)
         {
-            _2570 = size - _point.xy;
+            _2765 = size - _point.xy;
         }
         else
         {
-            float2 _2580;
+            float2 _2775;
             if (orientation == 3)
             {
-                _2580 = float2(size.x - _point.y, _point.x);
+                _2775 = float2(size.x - _point.y, _point.x);
             }
             else
             {
-                _2580 = _point.xy;
+                _2775 = _point.xy;
             }
-            _2570 = _2580;
+            _2765 = _2775;
         }
-        _2556 = _2570;
+        _2751 = _2765;
     }
-    float2 source = _2556;
-    bool _2600 = any(bool2(source.x < 0.0f.xx.x, source.y < 0.0f.xx.y));
-    bool _2608;
-    if (!_2600)
+    float2 source = _2751;
+    bool _2795 = any(bool2(source.x < 0.0f.xx.x, source.y < 0.0f.xx.y));
+    bool _2803;
+    if (!_2795)
     {
-        _2608 = any(bool2(source.x >= size.x, source.y >= size.y));
+        _2803 = any(bool2(source.x >= size.x, source.y >= size.y));
     }
     else
     {
-        _2608 = _2600;
+        _2803 = _2795;
     }
-    if (_2608)
+    if (_2803)
     {
         return 1.0f;
     }
-    uint _2616_dummy_parameter;
-    int2 mapSize = int2(spvTextureSize(overheadMap, uint(0), _2616_dummy_parameter));
-    bool _2623 = mapSize.y >= (mapSize.x * 2);
-    bool _2629;
-    if (_2623)
+    uint _2811_dummy_parameter;
+    int2 mapSize = int2(spvTextureSize(overheadMap, uint(0), _2811_dummy_parameter));
+    bool _2818 = mapSize.y >= (mapSize.x * 2);
+    bool _2824;
+    if (_2818)
     {
-        _2629 = mapSize.x > 1;
+        _2824 = mapSize.x > 1;
     }
     else
     {
-        _2629 = _2623;
+        _2824 = _2818;
     }
-    bool hasBand1 = _2629;
-    int2 _2632;
+    bool hasBand1 = _2824;
+    int2 _2827;
     if (hasBand1)
     {
-        _2632 = int2(mapSize.x, mapSize.x);
+        _2827 = int2(mapSize.x, mapSize.x);
     }
     else
     {
-        _2632 = mapSize;
+        _2827 = mapSize;
     }
-    int2 baseSize = _2632;
+    int2 baseSize = _2827;
     float2 texelsPerTile = float2(baseSize) / max(size, 1.0f.xx);
     int2 at = int2(floor(source * texelsPerTile));
     if (any(bool2(at.x >= baseSize.x, at.y >= baseSize.y)))
@@ -5493,17 +5560,17 @@ bool isRainRoofPixel(float2 pixel, float3 p0, float3 here, float3 nSurf)
         float2 pT = clamp(pixel + (dir * rP), 0.5f.xx, maxPx);
         float2 pL = clamp((pixel + (dir * rP)) + (perp * wP), 0.5f.xx, maxPx);
         float2 pR = clamp((pixel + (dir * rP)) - (perp * wP), 0.5f.xx, maxPx);
-        bool _10888 = length(pT - pixel) < (0.699999988079071044921875f * rP);
-        bool _10899;
-        if (!_10888)
+        bool _11050 = length(pT - pixel) < (0.699999988079071044921875f * rP);
+        bool _11061;
+        if (!_11050)
         {
-            _10899 = length(pL - pR) < (0.75f * wP);
+            _11061 = length(pL - pR) < (0.75f * wP);
         }
         else
         {
-            _10899 = _10888;
+            _11061 = _11050;
         }
-        if (_10899)
+        if (_11061)
         {
             continue;
         }
@@ -5517,98 +5584,98 @@ bool isRainRoofPixel(float2 pixel, float3 p0, float3 here, float3 nSurf)
         float4 qL = positionAt(param_6);
         float2 param_7 = pR;
         float4 qR = positionAt(param_7);
-        bool _10925 = qML.w < 0.25f;
-        bool _10936;
-        if (_10925)
+        bool _11087 = qML.w < 0.25f;
+        bool _11098;
+        if (_11087)
         {
-            _10936 = abs(qML.z - p0.z) < 14.0f;
+            _11098 = abs(qML.z - p0.z) < 14.0f;
         }
         else
         {
-            _10936 = _10925;
+            _11098 = _11087;
         }
-        bool _10942;
-        if (_10936)
+        bool _11104;
+        if (_11098)
         {
-            _10942 = qMR.w < 0.25f;
+            _11104 = qMR.w < 0.25f;
         }
         else
         {
-            _10942 = _10936;
+            _11104 = _11098;
         }
-        bool _10952;
-        if (_10942)
+        bool _11114;
+        if (_11104)
         {
-            _10952 = abs(qMR.z - p0.z) < 14.0f;
+            _11114 = abs(qMR.z - p0.z) < 14.0f;
         }
         else
         {
-            _10952 = _10942;
+            _11114 = _11104;
         }
-        bool _10958;
-        if (_10952)
+        bool _11120;
+        if (_11114)
         {
-            _10958 = qT.w < 0.25f;
+            _11120 = qT.w < 0.25f;
         }
         else
         {
-            _10958 = _10952;
+            _11120 = _11114;
         }
-        bool _10969;
-        if (_10958)
+        bool _11131;
+        if (_11120)
         {
-            _10969 = abs(qT.z - p0.z) < 22.0f;
+            _11131 = abs(qT.z - p0.z) < 22.0f;
         }
         else
         {
-            _10969 = _10958;
+            _11131 = _11120;
         }
-        bool _10975;
-        if (_10969)
+        bool _11137;
+        if (_11131)
         {
-            _10975 = qL.w < 0.25f;
+            _11137 = qL.w < 0.25f;
         }
         else
         {
-            _10975 = _10969;
+            _11137 = _11131;
         }
-        bool _10985;
-        if (_10975)
+        bool _11147;
+        if (_11137)
         {
-            _10985 = abs(qL.z - p0.z) < 22.0f;
+            _11147 = abs(qL.z - p0.z) < 22.0f;
         }
         else
         {
-            _10985 = _10975;
+            _11147 = _11137;
         }
-        bool _10991;
-        if (_10985)
+        bool _11153;
+        if (_11147)
         {
-            _10991 = qR.w < 0.25f;
+            _11153 = qR.w < 0.25f;
         }
         else
         {
-            _10991 = _10985;
+            _11153 = _11147;
         }
-        bool _11001;
-        if (_10991)
+        bool _11163;
+        if (_11153)
         {
-            _11001 = abs(qR.z - p0.z) < 22.0f;
+            _11163 = abs(qR.z - p0.z) < 22.0f;
         }
         else
         {
-            _11001 = _10991;
+            _11163 = _11153;
         }
-        bool _11012;
-        if (_11001)
+        bool _11174;
+        if (_11163)
         {
-            _11012 = abs(qL.z - qR.z) < 7.5f;
+            _11174 = abs(qL.z - qR.z) < 7.5f;
         }
         else
         {
-            _11012 = _11001;
+            _11174 = _11163;
         }
-        if (_11012)
+        if (_11174)
         {
             float3 cr = cross(qL.xyz - p0, qR.xyz - p0);
             float crLen = length(cr);
@@ -5620,26 +5687,26 @@ bool isRainRoofPixel(float2 pixel, float3 p0, float3 here, float3 nSurf)
                     nW = -nW;
                 }
                 float wFacing = dot(nW, float3(0.0f, -0.866025388240814208984375f, 0.5f));
-                bool _11051 = (wFacing > 0.319999992847442626953125f) && (wFacing < 0.89999997615814208984375f);
-                bool _11057;
-                if (_11051)
+                bool _11213 = (wFacing > 0.319999992847442626953125f) && (wFacing < 0.89999997615814208984375f);
+                bool _11219;
+                if (_11213)
                 {
-                    _11057 = nW.z > 0.3499999940395355224609375f;
+                    _11219 = nW.z > 0.3499999940395355224609375f;
                 }
                 else
                 {
-                    _11057 = _11051;
+                    _11219 = _11213;
                 }
-                bool _11064;
-                if (_11057)
+                bool _11226;
+                if (_11219)
                 {
-                    _11064 = abs(nW.x) > 0.1500000059604644775390625f;
+                    _11226 = abs(nW.x) > 0.1500000059604644775390625f;
                 }
                 else
                 {
-                    _11064 = _11057;
+                    _11226 = _11219;
                 }
-                if (_11064)
+                if (_11226)
                 {
                     float errML = abs(dot(qML.xyz - p0, nW)) / nW.z;
                     float errMR = abs(dot(qMR.xyz - p0, nW)) / nW.z;
@@ -5666,89 +5733,89 @@ bool isRainRoofPixel(float2 pixel, float3 p0, float3 here, float3 nSurf)
             float2 pT_1 = pixel + (dir_1 * rF);
             float2 pL_1 = (pixel + (dir_1 * rF)) + (perp_1 * wF);
             float2 pR_1 = (pixel + (dir_1 * rF)) - (perp_1 * wF);
-            bool _11205 = any(bool2(pML_1.x < 0.5f.xx.x, pML_1.y < 0.5f.xx.y));
-            bool _11213;
-            if (!_11205)
+            bool _11367 = any(bool2(pML_1.x < 0.5f.xx.x, pML_1.y < 0.5f.xx.y));
+            bool _11375;
+            if (!_11367)
             {
-                _11213 = any(bool2(pML_1.x > maxPx.x, pML_1.y > maxPx.y));
+                _11375 = any(bool2(pML_1.x > maxPx.x, pML_1.y > maxPx.y));
             }
             else
             {
-                _11213 = _11205;
+                _11375 = _11367;
             }
-            bool _11220;
-            if (!_11213)
+            bool _11382;
+            if (!_11375)
             {
-                _11220 = any(bool2(pMR_1.x < 0.5f.xx.x, pMR_1.y < 0.5f.xx.y));
+                _11382 = any(bool2(pMR_1.x < 0.5f.xx.x, pMR_1.y < 0.5f.xx.y));
             }
             else
             {
-                _11220 = _11213;
+                _11382 = _11375;
             }
-            bool _11228;
-            if (!_11220)
+            bool _11390;
+            if (!_11382)
             {
-                _11228 = any(bool2(pMR_1.x > maxPx.x, pMR_1.y > maxPx.y));
+                _11390 = any(bool2(pMR_1.x > maxPx.x, pMR_1.y > maxPx.y));
             }
             else
             {
-                _11228 = _11220;
+                _11390 = _11382;
             }
-            bool _11235;
-            if (!_11228)
+            bool _11397;
+            if (!_11390)
             {
-                _11235 = any(bool2(pT_1.x < 0.5f.xx.x, pT_1.y < 0.5f.xx.y));
+                _11397 = any(bool2(pT_1.x < 0.5f.xx.x, pT_1.y < 0.5f.xx.y));
             }
             else
             {
-                _11235 = _11228;
+                _11397 = _11390;
             }
-            bool _11243;
-            if (!_11235)
+            bool _11405;
+            if (!_11397)
             {
-                _11243 = any(bool2(pT_1.x > maxPx.x, pT_1.y > maxPx.y));
+                _11405 = any(bool2(pT_1.x > maxPx.x, pT_1.y > maxPx.y));
             }
             else
             {
-                _11243 = _11235;
+                _11405 = _11397;
             }
-            bool _11250;
-            if (!_11243)
+            bool _11412;
+            if (!_11405)
             {
-                _11250 = any(bool2(pL_1.x < 0.5f.xx.x, pL_1.y < 0.5f.xx.y));
+                _11412 = any(bool2(pL_1.x < 0.5f.xx.x, pL_1.y < 0.5f.xx.y));
             }
             else
             {
-                _11250 = _11243;
+                _11412 = _11405;
             }
-            bool _11258;
-            if (!_11250)
+            bool _11420;
+            if (!_11412)
             {
-                _11258 = any(bool2(pL_1.x > maxPx.x, pL_1.y > maxPx.y));
+                _11420 = any(bool2(pL_1.x > maxPx.x, pL_1.y > maxPx.y));
             }
             else
             {
-                _11258 = _11250;
+                _11420 = _11412;
             }
-            bool _11265;
-            if (!_11258)
+            bool _11427;
+            if (!_11420)
             {
-                _11265 = any(bool2(pR_1.x < 0.5f.xx.x, pR_1.y < 0.5f.xx.y));
+                _11427 = any(bool2(pR_1.x < 0.5f.xx.x, pR_1.y < 0.5f.xx.y));
             }
             else
             {
-                _11265 = _11258;
+                _11427 = _11420;
             }
-            bool _11273;
-            if (!_11265)
+            bool _11435;
+            if (!_11427)
             {
-                _11273 = any(bool2(pR_1.x > maxPx.x, pR_1.y > maxPx.y));
+                _11435 = any(bool2(pR_1.x > maxPx.x, pR_1.y > maxPx.y));
             }
             else
             {
-                _11273 = _11265;
+                _11435 = _11427;
             }
-            if (_11273)
+            if (_11435)
             {
                 continue;
             }
@@ -5762,98 +5829,98 @@ bool isRainRoofPixel(float2 pixel, float3 p0, float3 here, float3 nSurf)
             float4 qL_1 = positionAt(param_11);
             float2 param_12 = pR_1;
             float4 qR_1 = positionAt(param_12);
-            bool _11299 = qML_1.w < 0.25f;
-            bool _11310;
-            if (_11299)
+            bool _11461 = qML_1.w < 0.25f;
+            bool _11472;
+            if (_11461)
             {
-                _11310 = abs(qML_1.z - p0.z) < 28.0f;
+                _11472 = abs(qML_1.z - p0.z) < 28.0f;
             }
             else
             {
-                _11310 = _11299;
+                _11472 = _11461;
             }
-            bool _11316;
-            if (_11310)
+            bool _11478;
+            if (_11472)
             {
-                _11316 = qMR_1.w < 0.25f;
+                _11478 = qMR_1.w < 0.25f;
             }
             else
             {
-                _11316 = _11310;
+                _11478 = _11472;
             }
-            bool _11326;
-            if (_11316)
+            bool _11488;
+            if (_11478)
             {
-                _11326 = abs(qMR_1.z - p0.z) < 28.0f;
+                _11488 = abs(qMR_1.z - p0.z) < 28.0f;
             }
             else
             {
-                _11326 = _11316;
+                _11488 = _11478;
             }
-            bool _11332;
-            if (_11326)
+            bool _11494;
+            if (_11488)
             {
-                _11332 = qT_1.w < 0.25f;
+                _11494 = qT_1.w < 0.25f;
             }
             else
             {
-                _11332 = _11326;
+                _11494 = _11488;
             }
-            bool _11343;
-            if (_11332)
+            bool _11505;
+            if (_11494)
             {
-                _11343 = abs(qT_1.z - p0.z) < 48.0f;
+                _11505 = abs(qT_1.z - p0.z) < 48.0f;
             }
             else
             {
-                _11343 = _11332;
+                _11505 = _11494;
             }
-            bool _11349;
-            if (_11343)
+            bool _11511;
+            if (_11505)
             {
-                _11349 = qL_1.w < 0.25f;
+                _11511 = qL_1.w < 0.25f;
             }
             else
             {
-                _11349 = _11343;
+                _11511 = _11505;
             }
-            bool _11359;
-            if (_11349)
+            bool _11521;
+            if (_11511)
             {
-                _11359 = abs(qL_1.z - p0.z) < 48.0f;
+                _11521 = abs(qL_1.z - p0.z) < 48.0f;
             }
             else
             {
-                _11359 = _11349;
+                _11521 = _11511;
             }
-            bool _11365;
-            if (_11359)
+            bool _11527;
+            if (_11521)
             {
-                _11365 = qR_1.w < 0.25f;
+                _11527 = qR_1.w < 0.25f;
             }
             else
             {
-                _11365 = _11359;
+                _11527 = _11521;
             }
-            bool _11375;
-            if (_11365)
+            bool _11537;
+            if (_11527)
             {
-                _11375 = abs(qR_1.z - p0.z) < 48.0f;
+                _11537 = abs(qR_1.z - p0.z) < 48.0f;
             }
             else
             {
-                _11375 = _11365;
+                _11537 = _11527;
             }
-            bool _11385;
-            if (_11375)
+            bool _11547;
+            if (_11537)
             {
-                _11385 = abs(qL_1.z - qR_1.z) < 20.0f;
+                _11547 = abs(qL_1.z - qR_1.z) < 20.0f;
             }
             else
             {
-                _11385 = _11375;
+                _11547 = _11537;
             }
-            if (_11385)
+            if (_11547)
             {
                 float3 cr_1 = cross(qL_1.xyz - p0, qR_1.xyz - p0);
                 float crLen_1 = length(cr_1);
@@ -5865,17 +5932,17 @@ bool isRainRoofPixel(float2 pixel, float3 p0, float3 here, float3 nSurf)
                         nW_1 = -nW_1;
                     }
                     float wFacing_1 = dot(nW_1, float3(0.0f, -0.866025388240814208984375f, 0.5f));
-                    bool _11421 = wFacing_1 >= 0.920000016689300537109375f;
-                    bool _11427;
-                    if (_11421)
+                    bool _11583 = wFacing_1 >= 0.920000016689300537109375f;
+                    bool _11589;
+                    if (_11583)
                     {
-                        _11427 = nW_1.z > 0.3499999940395355224609375f;
+                        _11589 = nW_1.z > 0.3499999940395355224609375f;
                     }
                     else
                     {
-                        _11427 = _11421;
+                        _11589 = _11583;
                     }
-                    if (_11427)
+                    if (_11589)
                     {
                         float errML_1 = abs(dot(qML_1.xyz - p0, nW_1)) / nW_1.z;
                         float errMR_1 = abs(dot(qMR_1.xyz - p0, nW_1)) / nW_1.z;
@@ -5991,8 +6058,8 @@ float windowShaft(float3 here, float floorZ, int row)
     }
     float2 projection = shadowProjection();
     float2 start = gl_FragCoord.xy - (projection * z);
-    uint _4699_dummy_parameter;
-    float2 size = float2(int2(spvTextureSize(sunShadowMap, uint(0), _4699_dummy_parameter)));
+    uint _4893_dummy_parameter;
+    float2 size = float2(int2(spvTextureSize(sunShadowMap, uint(0), _4893_dummy_parameter)));
     float2 at = here.xy + ambient_frame.w.xx;
     int2 param = int2(floor(at));
     int param_1 = row;
@@ -6015,18 +6082,18 @@ float windowShaft(float3 here, float floorZ, int row)
             break;
         }
         float2 tap = start - (projection * rise);
-        bool _4770 = any(bool2(tap.x < 0.5f.xx.x, tap.y < 0.5f.xx.y));
-        bool _4780;
-        if (!_4770)
+        bool _4964 = any(bool2(tap.x < 0.5f.xx.x, tap.y < 0.5f.xx.y));
+        bool _4974;
+        if (!_4964)
         {
-            float2 _4777 = size - 0.5f.xx;
-            _4780 = any(bool2(tap.x > _4777.x, tap.y > _4777.y));
+            float2 _4971 = size - 0.5f.xx;
+            _4974 = any(bool2(tap.x > _4971.x, tap.y > _4971.y));
         }
         else
         {
-            _4780 = _4770;
+            _4974 = _4964;
         }
-        if (_4780)
+        if (_4974)
         {
             break;
         }
@@ -6038,30 +6105,30 @@ float windowShaft(float3 here, float floorZ, int row)
 
 void frag_main()
 {
-    float _14538;
+    float _14700;
     if (ambient_extent.w > 0.5f)
     {
-        _14538 = ambient_extent.w;
+        _14700 = ambient_extent.w;
     }
     else
     {
-        _14538 = 1.0f;
+        _14700 = 1.0f;
     }
-    float ambScale = _14538;
+    float ambScale = _14700;
     float2 param = floor(gl_FragCoord.xy);
     float param_1 = ambScale;
     float2 rawPx = termPixel(param, param_1);
-    bool _14559 = rawPx.x >= (ambient_extent.x + ambScale);
-    bool _14570;
-    if (!_14559)
+    bool _14721 = rawPx.x >= (ambient_extent.x + ambScale);
+    bool _14732;
+    if (!_14721)
     {
-        _14570 = rawPx.y >= (ambient_extent.y + ambScale);
+        _14732 = rawPx.y >= (ambient_extent.y + ambScale);
     }
     else
     {
-        _14570 = _14559;
+        _14732 = _14721;
     }
-    if (_14570)
+    if (_14732)
     {
         color = float4(0.5f, 0.5f, 0.5f, 1.0f);
         return;
@@ -6077,27 +6144,27 @@ void frag_main()
         return;
     }
     float scale = ambient_view.z;
-    bool _14612 = ambient_drift.y <= 0.0f;
-    bool _14620;
-    if (_14612)
+    bool _14774 = ambient_drift.y <= 0.0f;
+    bool _14782;
+    if (_14774)
     {
-        uint _14617_dummy_parameter;
-        _14620 = int2(spvTextureSize(seasonalSurface, uint(0), _14617_dummy_parameter)).x > 1;
+        uint _14779_dummy_parameter;
+        _14782 = int2(spvTextureSize(seasonalSurface, uint(0), _14779_dummy_parameter)).x > 1;
     }
     else
     {
-        _14620 = _14612;
+        _14782 = _14774;
     }
-    float4 _14621;
-    if (_14620)
+    float4 _14783;
+    if (_14782)
     {
-        _14621 = seasonalSurface.Load(int3(fullPx, 0));
+        _14783 = seasonalSurface.Load(int3(fullPx, 0));
     }
     else
     {
-        _14621 = 0.0f.xxxx;
+        _14783 = 0.0f.xxxx;
     }
-    float4 lift = _14621;
+    float4 lift = _14783;
     bool onSnow = lift.z > 0.5f;
     float4 built = builtSurfaceMap.Load(int3(fullPx, 0));
     int kind = int((built.w * 4.0f) + 0.5f);
@@ -6106,34 +6173,34 @@ void frag_main()
     int param_5 = kind;
     bool param_6 = onSnow;
     float4 param_7 = centre;
-    float _14657 = receiverDepth(param_3, param_4, param_5, param_6, param_7);
+    float _14819 = receiverDepth(param_3, param_4, param_5, param_6, param_7);
     centre = param_7;
-    float closedCentreDepth = _14657;
+    float closedCentreDepth = _14819;
     int builtKind = ((centre.w < 0.25f) && (!onSnow)) ? kind : 0;
     float3 p = centre.xyz;
     float3 pSmooth = p;
     bool hasVertGrad = true;
-    bool _14677 = centre.w < 0.25f;
-    bool _14686;
-    if (_14677)
+    bool _14839 = centre.w < 0.25f;
+    bool _14848;
+    if (_14839)
     {
-        uint _14683_dummy_parameter;
-        _14686 = int2(spvTextureSize(simMaskMap, uint(0), _14683_dummy_parameter)).x > 1;
+        uint _14845_dummy_parameter;
+        _14848 = int2(spvTextureSize(simMaskMap, uint(0), _14845_dummy_parameter)).x > 1;
     }
     else
     {
-        _14686 = _14677;
+        _14848 = _14839;
     }
-    float4 _14687;
-    if (_14686)
+    float4 _14849;
+    if (_14848)
     {
-        _14687 = simMaskMap.Load(int3(fullPx, 0));
+        _14849 = simMaskMap.Load(int3(fullPx, 0));
     }
     else
     {
-        _14687 = 0.0f.xxxx;
+        _14849 = 0.0f.xxxx;
     }
-    float4 sim = _14687;
+    float4 sim = _14849;
     float onAvatarMask = sim.x;
     float3 nSurf;
     float3 normal;
@@ -6157,16 +6224,16 @@ void frag_main()
         else
         {
             bool isSprite = centre.w < 0.25f;
-            float _14750;
+            float _14912;
             if (isSprite)
             {
-                _14750 = clamp(2.599999904632568359375f * scale, max(2.599999904632568359375f, ambScale * 1.35000002384185791015625f), max(5.5f, 2.599999904632568359375f * scale));
+                _14912 = clamp(2.599999904632568359375f * scale, max(2.599999904632568359375f, ambScale * 1.35000002384185791015625f), max(5.5f, 2.599999904632568359375f * scale));
             }
             else
             {
-                _14750 = clamp(1.75f * scale, max(1.75f, ambScale), max(4.0f, 1.75f * scale));
+                _14912 = clamp(1.75f * scale, max(1.75f, ambScale), max(4.0f, 1.75f * scale));
             }
-            float _step = _14750;
+            float _step = _14912;
             float maxCont = max(3.5f, (1.35000002384185791015625f * _step) / max(scale, 0.25f));
             float2 param_9 = pixel - float2(_step, 0.0f);
             float4 leftP = positionAt(param_9);
@@ -6180,352 +6247,352 @@ void frag_main()
             float3 right = rightP.xyz;
             float3 up = upP.xyz;
             float3 down = downP.xyz;
-            bool _14824 = leftP.w < 0.75f;
-            bool _14832;
-            if (_14824)
+            bool _14986 = leftP.w < 0.75f;
+            bool _14994;
+            if (_14986)
             {
-                _14832 = (leftP.w < 0.25f) == isSprite;
+                _14994 = (leftP.w < 0.25f) == isSprite;
             }
             else
             {
-                _14832 = _14824;
+                _14994 = _14986;
             }
-            bool _14843;
-            if (_14832)
+            bool _15005;
+            if (_14994)
             {
-                _14843 = abs(p.z - left.z) < maxCont;
+                _15005 = abs(p.z - left.z) < maxCont;
             }
             else
             {
-                _14843 = _14832;
+                _15005 = _14994;
             }
-            bool lOk = _14843;
-            bool _14847 = rightP.w < 0.75f;
-            bool _14855;
-            if (_14847)
+            bool lOk = _15005;
+            bool _15009 = rightP.w < 0.75f;
+            bool _15017;
+            if (_15009)
             {
-                _14855 = (rightP.w < 0.25f) == isSprite;
+                _15017 = (rightP.w < 0.25f) == isSprite;
             }
             else
             {
-                _14855 = _14847;
+                _15017 = _15009;
             }
-            bool _14866;
-            if (_14855)
+            bool _15028;
+            if (_15017)
             {
-                _14866 = abs(right.z - p.z) < maxCont;
+                _15028 = abs(right.z - p.z) < maxCont;
             }
             else
             {
-                _14866 = _14855;
+                _15028 = _15017;
             }
-            bool rOk = _14866;
-            bool _14870 = upP.w < 0.75f;
-            bool _14878;
-            if (_14870)
+            bool rOk = _15028;
+            bool _15032 = upP.w < 0.75f;
+            bool _15040;
+            if (_15032)
             {
-                _14878 = (upP.w < 0.25f) == isSprite;
+                _15040 = (upP.w < 0.25f) == isSprite;
             }
             else
             {
-                _14878 = _14870;
+                _15040 = _15032;
             }
-            bool _14889;
-            if (_14878)
+            bool _15051;
+            if (_15040)
             {
-                _14889 = abs(p.z - up.z) < maxCont;
+                _15051 = abs(p.z - up.z) < maxCont;
             }
             else
             {
-                _14889 = _14878;
+                _15051 = _15040;
             }
-            bool uOk = _14889;
-            bool _14893 = downP.w < 0.75f;
-            bool _14901;
-            if (_14893)
+            bool uOk = _15051;
+            bool _15055 = downP.w < 0.75f;
+            bool _15063;
+            if (_15055)
             {
-                _14901 = (downP.w < 0.25f) == isSprite;
+                _15063 = (downP.w < 0.25f) == isSprite;
             }
             else
             {
-                _14901 = _14893;
+                _15063 = _15055;
             }
-            bool _14912;
-            if (_14901)
+            bool _15074;
+            if (_15063)
             {
-                _14912 = abs(down.z - p.z) < maxCont;
+                _15074 = abs(down.z - p.z) < maxCont;
             }
             else
             {
-                _14912 = _14901;
+                _15074 = _15063;
             }
-            bool dOk = _14912;
+            bool dOk = _15074;
             float creaseTol = max(2.2000000476837158203125f, (0.550000011920928955078125f * _step) / max(scale, 0.25f));
             float dLx = p.z - left.z;
             float dRx = right.z - p.z;
             float dUy = p.z - up.z;
             float dDy = down.z - p.z;
-            bool _14948 = lOk && rOk;
-            bool _14957;
-            if (_14948)
+            bool _15110 = lOk && rOk;
+            bool _15119;
+            if (_15110)
             {
-                _14957 = abs(dRx - dLx) < creaseTol;
+                _15119 = abs(dRx - dLx) < creaseTol;
             }
             else
             {
-                _14957 = _14948;
+                _15119 = _15110;
             }
-            bool _14964;
-            if (_14957)
+            bool _15126;
+            if (_15119)
             {
-                _14964 = (dRx * dLx) >= (-0.0500000007450580596923828125f);
+                _15126 = (dRx * dLx) >= (-0.0500000007450580596923828125f);
             }
             else
             {
-                _14964 = _14957;
+                _15126 = _15119;
             }
-            bool xSmooth = _14964;
-            bool _14968 = uOk && dOk;
-            bool _14977;
-            if (_14968)
+            bool xSmooth = _15126;
+            bool _15130 = uOk && dOk;
+            bool _15139;
+            if (_15130)
             {
-                _14977 = abs(dDy - dUy) < creaseTol;
+                _15139 = abs(dDy - dUy) < creaseTol;
             }
             else
             {
-                _14977 = _14968;
+                _15139 = _15130;
             }
-            bool _14984;
-            if (_14977)
+            bool _15146;
+            if (_15139)
             {
-                _14984 = (dDy * dUy) >= (-0.0500000007450580596923828125f);
+                _15146 = (dDy * dUy) >= (-0.0500000007450580596923828125f);
             }
             else
             {
-                _14984 = _14977;
+                _15146 = _15139;
             }
-            bool ySmooth = _14984;
+            bool ySmooth = _15146;
             float dxSpan = _step;
             float dySpan = _step;
-            float3 _14991;
+            float3 _15153;
             if (xSmooth)
             {
-                _14991 = (right - left) * 0.5f;
+                _15153 = (right - left) * 0.5f;
             }
             else
             {
-                float3 _15000;
+                float3 _15162;
                 if (lOk)
                 {
-                    _15000 = p - left;
+                    _15162 = p - left;
                 }
                 else
                 {
-                    float3 _15008;
+                    float3 _15170;
                     if (rOk)
                     {
-                        _15008 = right - p;
+                        _15170 = right - p;
                     }
                     else
                     {
-                        _15008 = float3(_step / max(scale, 0.25f), 0.0f, 0.0f);
+                        _15170 = float3(_step / max(scale, 0.25f), 0.0f, 0.0f);
                     }
-                    _15000 = _15008;
+                    _15162 = _15170;
                 }
-                _14991 = _15000;
+                _15153 = _15162;
             }
-            float3 dx = _14991;
-            float3 _15025;
+            float3 dx = _15153;
+            float3 _15187;
             if (ySmooth)
             {
-                _15025 = (down - up) * 0.5f;
+                _15187 = (down - up) * 0.5f;
             }
             else
             {
-                float3 _15034;
+                float3 _15196;
                 if (uOk)
                 {
-                    _15034 = p - up;
+                    _15196 = p - up;
                 }
                 else
                 {
-                    float3 _15042;
+                    float3 _15204;
                     if (dOk)
                     {
-                        _15042 = down - p;
+                        _15204 = down - p;
                     }
                     else
                     {
-                        _15042 = float3(0.0f, _step / max(scale, 0.25f), 0.0f);
+                        _15204 = float3(0.0f, _step / max(scale, 0.25f), 0.0f);
                     }
-                    _15034 = _15042;
+                    _15196 = _15204;
                 }
-                _15025 = _15034;
+                _15187 = _15196;
             }
-            float3 dy = _15025;
+            float3 dy = _15187;
             float fineStep = max(1.0f, ambScale);
-            bool _15064 = (!lOk) && (!rOk);
-            bool _15071;
-            if (_15064)
+            bool _15226 = (!lOk) && (!rOk);
+            bool _15233;
+            if (_15226)
             {
-                _15071 = _step > (fineStep + 0.5f);
+                _15233 = _step > (fineStep + 0.5f);
             }
             else
             {
-                _15071 = _15064;
+                _15233 = _15226;
             }
-            if (_15071)
+            if (_15233)
             {
                 float fineMaxCont = max(1.7999999523162841796875f, (1.35000002384185791015625f * fineStep) / max(scale, 0.25f));
                 float2 param_13 = pixel - float2(fineStep, 0.0f);
                 float4 lfP = positionAt(param_13);
                 float2 param_14 = pixel + float2(fineStep, 0.0f);
                 float4 rfP = positionAt(param_14);
-                bool _15099 = lfP.w < 0.75f;
-                bool _15107;
-                if (_15099)
+                bool _15261 = lfP.w < 0.75f;
+                bool _15269;
+                if (_15261)
                 {
-                    _15107 = (lfP.w < 0.25f) == isSprite;
+                    _15269 = (lfP.w < 0.25f) == isSprite;
                 }
                 else
                 {
-                    _15107 = _15099;
+                    _15269 = _15261;
                 }
-                bool _15118;
-                if (_15107)
+                bool _15280;
+                if (_15269)
                 {
-                    _15118 = abs(p.z - lfP.z) < fineMaxCont;
+                    _15280 = abs(p.z - lfP.z) < fineMaxCont;
                 }
                 else
                 {
-                    _15118 = _15107;
+                    _15280 = _15269;
                 }
-                bool lfOk = _15118;
-                bool _15122 = rfP.w < 0.75f;
-                bool _15130;
-                if (_15122)
+                bool lfOk = _15280;
+                bool _15284 = rfP.w < 0.75f;
+                bool _15292;
+                if (_15284)
                 {
-                    _15130 = (rfP.w < 0.25f) == isSprite;
+                    _15292 = (rfP.w < 0.25f) == isSprite;
                 }
                 else
                 {
-                    _15130 = _15122;
+                    _15292 = _15284;
                 }
-                bool _15141;
-                if (_15130)
+                bool _15303;
+                if (_15292)
                 {
-                    _15141 = abs(rfP.z - p.z) < fineMaxCont;
+                    _15303 = abs(rfP.z - p.z) < fineMaxCont;
                 }
                 else
                 {
-                    _15141 = _15130;
+                    _15303 = _15292;
                 }
-                bool rfOk = _15141;
+                bool rfOk = _15303;
                 if (lfOk || rfOk)
                 {
                     dxSpan = fineStep;
-                    float3 _15151;
+                    float3 _15313;
                     if (lfOk && rfOk)
                     {
-                        _15151 = (rfP.xyz - lfP.xyz) * 0.5f;
+                        _15313 = (rfP.xyz - lfP.xyz) * 0.5f;
                     }
                     else
                     {
-                        float3 _15162;
+                        float3 _15324;
                         if (lfOk)
                         {
-                            _15162 = p - lfP.xyz;
+                            _15324 = p - lfP.xyz;
                         }
                         else
                         {
-                            _15162 = rfP.xyz - p;
+                            _15324 = rfP.xyz - p;
                         }
-                        _15151 = _15162;
+                        _15313 = _15324;
                     }
-                    dx = _15151;
+                    dx = _15313;
                 }
             }
             hasVertGrad = uOk || dOk;
-            bool _15183 = (!uOk) && (!dOk);
-            bool _15190;
-            if (_15183)
+            bool _15345 = (!uOk) && (!dOk);
+            bool _15352;
+            if (_15345)
             {
-                _15190 = _step > (fineStep + 0.5f);
+                _15352 = _step > (fineStep + 0.5f);
             }
             else
             {
-                _15190 = _15183;
+                _15352 = _15345;
             }
-            if (_15190)
+            if (_15352)
             {
                 float fineMaxCont_1 = max(1.7999999523162841796875f, (1.35000002384185791015625f * fineStep) / max(scale, 0.25f));
                 float2 param_15 = pixel - float2(0.0f, fineStep);
                 float4 ufP = positionAt(param_15);
                 float2 param_16 = pixel + float2(0.0f, fineStep);
                 float4 dfP = positionAt(param_16);
-                bool _15217 = ufP.w < 0.75f;
-                bool _15225;
-                if (_15217)
+                bool _15379 = ufP.w < 0.75f;
+                bool _15387;
+                if (_15379)
                 {
-                    _15225 = (ufP.w < 0.25f) == isSprite;
+                    _15387 = (ufP.w < 0.25f) == isSprite;
                 }
                 else
                 {
-                    _15225 = _15217;
+                    _15387 = _15379;
                 }
-                bool _15236;
-                if (_15225)
+                bool _15398;
+                if (_15387)
                 {
-                    _15236 = abs(p.z - ufP.z) < fineMaxCont_1;
+                    _15398 = abs(p.z - ufP.z) < fineMaxCont_1;
                 }
                 else
                 {
-                    _15236 = _15225;
+                    _15398 = _15387;
                 }
-                bool ufOk = _15236;
-                bool _15240 = dfP.w < 0.75f;
-                bool _15248;
-                if (_15240)
+                bool ufOk = _15398;
+                bool _15402 = dfP.w < 0.75f;
+                bool _15410;
+                if (_15402)
                 {
-                    _15248 = (dfP.w < 0.25f) == isSprite;
+                    _15410 = (dfP.w < 0.25f) == isSprite;
                 }
                 else
                 {
-                    _15248 = _15240;
+                    _15410 = _15402;
                 }
-                bool _15259;
-                if (_15248)
+                bool _15421;
+                if (_15410)
                 {
-                    _15259 = abs(dfP.z - p.z) < fineMaxCont_1;
+                    _15421 = abs(dfP.z - p.z) < fineMaxCont_1;
                 }
                 else
                 {
-                    _15259 = _15248;
+                    _15421 = _15410;
                 }
-                bool dfOk = _15259;
+                bool dfOk = _15421;
                 hasVertGrad = ufOk || dfOk;
                 if (hasVertGrad)
                 {
                     dySpan = fineStep;
-                    float3 _15270;
+                    float3 _15432;
                     if (ufOk && dfOk)
                     {
-                        _15270 = (dfP.xyz - ufP.xyz) * 0.5f;
+                        _15432 = (dfP.xyz - ufP.xyz) * 0.5f;
                     }
                     else
                     {
-                        float3 _15281;
+                        float3 _15443;
                         if (ufOk)
                         {
-                            _15281 = p - ufP.xyz;
+                            _15443 = p - ufP.xyz;
                         }
                         else
                         {
-                            _15281 = dfP.xyz - p;
+                            _15443 = dfP.xyz - p;
                         }
-                        _15270 = _15281;
+                        _15432 = _15443;
                     }
-                    dy = _15270;
+                    dy = _15432;
                 }
             }
             if (isSprite)
@@ -6544,154 +6611,154 @@ void frag_main()
                 float3 r2 = r2P.xyz;
                 float3 u2 = u2P.xyz;
                 float3 d2 = d2P.xyz;
-                bool _15356;
+                bool _15518;
                 if (lOk)
                 {
-                    _15356 = l2P.w < 0.25f;
+                    _15518 = l2P.w < 0.25f;
                 }
                 else
                 {
-                    _15356 = lOk;
+                    _15518 = lOk;
                 }
-                bool _15367;
-                if (_15356)
+                bool _15529;
+                if (_15518)
                 {
-                    _15367 = abs(left.z - l2.z) < maxCont;
+                    _15529 = abs(left.z - l2.z) < maxCont;
                 }
                 else
                 {
-                    _15367 = _15356;
+                    _15529 = _15518;
                 }
-                bool _15378;
-                if (_15367)
+                bool _15540;
+                if (_15529)
                 {
-                    _15378 = abs(p.z - l2.z) < maxCont2;
+                    _15540 = abs(p.z - l2.z) < maxCont2;
                 }
                 else
                 {
-                    _15378 = _15367;
+                    _15540 = _15529;
                 }
-                bool _15395;
-                if (_15378)
+                bool _15557;
+                if (_15540)
                 {
-                    _15395 = abs((p.z - left.z) - (left.z - l2.z)) < creaseTol;
+                    _15557 = abs((p.z - left.z) - (left.z - l2.z)) < creaseTol;
                 }
                 else
                 {
-                    _15395 = _15378;
+                    _15557 = _15540;
                 }
-                bool l2Ok = _15395;
-                bool _15403;
+                bool l2Ok = _15557;
+                bool _15565;
                 if (rOk)
                 {
-                    _15403 = r2P.w < 0.25f;
+                    _15565 = r2P.w < 0.25f;
                 }
                 else
                 {
-                    _15403 = rOk;
+                    _15565 = rOk;
                 }
-                bool _15414;
-                if (_15403)
+                bool _15576;
+                if (_15565)
                 {
-                    _15414 = abs(r2.z - right.z) < maxCont;
+                    _15576 = abs(r2.z - right.z) < maxCont;
                 }
                 else
                 {
-                    _15414 = _15403;
+                    _15576 = _15565;
                 }
-                bool _15425;
-                if (_15414)
+                bool _15587;
+                if (_15576)
                 {
-                    _15425 = abs(r2.z - p.z) < maxCont2;
+                    _15587 = abs(r2.z - p.z) < maxCont2;
                 }
                 else
                 {
-                    _15425 = _15414;
+                    _15587 = _15576;
                 }
-                bool _15442;
-                if (_15425)
+                bool _15604;
+                if (_15587)
                 {
-                    _15442 = abs((r2.z - right.z) - (right.z - p.z)) < creaseTol;
+                    _15604 = abs((r2.z - right.z) - (right.z - p.z)) < creaseTol;
                 }
                 else
                 {
-                    _15442 = _15425;
+                    _15604 = _15587;
                 }
-                bool r2Ok = _15442;
-                bool _15450;
+                bool r2Ok = _15604;
+                bool _15612;
                 if (uOk)
                 {
-                    _15450 = u2P.w < 0.25f;
+                    _15612 = u2P.w < 0.25f;
                 }
                 else
                 {
-                    _15450 = uOk;
+                    _15612 = uOk;
                 }
-                bool _15461;
-                if (_15450)
+                bool _15623;
+                if (_15612)
                 {
-                    _15461 = abs(up.z - u2.z) < maxCont;
+                    _15623 = abs(up.z - u2.z) < maxCont;
                 }
                 else
                 {
-                    _15461 = _15450;
+                    _15623 = _15612;
                 }
-                bool _15472;
-                if (_15461)
+                bool _15634;
+                if (_15623)
                 {
-                    _15472 = abs(p.z - u2.z) < maxCont2;
+                    _15634 = abs(p.z - u2.z) < maxCont2;
                 }
                 else
                 {
-                    _15472 = _15461;
+                    _15634 = _15623;
                 }
-                bool _15489;
-                if (_15472)
+                bool _15651;
+                if (_15634)
                 {
-                    _15489 = abs((p.z - up.z) - (up.z - u2.z)) < creaseTol;
+                    _15651 = abs((p.z - up.z) - (up.z - u2.z)) < creaseTol;
                 }
                 else
                 {
-                    _15489 = _15472;
+                    _15651 = _15634;
                 }
-                bool u2Ok = _15489;
-                bool _15497;
+                bool u2Ok = _15651;
+                bool _15659;
                 if (dOk)
                 {
-                    _15497 = d2P.w < 0.25f;
+                    _15659 = d2P.w < 0.25f;
                 }
                 else
                 {
-                    _15497 = dOk;
+                    _15659 = dOk;
                 }
-                bool _15508;
-                if (_15497)
+                bool _15670;
+                if (_15659)
                 {
-                    _15508 = abs(d2.z - down.z) < maxCont;
+                    _15670 = abs(d2.z - down.z) < maxCont;
                 }
                 else
                 {
-                    _15508 = _15497;
+                    _15670 = _15659;
                 }
-                bool _15519;
-                if (_15508)
+                bool _15681;
+                if (_15670)
                 {
-                    _15519 = abs(d2.z - p.z) < maxCont2;
+                    _15681 = abs(d2.z - p.z) < maxCont2;
                 }
                 else
                 {
-                    _15519 = _15508;
+                    _15681 = _15670;
                 }
-                bool _15536;
-                if (_15519)
+                bool _15698;
+                if (_15681)
                 {
-                    _15536 = abs((d2.z - down.z) - (down.z - p.z)) < creaseTol;
+                    _15698 = abs((d2.z - down.z) - (down.z - p.z)) < creaseTol;
                 }
                 else
                 {
-                    _15536 = _15519;
+                    _15698 = _15681;
                 }
-                bool d2Ok = _15536;
+                bool d2Ok = _15698;
                 if ((xSmooth && l2Ok) && r2Ok)
                 {
                     dx = (r2 - l2) * 0.25f;
@@ -6700,54 +6767,54 @@ void frag_main()
                 {
                     if (((!xSmooth) && lOk) && rOk)
                     {
-                        float _15559;
+                        float _15721;
                         if (l2Ok)
                         {
-                            _15559 = abs((p.z - left.z) - (left.z - l2.z));
+                            _15721 = abs((p.z - left.z) - (left.z - l2.z));
                         }
                         else
                         {
-                            _15559 = 10000.0f;
+                            _15721 = 10000.0f;
                         }
-                        float errL = _15559;
-                        float _15579;
+                        float errL = _15721;
+                        float _15741;
                         if (r2Ok)
                         {
-                            _15579 = abs((r2.z - right.z) - (right.z - p.z));
+                            _15741 = abs((r2.z - right.z) - (right.z - p.z));
                         }
                         else
                         {
-                            _15579 = 10000.0f;
+                            _15741 = 10000.0f;
                         }
-                        float errR = _15579;
-                        float3 _15599;
+                        float errR = _15741;
+                        float3 _15761;
                         if (errR < errL)
                         {
-                            float3 _15603;
+                            float3 _15765;
                             if (r2Ok)
                             {
-                                _15603 = (r2 - p) * 0.5f;
+                                _15765 = (r2 - p) * 0.5f;
                             }
                             else
                             {
-                                _15603 = right - p;
+                                _15765 = right - p;
                             }
-                            _15599 = _15603;
+                            _15761 = _15765;
                         }
                         else
                         {
-                            float3 _15617;
+                            float3 _15779;
                             if (l2Ok)
                             {
-                                _15617 = (p - l2) * 0.5f;
+                                _15779 = (p - l2) * 0.5f;
                             }
                             else
                             {
-                                _15617 = p - left;
+                                _15779 = p - left;
                             }
-                            _15599 = _15617;
+                            _15761 = _15779;
                         }
-                        dx = _15599;
+                        dx = _15761;
                     }
                 }
                 if ((ySmooth && u2Ok) && d2Ok)
@@ -6758,206 +6825,206 @@ void frag_main()
                 {
                     if (((!ySmooth) && uOk) && dOk)
                     {
-                        float _15652;
+                        float _15814;
                         if (u2Ok)
                         {
-                            _15652 = abs((p.z - up.z) - (up.z - u2.z));
+                            _15814 = abs((p.z - up.z) - (up.z - u2.z));
                         }
                         else
                         {
-                            _15652 = 10000.0f;
+                            _15814 = 10000.0f;
                         }
-                        float errU = _15652;
-                        float _15671;
+                        float errU = _15814;
+                        float _15833;
                         if (d2Ok)
                         {
-                            _15671 = abs((d2.z - down.z) - (down.z - p.z));
+                            _15833 = abs((d2.z - down.z) - (down.z - p.z));
                         }
                         else
                         {
-                            _15671 = 10000.0f;
+                            _15833 = 10000.0f;
                         }
-                        float errD = _15671;
-                        float3 _15691;
+                        float errD = _15833;
+                        float3 _15853;
                         if (errD < errU)
                         {
-                            float3 _15695;
+                            float3 _15857;
                             if (d2Ok)
                             {
-                                _15695 = (d2 - p) * 0.5f;
+                                _15857 = (d2 - p) * 0.5f;
                             }
                             else
                             {
-                                _15695 = down - p;
+                                _15857 = down - p;
                             }
-                            _15691 = _15695;
+                            _15853 = _15857;
                         }
                         else
                         {
-                            float3 _15709;
+                            float3 _15871;
                             if (u2Ok)
                             {
-                                _15709 = (p - u2) * 0.5f;
+                                _15871 = (p - u2) * 0.5f;
                             }
                             else
                             {
-                                _15709 = p - up;
+                                _15871 = p - up;
                             }
-                            _15691 = _15709;
+                            _15853 = _15871;
                         }
-                        dy = _15691;
+                        dy = _15853;
                     }
                 }
                 float zSum = p.z * 2.0f;
                 float zW = 2.0f;
-                bool _15734;
+                bool _15896;
                 if (lOk)
                 {
-                    _15734 = xSmooth || (!rOk);
+                    _15896 = xSmooth || (!rOk);
                 }
                 else
                 {
-                    _15734 = lOk;
+                    _15896 = lOk;
                 }
-                bool _15744;
-                if (_15734)
+                bool _15906;
+                if (_15896)
                 {
-                    _15744 = abs(left.z - p.z) < 2.2000000476837158203125f;
+                    _15906 = abs(left.z - p.z) < 2.2000000476837158203125f;
                 }
                 else
                 {
-                    _15744 = _15734;
+                    _15906 = _15896;
                 }
-                if (_15744)
+                if (_15906)
                 {
                     zSum += left.z;
                     zW += 1.0f;
                 }
-                bool _15760;
+                bool _15922;
                 if (rOk)
                 {
-                    _15760 = xSmooth || (!lOk);
+                    _15922 = xSmooth || (!lOk);
                 }
                 else
                 {
-                    _15760 = rOk;
+                    _15922 = rOk;
                 }
-                bool _15770;
-                if (_15760)
+                bool _15932;
+                if (_15922)
                 {
-                    _15770 = abs(right.z - p.z) < 2.2000000476837158203125f;
+                    _15932 = abs(right.z - p.z) < 2.2000000476837158203125f;
                 }
                 else
                 {
-                    _15770 = _15760;
+                    _15932 = _15922;
                 }
-                if (_15770)
+                if (_15932)
                 {
                     zSum += right.z;
                     zW += 1.0f;
                 }
-                bool _15786;
+                bool _15948;
                 if (uOk)
                 {
-                    _15786 = ySmooth || (!dOk);
+                    _15948 = ySmooth || (!dOk);
                 }
                 else
                 {
-                    _15786 = uOk;
+                    _15948 = uOk;
                 }
-                bool _15796;
-                if (_15786)
+                bool _15958;
+                if (_15948)
                 {
-                    _15796 = abs(up.z - p.z) < 2.2000000476837158203125f;
+                    _15958 = abs(up.z - p.z) < 2.2000000476837158203125f;
                 }
                 else
                 {
-                    _15796 = _15786;
+                    _15958 = _15948;
                 }
-                if (_15796)
+                if (_15958)
                 {
                     zSum += up.z;
                     zW += 1.0f;
                 }
-                bool _15812;
+                bool _15974;
                 if (dOk)
                 {
-                    _15812 = ySmooth || (!uOk);
+                    _15974 = ySmooth || (!uOk);
                 }
                 else
                 {
-                    _15812 = dOk;
+                    _15974 = dOk;
                 }
-                bool _15822;
-                if (_15812)
+                bool _15984;
+                if (_15974)
                 {
-                    _15822 = abs(down.z - p.z) < 2.2000000476837158203125f;
+                    _15984 = abs(down.z - p.z) < 2.2000000476837158203125f;
                 }
                 else
                 {
-                    _15822 = _15812;
+                    _15984 = _15974;
                 }
-                if (_15822)
+                if (_15984)
                 {
                     zSum += down.z;
                     zW += 1.0f;
                 }
-                bool _15833 = xSmooth && l2Ok;
-                bool _15844;
-                if (_15833)
+                bool _15995 = xSmooth && l2Ok;
+                bool _16006;
+                if (_15995)
                 {
-                    _15844 = abs(l2.z - p.z) < 3.0799999237060546875f;
+                    _16006 = abs(l2.z - p.z) < 3.0799999237060546875f;
                 }
                 else
                 {
-                    _15844 = _15833;
+                    _16006 = _15995;
                 }
-                if (_15844)
+                if (_16006)
                 {
                     zSum += (l2.z * 0.5f);
                     zW += 0.5f;
                 }
-                bool _15856 = xSmooth && r2Ok;
-                bool _15866;
-                if (_15856)
+                bool _16018 = xSmooth && r2Ok;
+                bool _16028;
+                if (_16018)
                 {
-                    _15866 = abs(r2.z - p.z) < 3.0799999237060546875f;
+                    _16028 = abs(r2.z - p.z) < 3.0799999237060546875f;
                 }
                 else
                 {
-                    _15866 = _15856;
+                    _16028 = _16018;
                 }
-                if (_15866)
+                if (_16028)
                 {
                     zSum += (r2.z * 0.5f);
                     zW += 0.5f;
                 }
-                bool _15878 = ySmooth && u2Ok;
-                bool _15888;
-                if (_15878)
+                bool _16040 = ySmooth && u2Ok;
+                bool _16050;
+                if (_16040)
                 {
-                    _15888 = abs(u2.z - p.z) < 3.0799999237060546875f;
+                    _16050 = abs(u2.z - p.z) < 3.0799999237060546875f;
                 }
                 else
                 {
-                    _15888 = _15878;
+                    _16050 = _16040;
                 }
-                if (_15888)
+                if (_16050)
                 {
                     zSum += (u2.z * 0.5f);
                     zW += 0.5f;
                 }
-                bool _15900 = ySmooth && d2Ok;
-                bool _15910;
-                if (_15900)
+                bool _16062 = ySmooth && d2Ok;
+                bool _16072;
+                if (_16062)
                 {
-                    _15910 = abs(d2.z - p.z) < 3.0799999237060546875f;
+                    _16072 = abs(d2.z - p.z) < 3.0799999237060546875f;
                 }
                 else
                 {
-                    _15910 = _15900;
+                    _16072 = _16062;
                 }
-                if (_15910)
+                if (_16072)
                 {
                     zSum += (d2.z * 0.5f);
                     zW += 0.5f;
@@ -6966,49 +7033,49 @@ void frag_main()
             }
             float3 rawCross = cross(dy, dx);
             float rawLen = length(rawCross);
-            float3 _15934;
+            float3 _16096;
             if (rawLen > 9.9999997473787516355514526367188e-06f)
             {
-                _15934 = rawCross / rawLen.xxx;
+                _16096 = rawCross / rawLen.xxx;
             }
             else
             {
-                _15934 = float3(0.0f, 0.0f, 1.0f);
+                _16096 = float3(0.0f, 0.0f, 1.0f);
             }
-            float3 n_1 = _15934;
+            float3 n_1 = _16096;
             if (n_1.z < 0.0f)
             {
                 n_1 = -n_1;
             }
             nSurf = n_1;
             gradJump = max(abs(dx.z) / max(dxSpan / scale, 0.5f), abs(dy.z) / max(dySpan / scale, 0.5f));
-            float3 _15971;
+            float3 _16133;
             if (centre.w > 0.25f)
             {
-                _15971 = n_1;
+                _16133 = n_1;
             }
             else
             {
                 float3 param_21 = n_1;
-                _15971 = wrappedNormal(param_21);
+                _16133 = wrappedNormal(param_21);
             }
-            normal = _15971;
+            normal = _16133;
         }
     }
-    uint _15983_dummy_parameter;
-    int2 vSize = int2(spvTextureSize(voxelMap, uint(0), _15983_dummy_parameter));
+    uint _16145_dummy_parameter;
+    int2 vSize = int2(spvTextureSize(voxelMap, uint(0), _16145_dummy_parameter));
     bool hasVoxels = vSize.x > 1;
-    int _15990;
+    int _16152;
     if (hasVoxels)
     {
         int2 param_22 = vSize;
-        _15990 = voxelAoRows(param_22);
+        _16152 = voxelAoRows(param_22);
     }
     else
     {
-        _15990 = 1;
+        _16152 = 1;
     }
-    int vAoRows = _15990;
+    int vAoRows = _16152;
     int vHalfH = ((vSize.x / 2) + 128) + (256 * vAoRows);
     float vTopMarginHalf = float(64 + (256 * vAoRows));
     int2 vSliceMax = int2(vSize.x - 1, vHalfH - 1);
@@ -7017,21 +7084,27 @@ void frag_main()
     float3 bentNormal = normal;
     bool hasObjectGTAO = false;
     bool worldSpaceAO = true;
-    float _16032;
+    float _16194;
     if (centre.w < 0.25f)
     {
-        _16032 = (0.62000000476837158203125f - closedCentreDepth) / 0.0030000000260770320892333984375f;
+        _16194 = (0.62000000476837158203125f - closedCentreDepth) / 0.0030000000260770320892333984375f;
     }
     else
     {
-        _16032 = ((0.62000000476837158203125f - groundMap.Load(int3(fullPx, 0)).x) / 0.0030000000260770320892333984375f) + ambient_view.w;
+        _16194 = ((0.62000000476837158203125f - groundMap.Load(int3(fullPx, 0)).x) / 0.0030000000260770320892333984375f) + ambient_view.w;
     }
-    float key = _16032;
+    float key = _16194;
     float2 param_23 = p.xy;
     float param_24 = key;
     bool param_25 = centre.w > 0.25f;
     float2 param_26 = ambient_frame.xy;
     float3 here = lotPoint(param_23, param_24, param_25, param_26);
+    if (centre.w < 0.25f)
+    {
+        float3 param_27 = here;
+        float4 param_28 = built;
+        here = roomPoint(param_27, param_28);
+    }
     float riseHere;
     if (centre.w > 0.25f)
     {
@@ -7039,85 +7112,85 @@ void frag_main()
     }
     else
     {
-        bool _16074 = ambient_sunLot.w > 0.0f;
-        bool _16082;
-        if (_16074)
+        bool _16246 = ambient_sunLot.w > 0.0f;
+        bool _16254;
+        if (_16246)
         {
-            uint _16079_dummy_parameter;
-            _16082 = int2(spvTextureSize(overheadMap, uint(0), _16079_dummy_parameter)).x > 1;
+            uint _16251_dummy_parameter;
+            _16254 = int2(spvTextureSize(overheadMap, uint(0), _16251_dummy_parameter)).x > 1;
         }
         else
         {
-            _16082 = _16074;
+            _16254 = _16246;
         }
-        if (_16082)
+        if (_16254)
         {
-            float2 param_27 = pixel;
-            float gAtHere = groundAt(param_27);
-            float _16092;
+            float2 param_29 = pixel;
+            float gAtHere = groundAt(param_29);
+            float _16264;
             if (gAtHere > (-10000.0f))
             {
-                float2 param_28 = p.xy;
-                float param_29 = gAtHere / 27.7128124237060546875f;
-                bool param_30 = true;
-                float2 param_31 = ambient_frame.xy;
-                _16092 = lotPoint(param_28, param_29, param_30, param_31).z;
+                float2 param_30 = p.xy;
+                float param_31 = gAtHere / 27.7128124237060546875f;
+                bool param_32 = true;
+                float2 param_33 = ambient_frame.xy;
+                _16264 = lotPoint(param_30, param_31, param_32, param_33).z;
             }
             else
             {
-                float2 param_32 = here.xy;
-                float param_33 = ambient_contact.w;
-                _16092 = terrainBaseClamped(param_32, param_33);
+                float2 param_34 = here.xy;
+                float param_35 = ambient_contact.w;
+                _16264 = terrainBaseClamped(param_34, param_35);
             }
-            float fallbackBaseZ = _16092;
-            float2 param_34 = here.xy;
-            float param_35 = fallbackBaseZ;
-            float groundBaseZ = terrainBaseAt(param_34, param_35);
+            float fallbackBaseZ = _16264;
+            float2 param_36 = here.xy;
+            float param_37 = fallbackBaseZ;
+            float groundBaseZ = terrainBaseAt(param_36, param_37);
             riseHere = max(0.0f, here.z - groundBaseZ) * 40.0f;
         }
         else
         {
-            float2 param_36 = pixel;
-            bool _16134 = groundAt(param_36) < (-10000.0f);
-            bool _16143;
-            if (!_16134)
+            float2 param_38 = pixel;
+            bool _16306 = groundAt(param_38) < (-10000.0f);
+            bool _16315;
+            if (!_16306)
             {
-                float2 param_37 = pixel + float2(0.0f, 4.0f);
-                _16143 = groundAt(param_37) < (-10000.0f);
+                float2 param_39 = pixel + float2(0.0f, 4.0f);
+                _16315 = groundAt(param_39) < (-10000.0f);
             }
             else
             {
-                _16143 = _16134;
+                _16315 = _16306;
             }
-            float _16144;
-            if (_16143)
+            float _16316;
+            if (_16315)
             {
-                _16144 = max(20.0f, (here.z - ambient_contact.w) * 40.0f);
+                _16316 = max(20.0f, (here.z - ambient_contact.w) * 40.0f);
             }
             else
             {
-                float2 param_38 = pixel;
-                float param_39 = p.z;
-                _16144 = riseAt(param_38, param_39);
+                float2 param_40 = pixel;
+                float param_41 = p.z;
+                _16316 = riseAt(param_40, param_41);
             }
-            riseHere = _16144;
+            riseHere = _16316;
         }
     }
-    float _16172;
+    float _16344;
     if ((centre.w > 0.25f) || (riseHere >= 6.0f))
     {
-        _16172 = 1.0f;
+        _16344 = 1.0f;
     }
     else
     {
-        float2 param_40 = pixel;
-        float param_41 = here.z;
-        float param_42 = scale;
-        _16172 = spriteFlatness(param_40, param_41, param_42);
+        float2 param_42 = pixel;
+        float param_43 = here.z;
+        float param_44 = scale;
+        _16344 = spriteFlatness(param_42, param_43, param_44);
     }
-    float onGround = (1.0f - smoothstep(2.0f, 6.0f, riseHere)) * _16172;
-    float4 param_43 = lift;
-    float3 snowOffset = snowSurfaceOffset(param_43);
+    float onGround = (1.0f - smoothstep(2.0f, 6.0f, riseHere)) * _16344;
+    float4 param_45 = lift;
+    float3 snowOffset = snowSurfaceOffset(param_45);
     if (onSnow)
     {
         here += snowOffset;
@@ -7132,146 +7205,146 @@ void frag_main()
     }
     int2 hereCell = int2(floor(here.xy + ambient_frame.w.xx));
     int storiesCount = indoorStories();
-    int2 param_44 = hereCell;
-    int param_45 = 0;
-    float param_46 = here.z;
-    float hereBase0 = floorAt(param_44, param_45, param_46);
+    int2 param_46 = hereCell;
+    int param_47 = 0;
+    float param_48 = here.z;
+    float hereBase0 = floorAt(param_46, param_47, param_48);
     int candUpperRow = clamp(int(floor(((here.z - hereBase0) / 2.9500000476837158203125f) + 0.5f)), 1, max(1, (storiesCount - 1)));
-    float _16237;
+    float _16409;
     if (candUpperRow < storiesCount)
     {
-        int2 param_47 = hereCell;
-        int param_48 = candUpperRow;
-        float param_49 = -100.0f;
-        _16237 = floorAt(param_47, param_48, param_49);
+        int2 param_49 = hereCell;
+        int param_50 = candUpperRow;
+        float param_51 = -100.0f;
+        _16409 = floorAt(param_49, param_50, param_51);
     }
     else
     {
-        _16237 = -100.0f;
+        _16409 = -100.0f;
     }
-    float floor2Z = _16237;
-    float _16253;
+    float floor2Z = _16409;
+    float _16425;
     if (floor2Z > (-50.0f))
     {
-        _16253 = (1.0f - smoothstep(0.07999999821186065673828125f, 0.2199999988079071044921875f, abs(here.z - floor2Z))) * smoothstep(0.550000011920928955078125f, 0.819999992847442626953125f, dot(nSurf, float3(0.0f, -0.866025388240814208984375f, 0.5f)));
+        _16425 = (1.0f - smoothstep(0.07999999821186065673828125f, 0.2199999988079071044921875f, abs(here.z - floor2Z))) * smoothstep(0.550000011920928955078125f, 0.819999992847442626953125f, dot(nSurf, float3(0.0f, -0.866025388240814208984375f, 0.5f)));
     }
     else
     {
-        _16253 = 0.0f;
+        _16425 = 0.0f;
     }
-    float onLevel2Floor = _16253;
-    float _16272;
+    float onLevel2Floor = _16425;
+    float _16444;
     if (floor2Z > (-50.0f))
     {
-        _16272 = floor2Z;
+        _16444 = floor2Z;
     }
     else
     {
-        float _16280;
+        float _16452;
         if (candUpperRow < storiesCount)
         {
-            _16280 = hereBase0 + (float(candUpperRow) * 2.9500000476837158203125f);
+            _16452 = hereBase0 + (float(candUpperRow) * 2.9500000476837158203125f);
         }
         else
         {
-            _16280 = -100.0f;
+            _16452 = -100.0f;
         }
-        _16272 = _16280;
+        _16444 = _16452;
     }
-    float seamZ = _16272;
+    float seamZ = _16444;
     float rimKeyShift = smoothstep(0.449999988079071044921875f, 0.75f, dot(nSurf, float3(0.0f, -0.866025388240814208984375f, 0.5f))) * 0.100000001490116119384765625f;
-    bool _16298 = builtKind == 1;
-    bool _16307;
-    if (_16298)
+    bool _16470 = builtKind == 1;
+    bool _16479;
+    if (_16470)
     {
-        int2 param_50 = hereCell;
-        int param_51 = 1;
-        int param_52 = 0;
-        _16307 = maskCatAt(param_50, param_51, param_52) != 0;
+        int2 param_52 = hereCell;
+        int param_53 = 1;
+        int param_54 = 0;
+        _16479 = maskCatAt(param_52, param_53, param_54) != 0;
     }
     else
     {
-        _16307 = _16298;
+        _16479 = _16470;
     }
-    bool _16316;
-    if (_16307)
+    bool _16488;
+    if (_16479)
     {
-        _16316 = abs(here.z - hereBase0) < 0.1500000059604644775390625f;
+        _16488 = abs(here.z - hereBase0) < 0.1500000059604644775390625f;
     }
     else
     {
-        _16316 = _16307;
+        _16488 = _16479;
     }
-    float _16317;
-    if (_16316)
+    float _16489;
+    if (_16488)
     {
-        _16317 = smoothstep(0.550000011920928955078125f, 0.819999992847442626953125f, dot(nSurf, float3(0.0f, -0.866025388240814208984375f, 0.5f)));
+        _16489 = smoothstep(0.550000011920928955078125f, 0.819999992847442626953125f, dot(nSurf, float3(0.0f, -0.866025388240814208984375f, 0.5f)));
     }
     else
     {
-        _16317 = 0.0f;
+        _16489 = 0.0f;
     }
-    float onRaisedFloor = _16317;
+    float onRaisedFloor = _16489;
     onGround = max(onGround, onRaisedFloor);
     float slabRim = 0.0f;
     float slabDz = 0.0f;
-    bool _16337 = ((builtKind == 0) || (builtKind == 1)) && (!onSnow);
-    bool _16343;
-    if (_16337)
+    bool _16509 = ((builtKind == 0) || (builtKind == 1)) && (!onSnow);
+    bool _16515;
+    if (_16509)
     {
-        _16343 = centre.w < 0.25f;
+        _16515 = centre.w < 0.25f;
     }
     else
     {
-        _16343 = _16337;
+        _16515 = _16509;
     }
-    bool _16346 = _16343 && (seamZ > (-50.0f));
-    bool _16354;
-    if (_16346)
+    bool _16518 = _16515 && (seamZ > (-50.0f));
+    bool _16526;
+    if (_16518)
     {
-        _16354 = here.z >= (seamZ - 0.0599999986588954925537109375f);
+        _16526 = here.z >= (seamZ - 0.0599999986588954925537109375f);
     }
     else
     {
-        _16354 = _16346;
+        _16526 = _16518;
     }
-    bool _16362;
-    if (_16354)
+    bool _16534;
+    if (_16526)
     {
-        _16362 = here.z <= (seamZ + 0.23999999463558197021484375f);
+        _16534 = here.z <= (seamZ + 0.23999999463558197021484375f);
     }
     else
     {
-        _16362 = _16354;
+        _16534 = _16526;
     }
-    if (_16362)
+    if (_16534)
     {
         float rimStep = max(max(4.0f, ambScale * 1.75f), ((max(0.0f, here.z - seamZ) * 40.0f) + 6.5f) * scale);
-        float2 param_53 = pixel + float2(0.0f, rimStep);
-        float4 belowP = positionAt(param_53);
+        float2 param_55 = pixel + float2(0.0f, rimStep);
+        float4 belowP = positionAt(param_55);
         bool dropsBelow = belowP.w >= 0.25f;
         if (!dropsBelow)
         {
-            float2 param_54 = belowP.xy;
-            float param_55 = belowP.z / 27.7128124237060546875f;
-            bool param_56 = false;
-            float2 param_57 = ambient_frame.xy;
-            float3 belowLot = lotPoint(param_54, param_55, param_56, param_57);
+            float2 param_56 = belowP.xy;
+            float param_57 = belowP.z / 27.7128124237060546875f;
+            bool param_58 = false;
+            float2 param_59 = ambient_frame.xy;
+            float3 belowLot = lotPoint(param_56, param_57, param_58, param_59);
             dropsBelow = belowLot.z < (seamZ - 0.070000000298023223876953125f);
         }
         if (dropsBelow)
         {
             float testDz = max(0.0f, (seamZ + 0.180000007152557373046875f) - here.z);
-            float3 param_58 = here + float3(0.0f, 0.0f, testDz);
-            float2 param_59 = p.xy - float2(0.0f, 40.0f * testDz);
-            float param_60 = (key - rimKeyShift) + (0.800000011920928955078125f * testDz);
-            float param_61 = 0.0f;
-            float3 param_62;
-            float2 param_63;
-            float _16449 = matchArchWall(param_58, param_59, param_60, param_61, param_62, param_63);
-            float3 tmpPos = param_62;
-            float2 tmpN = param_63;
-            float rimWall = _16449;
+            float3 param_60 = here + float3(0.0f, 0.0f, testDz);
+            float2 param_61 = p.xy - float2(0.0f, 40.0f * testDz);
+            float param_62 = (key - rimKeyShift) + (0.800000011920928955078125f * testDz);
+            float param_63 = 0.0f;
+            float3 param_64;
+            float2 param_65;
+            float _16621 = matchArchWall(param_60, param_61, param_62, param_63, param_64, param_65);
+            float3 tmpPos = param_64;
+            float2 tmpN = param_65;
+            float rimWall = _16621;
             if (rimWall > 0.5f)
             {
                 slabRim = 1.0f;
@@ -7282,85 +7355,85 @@ void frag_main()
     onLevel2Floor *= (1.0f - slabRim);
     float onFlatFloor = max(onGround, onLevel2Floor);
     float onDynamicSim = onAvatarMask;
-    uint _16469_dummy_parameter;
-    bool _16476 = ((int2(spvTextureSize(simMaskMap, uint(0), _16469_dummy_parameter)).x <= 1) && (onDynamicSim < 0.9900000095367431640625f)) && hasVoxels;
-    bool _16482;
-    if (_16476)
+    uint _16641_dummy_parameter;
+    bool _16648 = ((int2(spvTextureSize(simMaskMap, uint(0), _16641_dummy_parameter)).x <= 1) && (onDynamicSim < 0.9900000095367431640625f)) && hasVoxels;
+    bool _16654;
+    if (_16648)
     {
-        _16482 = ambient_shadowView.w > 0.5f;
+        _16654 = ambient_shadowView.w > 0.5f;
     }
     else
     {
-        _16482 = _16476;
+        _16654 = _16648;
     }
-    bool _16488;
-    if (_16482)
+    bool _16660;
+    if (_16654)
     {
-        _16488 = centre.w < 0.25f;
+        _16660 = centre.w < 0.25f;
     }
     else
     {
-        _16488 = _16482;
+        _16660 = _16654;
     }
-    if (_16488)
+    if (_16660)
     {
         float2 wpSelf = ambient_shadowView.xy + (p.xy * ambient_shadowView.z);
-        bool _16505 = wpSelf.x >= ambient_dynShadowBounds.x;
-        bool _16513;
-        if (_16505)
+        bool _16677 = wpSelf.x >= ambient_dynShadowBounds.x;
+        bool _16685;
+        if (_16677)
         {
-            _16513 = wpSelf.y >= ambient_dynShadowBounds.y;
+            _16685 = wpSelf.y >= ambient_dynShadowBounds.y;
         }
         else
         {
-            _16513 = _16505;
+            _16685 = _16677;
         }
-        bool _16521;
-        if (_16513)
+        bool _16693;
+        if (_16685)
         {
-            _16521 = wpSelf.x <= ambient_dynShadowBounds.z;
-        }
-        else
-        {
-            _16521 = _16513;
-        }
-        bool _16529;
-        if (_16521)
-        {
-            _16529 = wpSelf.y <= ambient_dynShadowBounds.w;
+            _16693 = wpSelf.x <= ambient_dynShadowBounds.z;
         }
         else
         {
-            _16529 = _16521;
+            _16693 = _16685;
         }
-        if (_16529)
+        bool _16701;
+        if (_16693)
         {
-            uint _16535_dummy_parameter;
-            float2 wSize = float2(int2(spvTextureSize(worldDepthMap, uint(0), _16535_dummy_parameter)));
-            bool _16539 = all(bool2(wpSelf.x >= 0.0f.xx.x, wpSelf.y >= 0.0f.xx.y));
-            bool _16546;
-            if (_16539)
+            _16701 = wpSelf.y <= ambient_dynShadowBounds.w;
+        }
+        else
+        {
+            _16701 = _16693;
+        }
+        if (_16701)
+        {
+            uint _16707_dummy_parameter;
+            float2 wSize = float2(int2(spvTextureSize(worldDepthMap, uint(0), _16707_dummy_parameter)));
+            bool _16711 = all(bool2(wpSelf.x >= 0.0f.xx.x, wpSelf.y >= 0.0f.xx.y));
+            bool _16718;
+            if (_16711)
             {
-                _16546 = all(bool2(wpSelf.x < wSize.x, wpSelf.y < wSize.y));
+                _16718 = all(bool2(wpSelf.x < wSize.x, wpSelf.y < wSize.y));
             }
             else
             {
-                _16546 = _16539;
+                _16718 = _16711;
             }
-            if (_16546)
+            if (_16718)
             {
                 float wSelf = worldDepthMap.Load(int3(clamp(int2(floor(wpSelf)), int2(0, 0), int2(wSize) - int2(1, 1)), 0)).x;
-                bool _16563 = wSelf < 0.99989998340606689453125f;
-                bool _16573;
-                if (_16563)
+                bool _16735 = wSelf < 0.99989998340606689453125f;
+                bool _16745;
+                if (_16735)
                 {
-                    _16573 = abs(((0.62000000476837158203125f - wSelf) / 0.0030000000260770320892333984375f) - key) < 0.07999999821186065673828125f;
+                    _16745 = abs(((0.62000000476837158203125f - wSelf) / 0.0030000000260770320892333984375f) - key) < 0.07999999821186065673828125f;
                 }
                 else
                 {
-                    _16573 = _16563;
+                    _16745 = _16735;
                 }
-                if (_16573)
+                if (_16745)
                 {
                     onDynamicSim = 1.0f;
                 }
@@ -7376,46 +7449,46 @@ void frag_main()
         onLevel2Floor = 0.0f;
         onFlatFloor = 0.0f;
         matchedWallN = normalize((built.xy * 2.0f) - 1.0f.xx);
-        float2 param_64 = p.xy;
-        float param_65 = key;
-        float2 param_66 = matchedWallN;
-        matchedWallPos = builtWallPoint(param_64, param_65, param_66);
+        float2 param_66 = p.xy;
+        float param_67 = key;
+        float2 param_68 = matchedWallN;
+        matchedWallPos = builtWallPoint(param_66, param_67, param_68);
         archWallMatch = 1.0f;
     }
     else
     {
-        bool _16608 = builtKind == 0;
-        bool _16617;
-        if (!_16608)
+        bool _16780 = builtKind == 0;
+        bool _16789;
+        if (!_16780)
         {
-            _16617 = (builtKind == 1) && (slabRim > 0.5f);
+            _16789 = (builtKind == 1) && (slabRim > 0.5f);
         }
         else
         {
-            _16617 = _16608;
+            _16789 = _16780;
         }
-        bool _16622 = (_16617 && worldSpaceAO) && (!onSnow);
-        bool _16628;
-        if (_16622)
+        bool _16794 = (_16789 && worldSpaceAO) && (!onSnow);
+        bool _16800;
+        if (_16794)
         {
-            _16628 = centre.w < 0.25f;
+            _16800 = centre.w < 0.25f;
         }
         else
         {
-            _16628 = _16622;
+            _16800 = _16794;
         }
-        if (((_16628 && (onFlatFloor < 0.5f)) && (onDynamicSim < 0.5f)) && (roofSnow < 0.5f))
+        if (((_16800 && (onFlatFloor < 0.5f)) && (onDynamicSim < 0.5f)) && (roofSnow < 0.5f))
         {
-            float _16645;
+            float _16817;
             if (hasVertGrad && (slabRim < 0.5f))
             {
-                _16645 = dot(nSurf, float3(0.0f, -0.866025388240814208984375f, 0.5f));
+                _16817 = dot(nSurf, float3(0.0f, -0.866025388240814208984375f, 0.5f));
             }
             else
             {
-                _16645 = 0.0f;
+                _16817 = 0.0f;
             }
-            float upCheck = _16645;
+            float upCheck = _16817;
             float wallStoryRel = max(0.0f, (here.z - hereBase0) - (floor(max(0.0f, (here.z - hereBase0) + 0.0500000007450580596923828125f) / 2.9500000476837158203125f) * 2.9500000476837158203125f));
             float midWallBand = smoothstep(0.4600000083446502685546875f, 0.60000002384185791015625f, wallStoryRel) * (1.0f - smoothstep(2.6700000762939453125f, 2.809999942779541015625f, wallStoryRel));
             float upLo = lerp(0.2800000011920928955078125f, 0.560000002384185791015625f, midWallBand);
@@ -7423,25 +7496,25 @@ void frag_main()
             if (upCheck < upHi)
             {
                 float wallKey = key - (slabRim * rimKeyShift);
-                float _16710;
+                float _16882;
                 if (slabRim > 0.5f)
                 {
-                    _16710 = 0.0f;
+                    _16882 = 0.0f;
                 }
                 else
                 {
-                    _16710 = nSurf.x;
+                    _16882 = nSurf.x;
                 }
-                float3 param_67 = here + float3(0.0f, 0.0f, slabDz);
-                float2 param_68 = p.xy - float2(0.0f, 40.0f * slabDz);
-                float param_69 = wallKey + (0.800000011920928955078125f * slabDz);
-                float param_70 = _16710;
-                float3 param_71;
-                float2 param_72;
-                float _16723 = matchArchWall(param_67, param_68, param_69, param_70, param_71, param_72);
-                matchedWallPos = param_71;
-                matchedWallN = param_72;
-                archWallMatch = _16723;
+                float3 param_69 = here + float3(0.0f, 0.0f, slabDz);
+                float2 param_70 = p.xy - float2(0.0f, 40.0f * slabDz);
+                float param_71 = wallKey + (0.800000011920928955078125f * slabDz);
+                float param_72 = _16882;
+                float3 param_73;
+                float2 param_74;
+                float _16895 = matchArchWall(param_69, param_70, param_71, param_72, param_73, param_74);
+                matchedWallPos = param_73;
+                matchedWallN = param_74;
+                archWallMatch = _16895;
                 if (archWallMatch > 0.001000000047497451305389404296875f)
                 {
                     if (slabRim > 0.5f)
@@ -7449,73 +7522,73 @@ void frag_main()
                         matchedWallPos.z = here.z;
                     }
                     archWallMatch *= (1.0f - smoothstep(upLo, upHi, upCheck));
-                    float _16747;
+                    float _16919;
                     if (slabRim > 0.5f)
                     {
-                        _16747 = 0.0f;
+                        _16919 = 0.0f;
                     }
                     else
                     {
-                        _16747 = smoothstep(0.02999999932944774627685546875f, 0.100000001490116119384765625f, dot(here.xy - matchedWallPos.xy, matchedWallN));
+                        _16919 = smoothstep(0.02999999932944774627685546875f, 0.100000001490116119384765625f, dot(here.xy - matchedWallPos.xy, matchedWallN));
                     }
-                    float frontOfWall = _16747;
+                    float frontOfWall = _16919;
                     if (hasVoxels && (frontOfWall > 0.001000000047497451305389404296875f))
                     {
-                        float3 param_73 = here;
-                        int2 param_74 = vSize;
-                        int param_75 = vHalfH;
-                        float param_76 = vTopMarginHalf;
-                        int2 param_77 = vSliceMax;
-                        float2 param_78 = lotSz;
-                        float param_79 = 0.07999999821186065673828125f;
-                        float selfHull = frontOfWall * dualViewHullSolid(param_73, param_74, param_75, param_76, param_77, param_78, param_79);
+                        float3 param_75 = here;
+                        int2 param_76 = vSize;
+                        int param_77 = vHalfH;
+                        float param_78 = vTopMarginHalf;
+                        int2 param_79 = vSliceMax;
+                        float2 param_80 = lotSz;
+                        float param_81 = 0.07999999821186065673828125f;
+                        float selfHull = frontOfWall * dualViewHullSolid(param_75, param_76, param_77, param_78, param_79, param_80, param_81);
                         archWallMatch *= (1.0f - smoothstep(0.180000007152557373046875f, 0.579999983310699462890625f, selfHull));
                     }
                 }
             }
         }
     }
-    bool _16795 = ((!onSnow) && hasVertGrad) && (archWallMatch < 0.5f);
-    bool _16801;
-    if (_16795)
+    bool _16967 = ((!onSnow) && hasVertGrad) && (archWallMatch < 0.5f);
+    bool _16973;
+    if (_16967)
     {
-        _16801 = centre.w < 0.25f;
+        _16973 = centre.w < 0.25f;
     }
     else
     {
-        _16801 = _16795;
+        _16973 = _16967;
     }
-    bool _16804 = _16801 && (onLevel2Floor < 0.25f);
-    bool _16810;
-    if (_16804)
+    bool _16976 = _16973 && (onLevel2Floor < 0.25f);
+    bool _16982;
+    if (_16976)
     {
-        _16810 = ambient_sunLot.w > 0.0f;
+        _16982 = ambient_sunLot.w > 0.0f;
     }
     else
     {
-        _16810 = _16804;
+        _16982 = _16976;
     }
-    bool _16814 = _16810 && (riseHere > 108.0f);
-    bool _16821;
-    if (_16814)
+    bool _16986 = _16982 && (riseHere > 108.0f);
+    bool _16993;
+    if (_16986)
     {
-        float3 param_80 = here;
-        _16821 = indoors(param_80) < 0.20000000298023223876953125f;
+        float3 param_82 = here;
+        _16993 = indoors(param_82) < 0.20000000298023223876953125f;
     }
     else
     {
-        _16821 = _16814;
+        _16993 = _16986;
     }
-    float _16822;
-    if (_16821)
+    float _16994;
+    if (_16993)
     {
-        _16822 = (smoothstep(108.0f, 116.0f, riseHere) * smoothstep(0.319999992847442626953125f, 0.60000002384185791015625f, dot(normal, float3(0.0f, -0.866025388240814208984375f, 0.5f)))) * (1.0f - archWallMatch);
+        _16994 = (smoothstep(108.0f, 116.0f, riseHere) * smoothstep(0.319999992847442626953125f, 0.60000002384185791015625f, dot(normal, float3(0.0f, -0.866025388240814208984375f, 0.5f)))) * (1.0f - archWallMatch);
     }
     else
     {
-        _16822 = 0.0f;
+        _16994 = 0.0f;
     }
-    float highRoof = _16822;
+    float highRoof = _16994;
     float roofCalm = clamp(max(roofSnow, highRoof), 0.0f, 1.0f);
     if (roofCalm > 0.00999999977648258209228515625f)
     {
@@ -7526,50 +7599,50 @@ void frag_main()
         occlusion = lerp(occlusion, 1.0f, onLevel2Floor);
     }
     float wallFloor = 0.0f;
-    bool _16866 = (onFlatFloor > 0.5f) && worldSpaceAO;
-    bool _16883;
-    if (_16866)
+    bool _17038 = (onFlatFloor > 0.5f) && worldSpaceAO;
+    bool _17055;
+    if (_17038)
     {
-        bool _16871 = ambient_params.y > 0.001000000047497451305389404296875f;
-        bool _16882;
-        if (!_16871)
+        bool _17043 = ambient_params.y > 0.001000000047497451305389404296875f;
+        bool _17054;
+        if (!_17043)
         {
-            bool _16881;
+            bool _17053;
             if (onSnow)
             {
-                _16881 = ambient_contact.y > 0.0f;
+                _17053 = ambient_contact.y > 0.0f;
             }
             else
             {
-                _16881 = onSnow;
+                _17053 = onSnow;
             }
-            _16882 = _16881;
+            _17054 = _17053;
         }
         else
         {
-            _16882 = _16871;
+            _17054 = _17043;
         }
-        _16883 = _16882;
+        _17055 = _17054;
     }
     else
     {
-        _16883 = _16866;
+        _17055 = _17038;
     }
-    if (_16883)
+    if (_17055)
     {
-        float3 param_81 = here;
-        wallFloor = floorWallAO(param_81);
-        bool _16890 = !onSnow;
-        bool _16896;
-        if (_16890)
+        float3 param_83 = here;
+        wallFloor = floorWallAO(param_83);
+        bool _17062 = !onSnow;
+        bool _17068;
+        if (_17062)
         {
-            _16896 = ambient_params.y > 0.001000000047497451305389404296875f;
+            _17068 = ambient_params.y > 0.001000000047497451305389404296875f;
         }
         else
         {
-            _16896 = _16890;
+            _17068 = _17062;
         }
-        if (_16896)
+        if (_17068)
         {
             occlusion *= (1.0f - ((0.4199999868869781494140625f * clamp(ambient_params.y, 0.0f, 1.0f)) * clamp(wallFloor, 0.0f, 1.35000002384185791015625f)));
         }
@@ -7578,77 +7651,77 @@ void frag_main()
     float contact = 1.0f;
     if (worldSpaceAO)
     {
-        bool _16924 = (((centre.w > 0.25f) || onSnow) || (onLevel2Floor > 0.5f)) || (onRaisedFloor > 0.5f);
-        bool _16944;
-        if (_16924)
+        bool _17096 = (((centre.w > 0.25f) || onSnow) || (onLevel2Floor > 0.5f)) || (onRaisedFloor > 0.5f);
+        bool _17116;
+        if (_17096)
         {
-            bool _16929 = ambient_contact.y > 0.0f;
-            bool _16943;
-            if (!_16929)
+            bool _17101 = ambient_contact.y > 0.0f;
+            bool _17115;
+            if (!_17101)
             {
-                bool _16936 = (!onSnow) && hasVoxels;
-                bool _16942;
-                if (_16936)
+                bool _17108 = (!onSnow) && hasVoxels;
+                bool _17114;
+                if (_17108)
                 {
-                    _16942 = ambient_params.y > 0.001000000047497451305389404296875f;
+                    _17114 = ambient_params.y > 0.001000000047497451305389404296875f;
                 }
                 else
                 {
-                    _16942 = _16936;
+                    _17114 = _17108;
                 }
-                _16943 = _16942;
+                _17115 = _17114;
             }
             else
             {
-                _16943 = _16929;
+                _17115 = _17101;
             }
-            _16944 = _16943;
+            _17116 = _17115;
         }
         else
         {
-            _16944 = _16924;
+            _17116 = _17096;
         }
-        if (_16944)
+        if (_17116)
         {
-            float3 param_82 = here - snowOffset;
-            simContact = simFootAO(param_82);
+            float3 param_84 = here - snowOffset;
+            simContact = simFootAO(param_84);
             if (hasVoxels)
             {
                 int levelRow = (onLevel2Floor > 0.5f) ? candUpperRow : 0;
                 float voxelContact = 0.0f;
-                float3 param_83 = here;
-                float param_84 = simContact;
-                int param_85 = levelRow;
-                int2 param_86 = vSize;
-                float param_87;
-                float _16971 = voxelGroundAO(param_83, param_84, param_85, param_86, param_87);
-                voxelContact = param_87;
-                float voxelHemi = _16971;
+                float3 param_85 = here;
+                float param_86 = simContact;
+                int param_87 = levelRow;
+                int2 param_88 = vSize;
+                float param_89;
+                float _17143 = voxelGroundAO(param_85, param_86, param_87, param_88, param_89);
+                voxelContact = param_89;
+                float voxelHemi = _17143;
                 float borderDist = min(min(here.x, lotSz.x - here.x), min(here.y, lotSz.y - here.y));
                 if ((onLevel2Floor <= 0.5f) && (borderDist < 0.3499999940395355224609375f))
                 {
                     float wOff = 1.0f - smoothstep(-0.0500000007450580596923828125f, 0.3499999940395355224609375f, borderDist);
                     float offContact = 0.0f;
-                    float3 param_88 = here;
-                    float param_89 = scale;
-                    float param_90;
-                    float _17009 = offLotGroundAO(param_88, param_89, param_90);
-                    offContact = param_90;
-                    float offHemi = _17009;
+                    float3 param_90 = here;
+                    float param_91 = scale;
+                    float param_92;
+                    float _17181 = offLotGroundAO(param_90, param_91, param_92);
+                    offContact = param_92;
+                    float offHemi = _17181;
                     voxelContact = max(voxelContact, offContact * wOff);
                     voxelHemi = max(voxelHemi, offHemi * wOff);
                 }
-                bool _17022 = !onSnow;
-                bool _17028;
-                if (_17022)
+                bool _17194 = !onSnow;
+                bool _17200;
+                if (_17194)
                 {
-                    _17028 = ambient_params.y > 0.001000000047497451305389404296875f;
+                    _17200 = ambient_params.y > 0.001000000047497451305389404296875f;
                 }
                 else
                 {
-                    _17028 = _17022;
+                    _17200 = _17194;
                 }
-                if (_17028)
+                if (_17200)
                 {
                     float voxelVis = 1.0f - ((0.89999997615814208984375f * clamp(ambient_params.y, 0.0f, 1.0f)) * voxelHemi);
                     occlusion = max(occlusion * voxelVis, 0.300000011920928955078125f);
@@ -7668,52 +7741,52 @@ void frag_main()
                 if (ambient_contact.y > 0.0f)
                 {
                     float detail = ambient_frame.z;
-                    uint _17076_dummy_parameter;
-                    int2 footSize = int2(spvTextureSize(contactMap, uint(0), _17076_dummy_parameter));
+                    uint _17248_dummy_parameter;
+                    int2 footSize = int2(spvTextureSize(contactMap, uint(0), _17248_dummy_parameter));
                     float2 invFootSize = 1.0f.xx / float2(footSize);
                     float2 at = (here.xy + ambient_frame.w.xx) * detail;
                     float best = 0.0f;
                     float sum = 0.0f;
                     int2 base = int2(floor(at - 1.5f.xx));
-                    float _17189;
-                    float _17197;
-                    float _17205;
-                    int2 _17224;
-                    int2 _17230;
+                    float _17361;
+                    float _17369;
+                    float _17377;
+                    int2 _17396;
+                    int2 _17402;
                     for (int qy = 0; qy < 4; qy += 2)
                     {
                         for (int qx = 0; qx < 4; qx += 2)
                         {
                             int2 qb = base + int2(qx, qy);
-                            bool _17124 = (qb.x + 1) < 0;
-                            bool _17132;
-                            if (!_17124)
+                            bool _17296 = (qb.x + 1) < 0;
+                            bool _17304;
+                            if (!_17296)
                             {
-                                _17132 = (qb.y + 1) < 0;
+                                _17304 = (qb.y + 1) < 0;
                             }
                             else
                             {
-                                _17132 = _17124;
+                                _17304 = _17296;
                             }
-                            bool _17141;
-                            if (!_17132)
+                            bool _17313;
+                            if (!_17304)
                             {
-                                _17141 = qb.x >= footSize.x;
+                                _17313 = qb.x >= footSize.x;
                             }
                             else
                             {
-                                _17141 = _17132;
+                                _17313 = _17304;
                             }
-                            bool _17150;
-                            if (!_17141)
+                            bool _17322;
+                            if (!_17313)
                             {
-                                _17150 = qb.y >= footSize.y;
+                                _17322 = qb.y >= footSize.y;
                             }
                             else
                             {
-                                _17150 = _17141;
+                                _17322 = _17313;
                             }
-                            if (_17150)
+                            if (_17322)
                             {
                                 continue;
                             }
@@ -7726,63 +7799,63 @@ void frag_main()
                             {
                                 if (k == 0)
                                 {
-                                    _17189 = g.x;
+                                    _17361 = g.x;
                                 }
                                 else
                                 {
                                     if (k == 1)
                                     {
-                                        _17197 = g.y;
+                                        _17369 = g.y;
                                     }
                                     else
                                     {
                                         if (k == 2)
                                         {
-                                            _17205 = g.z;
+                                            _17377 = g.z;
                                         }
                                         else
                                         {
-                                            _17205 = g.w;
+                                            _17377 = g.w;
                                         }
-                                        _17197 = _17205;
+                                        _17369 = _17377;
                                     }
-                                    _17189 = _17197;
+                                    _17361 = _17369;
                                 }
-                                float stored = _17189;
+                                float stored = _17361;
                                 if (stored >= 1.0f)
                                 {
                                     continue;
                                 }
                                 if (k == 0)
                                 {
-                                    _17224 = int2(0, 1);
+                                    _17396 = int2(0, 1);
                                 }
                                 else
                                 {
                                     if (k == 1)
                                     {
-                                        _17230 = int2(1, 1);
+                                        _17402 = int2(1, 1);
                                     }
                                     else
                                     {
-                                        bool2 _17236 = (k == 2).xx;
-                                        _17230 = int2(_17236.x ? int2(1, 0).x : int2(0, 0).x, _17236.y ? int2(1, 0).y : int2(0, 0).y);
+                                        bool2 _17408 = (k == 2).xx;
+                                        _17402 = int2(_17408.x ? int2(1, 0).x : int2(0, 0).x, _17408.y ? int2(1, 0).y : int2(0, 0).y);
                                     }
-                                    _17224 = _17230;
+                                    _17396 = _17402;
                                 }
-                                int2 qo = _17224;
+                                int2 qo = _17396;
                                 int2 texel = qb + qo;
-                                bool _17246 = any(bool2(texel.x < int2(0, 0).x, texel.y < int2(0, 0).y));
-                                bool _17254;
-                                if (!_17246)
+                                bool _17418 = any(bool2(texel.x < int2(0, 0).x, texel.y < int2(0, 0).y));
+                                bool _17426;
+                                if (!_17418)
                                 {
-                                    _17254 = any(bool2(texel.x >= footSize.x, texel.y >= footSize.y));
+                                    _17426 = any(bool2(texel.x >= footSize.x, texel.y >= footSize.y));
                                 }
                                 else
                                 {
-                                    _17254 = _17246;
+                                    _17426 = _17418;
                                 }
-                                if (_17254)
+                                if (_17426)
                                 {
                                     continue;
                                 }
@@ -7799,8 +7872,8 @@ void frag_main()
                         }
                     }
                     float feet = max(clamp((0.819999992847442626953125f * best) + (0.0350000001490116119384765625f * sum), 0.0f, 1.0f), simContact);
-                    uint _17312_dummy_parameter;
-                    float2 gridSize = float2(int2(spvTextureSize(heightMap, uint(0), _17312_dummy_parameter)));
+                    uint _17484_dummy_parameter;
+                    float2 gridSize = float2(int2(spvTextureSize(heightMap, uint(0), _17484_dummy_parameter)));
                     float2 hCenter = (here.xy + ambient_frame.w.xx) * ambient_frame.z;
                     float over = ((0.5f - heightMap.SampleLevel(_heightMap_sampler, hCenter / gridSize, 0.0f).x) * 128.0f) - here.z;
                     float under = smoothstep(0.20000000298023223876953125f, 0.4000000059604644775390625f, over) * (1.0f - smoothstep(2.0f, 2.599999904632568359375f, over));
@@ -7811,17 +7884,17 @@ void frag_main()
     }
     else
     {
-        bool _17354 = onGround > 0.0f;
-        bool _17360;
-        if (_17354)
+        bool _17526 = onGround > 0.0f;
+        bool _17532;
+        if (_17526)
         {
-            _17360 = ambient_contact.y > 0.0f;
+            _17532 = ambient_contact.y > 0.0f;
         }
         else
         {
-            _17360 = _17354;
+            _17532 = _17526;
         }
-        if (_17360)
+        if (_17532)
         {
             float contactRadius = ambient_contact.x;
             float2 footHere = p.xy + float2(0.0f, riseHere);
@@ -7836,38 +7909,38 @@ void frag_main()
                 {
                     float t = (float(i) - dirShift) / 3.0f;
                     float2 samplePixel = pixel + (((direction * contactRadius) * t) * scale);
-                    bool _17428 = any(bool2(samplePixel.x < 0.0f.xx.x, samplePixel.y < 0.0f.xx.y));
-                    bool _17437;
-                    if (!_17428)
+                    bool _17600 = any(bool2(samplePixel.x < 0.0f.xx.x, samplePixel.y < 0.0f.xx.y));
+                    bool _17609;
+                    if (!_17600)
                     {
-                        _17437 = samplePixel.x >= ambient_extent.x;
+                        _17609 = samplePixel.x >= ambient_extent.x;
                     }
                     else
                     {
-                        _17437 = _17428;
+                        _17609 = _17600;
                     }
-                    bool _17446;
-                    if (!_17437)
+                    bool _17618;
+                    if (!_17609)
                     {
-                        _17446 = samplePixel.y >= ambient_extent.y;
+                        _17618 = samplePixel.y >= ambient_extent.y;
                     }
                     else
                     {
-                        _17446 = _17437;
+                        _17618 = _17609;
                     }
-                    if (_17446)
+                    if (_17618)
                     {
                         break;
                     }
-                    float2 param_91 = samplePixel;
-                    float4 q = positionAt(param_91);
+                    float2 param_93 = samplePixel;
+                    float4 q = positionAt(param_93);
                     if (q.w > 0.75f)
                     {
                         continue;
                     }
-                    float2 param_92 = samplePixel;
-                    float param_93 = q.z;
-                    float rise = riseAt(param_92, param_93);
+                    float2 param_94 = samplePixel;
+                    float param_95 = q.z;
+                    float rise = riseAt(param_94, param_95);
                     float height = (rise - riseHere) / 0.866025388240814208984375f;
                     float along = length(((q.xy + float2(0.0f, rise)) - footHere) * float2(1.0f, 2.0f));
                     if ((height < 1.0f) || (along > contactRadius))
@@ -7886,74 +7959,74 @@ void frag_main()
     float nToward = dot(nSurf, float3(0.0f, 0.5f, 0.866025388240814208984375f));
     float nRight = nSurf.x;
     float3 nLot = float3((nToward + nRight) * 0.707106769084930419921875f, (nToward - nRight) * 0.707106769084930419921875f, nUp);
-    float2 _17550;
+    float2 _17722;
     if (length(nLot.xy) > 0.1500000059604644775390625f)
     {
-        _17550 = normalize(nLot.xy);
+        _17722 = normalize(nLot.xy);
     }
     else
     {
-        _17550 = 0.0f.xx;
+        _17722 = 0.0f.xx;
     }
-    float2 horizN = _17550;
+    float2 horizN = _17722;
     float gableWall = 0.0f;
-    bool _17567 = ((worldSpaceAO && (!onSnow)) && hasVertGrad) && (archWallMatch < 0.9900000095367431640625f);
-    bool _17573;
-    if (_17567)
+    bool _17739 = ((worldSpaceAO && (!onSnow)) && hasVertGrad) && (archWallMatch < 0.9900000095367431640625f);
+    bool _17745;
+    if (_17739)
     {
-        _17573 = centre.w < 0.25f;
+        _17745 = centre.w < 0.25f;
     }
     else
     {
-        _17573 = _17567;
+        _17745 = _17739;
     }
-    bool _17582 = ((_17573 && (onFlatFloor < 0.5f)) && (onDynamicSim < 0.5f)) && (roofSnow < 0.5f);
-    bool _17588;
-    if (_17582)
+    bool _17754 = ((_17745 && (onFlatFloor < 0.5f)) && (onDynamicSim < 0.5f)) && (roofSnow < 0.5f);
+    bool _17760;
+    if (_17754)
     {
-        _17588 = ambient_sunLot.w > 0.0f;
+        _17760 = ambient_sunLot.w > 0.0f;
     }
     else
     {
-        _17588 = _17582;
+        _17760 = _17754;
     }
-    bool _17592 = _17588 && (riseHere > 102.0f);
-    bool _17599;
-    if (_17592)
+    bool _17764 = _17760 && (riseHere > 102.0f);
+    bool _17771;
+    if (_17764)
     {
-        float3 param_94 = here;
-        _17599 = indoors(param_94) < 0.20000000298023223876953125f;
+        float3 param_96 = here;
+        _17771 = indoors(param_96) < 0.20000000298023223876953125f;
     }
     else
     {
-        _17599 = _17592;
+        _17771 = _17764;
     }
-    if (_17599)
+    if (_17771)
     {
         float upAbs = abs(nUp);
-        bool _17606 = upAbs < 0.319999992847442626953125f;
-        bool _17613;
-        if (_17606)
+        bool _17778 = upAbs < 0.319999992847442626953125f;
+        bool _17785;
+        if (_17778)
         {
-            _17613 = length(nLot.xy) > 0.5f;
+            _17785 = length(nLot.xy) > 0.5f;
         }
         else
         {
-            _17613 = _17606;
+            _17785 = _17778;
         }
-        if (_17613)
+        if (_17785)
         {
             gableWall = (smoothstep(102.0f, 112.0f, riseHere) * (1.0f - smoothstep(0.180000007152557373046875f, 0.319999992847442626953125f, upAbs))) * (1.0f - archWallMatch);
             if (hasVoxels && (gableWall > 0.001000000047497451305389404296875f))
             {
-                float3 param_95 = here;
-                int2 param_96 = vSize;
-                int param_97 = vHalfH;
-                float param_98 = vTopMarginHalf;
-                int2 param_99 = vSliceMax;
-                float2 param_100 = lotSz;
-                float param_101 = 0.1599999964237213134765625f;
-                float gHull = dualViewHullSolid(param_95, param_96, param_97, param_98, param_99, param_100, param_101);
+                float3 param_97 = here;
+                int2 param_98 = vSize;
+                int param_99 = vHalfH;
+                float param_100 = vTopMarginHalf;
+                int2 param_101 = vSliceMax;
+                float2 param_102 = lotSz;
+                float param_103 = 0.1599999964237213134765625f;
+                float gHull = dualViewHullSolid(param_97, param_98, param_99, param_100, param_101, param_102, param_103);
                 gableWall *= (1.0f - smoothstep(0.180000007152557373046875f, 0.579999983310699462890625f, gHull));
             }
         }
@@ -7969,8 +8042,8 @@ void frag_main()
             horizN = matchedWallN;
             float3 wallViewN = normalize((float3(0.0f, 0.5f, 0.866025388240814208984375f) * ((matchedWallN.x + matchedWallN.y) * 0.707106769084930419921875f)) + float3((matchedWallN.x - matchedWallN.y) * 0.707106769084930419921875f, 0.0f, 0.0f));
             nSurf = normalize(lerp(nSurf, wallViewN, archWallMatch.xxx));
-            float3 param_102 = wallViewN;
-            normal = normalize(lerp(normal, wrappedNormal(param_102), archWallMatch.xxx));
+            float3 param_104 = wallViewN;
+            normal = normalize(lerp(normal, wrappedNormal(param_104), archWallMatch.xxx));
             nUp = dot(nSurf, float3(0.0f, -0.866025388240814208984375f, 0.5f));
             nLot = float3(matchedWallN, 0.0f);
         }
@@ -7992,42 +8065,42 @@ void frag_main()
     if (ambient_sunLot.w > 0.0f)
     {
         float2 insideOffset = horizN * (0.25f * isVertical);
-        float3 param_103 = hereSurf + float3(insideOffset, 0.0f);
-        inside = indoors(param_103);
+        float3 param_105 = hereSurf + float3(insideOffset, 0.0f);
+        inside = indoors(param_105);
     }
-    float2 param_104 = hereSurf.xy;
-    float param_105 = hereSurf.z;
-    float hereRelZ = hereSurf.z - terrainBaseAt(param_104, param_105);
+    float2 param_106 = hereSurf.xy;
+    float param_107 = hereSurf.z;
+    float hereRelZ = hereSurf.z - terrainBaseAt(param_106, param_107);
     float vertSkyLift = 1.0f;
-    bool _17802 = ((isVertical > 0.00999999977648258209228515625f) && (!onSnow)) && (onDynamicSim < 0.5f);
-    bool _17808;
-    if (_17802)
+    bool _17974 = ((isVertical > 0.00999999977648258209228515625f) && (!onSnow)) && (onDynamicSim < 0.5f);
+    bool _17980;
+    if (_17974)
     {
-        _17808 = ambient_params.y > 0.001000000047497451305389404296875f;
+        _17980 = ambient_params.y > 0.001000000047497451305389404296875f;
     }
     else
     {
-        _17808 = _17802;
+        _17980 = _17974;
     }
-    if (_17808)
+    if (_17980)
     {
-        float3 _17818;
+        float3 _17990;
         if ((centre.w < 0.25f) && (!worldSpaceAO))
         {
-            float2 param_106 = p.xy;
-            float param_107 = pSmooth.z / 27.7128124237060546875f;
-            bool param_108 = false;
-            float2 param_109 = ambient_frame.xy;
-            _17818 = lotPoint(param_106, param_107, param_108, param_109);
+            float2 param_108 = p.xy;
+            float param_109 = pSmooth.z / 27.7128124237060546875f;
+            bool param_110 = false;
+            float2 param_111 = ambient_frame.xy;
+            _17990 = lotPoint(param_108, param_109, param_110, param_111);
         }
         else
         {
-            _17818 = hereSurf;
+            _17990 = hereSurf;
         }
-        float3 hereWall = _17818;
-        float2 param_110 = hereWall.xy;
-        float param_111 = hereWall.z;
-        float wallRelZ = hereWall.z - terrainBaseAt(param_110, param_111);
+        float3 hereWall = _17990;
+        float2 param_112 = hereWall.xy;
+        float param_113 = hereWall.z;
+        float wallRelZ = hereWall.z - terrainBaseAt(param_112, param_113);
         float aoStr = clamp(ambient_params.y, 0.0f, 1.0f) * isVertical;
         float zWall = max(0.0f, wallRelZ);
         float storyIdx = floor(max(0.0f, wallRelZ + 0.0500000007450580596923828125f) / 2.9500000476837158203125f);
@@ -8039,57 +8112,57 @@ void frag_main()
         float groundCrease = exp((-zWall) / 0.10999999940395355224609375f) * (1.0f - smoothstep(0.2599999904632568359375f, 0.519999980926513671875f, zWall));
         float upperFloorCrease = ((step(0.5f, storyIdx) * inside) * exp((-storyRelZ) / 0.0900000035762786865234375f)) * (1.0f - smoothstep(0.20000000298023223876953125f, 0.4199999868869781494140625f, storyRelZ));
         float baseAO = 1.0f - (aoStr * clamp((0.2199999988079071044921875f * groundCrease) + (0.14000000059604644775390625f * upperFloorCrease), 0.0f, 0.319999992847442626953125f));
-        float _17918;
+        float _18090;
         if (worldSpaceAO)
         {
-            float3 param_112 = hereWall;
-            float2 param_113 = horizN;
-            _17918 = wallCornerAO(param_112, param_113);
+            float3 param_114 = hereWall;
+            float2 param_115 = horizN;
+            _18090 = wallCornerAO(param_114, param_115);
         }
         else
         {
-            _17918 = 0.0f;
+            _18090 = 0.0f;
         }
-        float cornerOcc = _17918;
+        float cornerOcc = _18090;
         if (worldSpaceAO && (builtKind == 2))
         {
-            float3 param_114 = here;
-            float2 param_115 = horizN;
-            float param_116 = hereWall.z - wallRelZ;
-            cornerOcc = max(cornerOcc, foundationFenceAO(param_114, param_115, param_116));
+            float3 param_116 = here;
+            float2 param_117 = horizN;
+            float param_118 = hereWall.z - wallRelZ;
+            cornerOcc = max(cornerOcc, foundationFenceAO(param_116, param_117, param_118));
         }
         float cornerAO = 1.0f - ((0.3400000035762786865234375f * aoStr) * cornerOcc);
         float wallFloorZ = (hereWall.z - wallRelZ) + (storyIdx * 2.9500000476837158203125f);
-        float _17964;
+        float _18136;
         if (hasVoxels && worldSpaceAO)
         {
-            float3 param_117 = hereWall;
-            float2 param_118 = horizN;
-            float param_119 = wallFloorZ;
-            int2 param_120 = vSize;
-            int param_121 = vHalfH;
-            float param_122 = vTopMarginHalf;
-            int2 param_123 = vSliceMax;
-            float2 param_124 = lotSz;
-            _17964 = voxelWallAO(param_117, param_118, param_119, param_120, param_121, param_122, param_123, param_124) * (1.0f - (0.7200000286102294921875f * cornerOcc));
+            float3 param_119 = hereWall;
+            float2 param_120 = horizN;
+            float param_121 = wallFloorZ;
+            int2 param_122 = vSize;
+            int param_123 = vHalfH;
+            float param_124 = vTopMarginHalf;
+            int2 param_125 = vSliceMax;
+            float2 param_126 = lotSz;
+            _18136 = voxelWallAO(param_119, param_120, param_121, param_122, param_123, param_124, param_125, param_126) * (1.0f - (0.7200000286102294921875f * cornerOcc));
         }
         else
         {
-            _17964 = 0.0f;
+            _18136 = 0.0f;
         }
-        float staticWallOcc = _17964;
-        float _17992;
+        float staticWallOcc = _18136;
+        float _18164;
         if (worldSpaceAO)
         {
-            float3 param_125 = hereWall;
-            float2 param_126 = horizN;
-            _17992 = simWallProximityAO(param_125, param_126) * (1.0f - (0.64999997615814208984375f * cornerOcc));
+            float3 param_127 = hereWall;
+            float2 param_128 = horizN;
+            _18164 = simWallProximityAO(param_127, param_128) * (1.0f - (0.64999997615814208984375f * cornerOcc));
         }
         else
         {
-            _17992 = 0.0f;
+            _18164 = 0.0f;
         }
-        float simWallOcc = _17992;
+        float simWallOcc = _18164;
         float combinedWallOcc = max(staticWallOcc, simWallOcc);
         float vWallOcc = staticWallOcc + ((combinedWallOcc - staticWallOcc) * 0.5f);
         float vWallAO = 1.0f - ((0.439999997615814208984375f * aoStr) * vWallOcc);
@@ -8097,39 +8170,39 @@ void frag_main()
         occlusion = max(((occlusion * baseAO) * cornerAO) * vWallAO, 0.2199999988079071044921875f);
     }
     float isObjectSprite = (((float(centre.w < 0.25f) * (1.0f - onFlatFloor)) * (1.0f - isVertical)) * (1.0f - roofCalm)) * (1.0f - onDynamicSim);
-    bool _18060 = ((!onSnow) && (isObjectSprite > 0.00999999977648258209228515625f)) && worldSpaceAO;
-    bool _18066;
-    if (_18060)
+    bool _18232 = ((!onSnow) && (isObjectSprite > 0.00999999977648258209228515625f)) && worldSpaceAO;
+    bool _18238;
+    if (_18232)
     {
-        _18066 = ambient_params.y > 0.001000000047497451305389404296875f;
+        _18238 = ambient_params.y > 0.001000000047497451305389404296875f;
     }
     else
     {
-        _18066 = _18060;
+        _18238 = _18232;
     }
-    if (_18066)
+    if (_18238)
     {
         float aoParam = clamp(ambient_params.y, 0.0f, 1.0f);
-        uint _18077_dummy_parameter;
-        float _18080;
-        if (int2(spvTextureSize(objectAoMap, uint(0), _18077_dummy_parameter)).x > 1)
+        uint _18249_dummy_parameter;
+        float _18252;
+        if (int2(spvTextureSize(objectAoMap, uint(0), _18249_dummy_parameter)).x > 1)
         {
-            _18080 = (1.0f - objectAoMap.Load(int3(int2(gl_FragCoord.xy), 0)).x) * isObjectSprite;
+            _18252 = (1.0f - objectAoMap.Load(int3(int2(gl_FragCoord.xy), 0)).x) * isObjectSprite;
         }
         else
         {
-            _18080 = 0.0f;
+            _18252 = 0.0f;
         }
-        float creviceOcc = _18080;
+        float creviceOcc = _18252;
         float2 fineScene = (pixel - ambient_view.xy) / max(scale, 0.25f).xx;
-        float2 param_127 = fineScene;
-        float param_128 = pSmooth.z / 27.7128124237060546875f;
-        bool param_129 = false;
-        float2 param_130 = ambient_frame.xy;
-        float3 hereObj = lotPoint(param_127, param_128, param_129, param_130);
-        float2 param_131 = hereObj.xy;
-        float param_132 = hereObj.z;
-        float hereObjRelZ = hereObj.z - terrainBaseAt(param_131, param_132);
+        float2 param_129 = fineScene;
+        float param_130 = pSmooth.z / 27.7128124237060546875f;
+        bool param_131 = false;
+        float2 param_132 = ambient_frame.xy;
+        float3 hereObj = lotPoint(param_129, param_130, param_131, param_132);
+        float2 param_133 = hereObj.xy;
+        float param_134 = hereObj.z;
+        float hereObjRelZ = hereObj.z - terrainBaseAt(param_133, param_134);
         float zProp = max(0.0f, hereObjRelZ);
         float propNorm = zProp / 2.9500000476837158203125f;
         float propGrad = lerp(0.939999997615814208984375f, 1.019999980926513671875f, propNorm / (0.550000011920928955078125f + propNorm));
@@ -8140,39 +8213,39 @@ void frag_main()
         if (storySpriteZ < 0.2800000011920928955078125f)
         {
             float selfBase = 0.60000002384185791015625f;
-            bool _18180;
+            bool _18352;
             if (hasVoxels)
             {
-                _18180 = all(bool2(hereObj.xy.x >= 0.0f.xx.x, hereObj.xy.y >= 0.0f.xx.y));
+                _18352 = all(bool2(hereObj.xy.x >= 0.0f.xx.x, hereObj.xy.y >= 0.0f.xx.y));
             }
             else
             {
-                _18180 = hasVoxels;
+                _18352 = hasVoxels;
             }
-            bool _18188;
-            if (_18180)
+            bool _18360;
+            if (_18352)
             {
-                _18188 = all(bool2(hereObj.xy.x < lotSz.x, hereObj.xy.y < lotSz.y));
+                _18360 = all(bool2(hereObj.xy.x < lotSz.x, hereObj.xy.y < lotSz.y));
             }
             else
             {
-                _18188 = _18180;
+                _18360 = _18352;
             }
-            if (_18188)
+            if (_18360)
             {
-                float2 param_133 = hereObj.xy;
-                int param_134 = spriteRow;
-                int2 param_135 = vSize;
-                float3 selfGround = sampleBakedGroundAO(param_133, param_134, param_135);
+                float2 param_135 = hereObj.xy;
+                int param_136 = spriteRow;
+                int2 param_137 = vSize;
+                float3 selfGround = sampleBakedGroundAO(param_135, param_136, param_137);
                 selfBase = clamp((0.23999999463558197021484375f + (selfGround.x * 0.579999983310699462890625f)) + (selfGround.y * 0.36000001430511474609375f), 0.0f, 1.0f);
             }
             float rootFade = 1.0f - smoothstep(0.0199999995529651641845703125f, 0.2599999904632568359375f, storySpriteZ);
             worldSpriteOcc += ((0.25f * selfBase) * rootFade);
         }
-        float3 param_136 = hereObj;
-        int param_137 = spriteRow;
-        float param_138 = storySpriteZ;
-        float wallCrevice = spriteWallProximityAO(param_136, param_137, param_138) * (1.0f - smoothstep(2.599999904632568359375f, 2.9500000476837158203125f, storySpriteZ));
+        float3 param_138 = hereObj;
+        int param_139 = spriteRow;
+        float param_140 = storySpriteZ;
+        float wallCrevice = spriteWallProximityAO(param_138, param_139, param_140) * (1.0f - smoothstep(2.599999904632568359375f, 2.9500000476837158203125f, storySpriteZ));
         worldSpriteOcc += (0.25f * wallCrevice);
         worldSpriteOcc = clamp(worldSpriteOcc, 0.0f, 0.439999997615814208984375f) * isObjectSprite;
         float combinedObjOcc = 1.0f - ((1.0f - creviceOcc) * (1.0f - (worldSpriteOcc * (1.0f - (0.449999988079071044921875f * creviceOcc)))));
@@ -8182,27 +8255,27 @@ void frag_main()
     float litColumn = 1.0f;
     float litShell = 1.0f;
     float window = 0.0f;
-    bool _18263 = ambient_sunLot.w > 0.0f;
-    bool _18269;
-    if (_18263)
+    bool _18435 = ambient_sunLot.w > 0.0f;
+    bool _18441;
+    if (_18435)
     {
-        _18269 = ambient_params.z > 0.001000000047497451305389404296875f;
+        _18441 = ambient_params.z > 0.001000000047497451305389404296875f;
     }
     else
     {
-        _18269 = _18263;
+        _18441 = _18435;
     }
-    bool _18277;
-    if (_18269)
+    bool _18449;
+    if (_18441)
     {
-        uint _18274_dummy_parameter;
-        _18277 = int2(spvTextureSize(sunShadowMap, uint(0), _18274_dummy_parameter)).x > 1;
+        uint _18446_dummy_parameter;
+        _18449 = int2(spvTextureSize(sunShadowMap, uint(0), _18446_dummy_parameter)).x > 1;
     }
     else
     {
-        _18277 = _18269;
+        _18449 = _18441;
     }
-    if (_18277)
+    if (_18449)
     {
         float4 sunTap = sunShadowMap.Load(int3(int2(gl_FragCoord.xy), 0));
         lit = sunTap.x;
@@ -8229,66 +8302,66 @@ void frag_main()
     float3 pLamp = float3(p.xy, ((here.x + here.y) + (0.800000011920928955078125f * here.z)) * 27.7128124237060546875f);
     float lampWrap = lerp(max(0.36000001430511474609375f, 0.7799999713897705078125f * isObjectSprite), 0.37999999523162841796875f, onAvatarMask);
     float3 spriteLampNormal = normalize(lerp(nSurf, float3(0.0f, 0.0f, 1.0f), lampWrap.xxx));
-    float3 _18374;
+    float3 _18546;
     if (centre.w > 0.25f)
     {
-        _18374 = nSurf;
+        _18546 = nSurf;
     }
     else
     {
-        _18374 = normalize(lerp(spriteLampNormal, nSurf, onLevel2Floor.xxx));
+        _18546 = normalize(lerp(spriteLampNormal, nSurf, onLevel2Floor.xxx));
     }
-    float3 lampNormal = _18374;
-    bool _18387 = lampCount > 0;
-    bool _18393;
-    if (_18387)
+    float3 lampNormal = _18546;
+    bool _18559 = lampCount > 0;
+    bool _18565;
+    if (_18559)
     {
-        _18393 = centre.w > 0.25f;
+        _18565 = centre.w > 0.25f;
     }
     else
     {
-        _18393 = _18387;
+        _18565 = _18559;
     }
-    if ((_18393 && (kind != 2)) && (onGround > 0.5f))
+    if ((_18565 && (kind != 2)) && (onGround > 0.5f))
     {
-        float2 param_139 = pixel;
-        float3 param_140 = lampNormal;
-        lampNormal = groundLampNormal(param_139, param_140);
+        float2 param_141 = pixel;
+        float3 param_142 = lampNormal;
+        lampNormal = groundLampNormal(param_141, param_142);
     }
     float fireGainEst = ambient_lamp.z * lerp(2.349999904632568359375f, 1.14999997615814208984375f, smoothstep(0.3499999940395355224609375f, 1.35000002384185791015625f, ambient_lamp.z));
-    bool _18417 = lampCount > 0;
-    bool _18430;
-    if (_18417)
+    bool _18589 = lampCount > 0;
+    bool _18602;
+    if (_18589)
     {
-        bool _18422 = ambient_lamp.z > 0.001000000047497451305389404296875f;
-        bool _18429;
-        if (!_18422)
+        bool _18594 = ambient_lamp.z > 0.001000000047497451305389404296875f;
+        bool _18601;
+        if (!_18594)
         {
-            _18429 = ambient_extent.z > 5.5f;
+            _18601 = ambient_extent.z > 5.5f;
         }
         else
         {
-            _18429 = _18422;
+            _18601 = _18594;
         }
-        _18430 = _18429;
+        _18602 = _18601;
     }
     else
     {
-        _18430 = _18417;
+        _18602 = _18589;
     }
-    if (_18430)
+    if (_18602)
     {
-        float2 param_141 = pixel;
-        uint2 candidates = lampsAt(param_141);
-        float _18530;
-        float _18585;
-        float _18626;
+        float2 param_143 = pixel;
+        uint2 candidates = lampsAt(param_143);
+        float _18702;
+        float _18757;
+        float _18798;
         while ((candidates.x | candidates.y) != 0u)
         {
-            uint2 param_142 = candidates;
-            int _18451 = nextLamp(param_142);
-            candidates = param_142;
-            int index = _18451;
+            uint2 param_144 = candidates;
+            int _18623 = nextLamp(param_144);
+            candidates = param_144;
+            int index = _18623;
             float4 lamp = ambient_lamps[index];
             bool isFire = lamp.w < 0.0f;
             float strength = abs(lamp.w);
@@ -8305,13 +8378,13 @@ void frag_main()
             }
             if (isFire)
             {
-                _18530 = reach * (1.41999995708465576171875f + (0.07999999821186065673828125f * flicker01));
+                _18702 = reach * (1.41999995708465576171875f + (0.07999999821186065673828125f * flicker01));
             }
             else
             {
-                _18530 = reach * 1.35000002384185791015625f;
+                _18702 = reach * 1.35000002384185791015625f;
             }
-            float lampReach = _18530;
+            float lampReach = _18702;
             if (_distance >= lampReach)
             {
                 continue;
@@ -8323,38 +8396,38 @@ void frag_main()
             float nearBulb = 1.0f - smoothstep(14.0f, 34.0f, _distance);
             if (isFire)
             {
-                _18585 = clamp((dot(lampNormal, direction_1) * 0.64999997615814208984375f) + 0.3499999940395355224609375f, 0.0f, 1.0f);
+                _18757 = clamp((dot(lampNormal, direction_1) * 0.64999997615814208984375f) + 0.3499999940395355224609375f, 0.0f, 1.0f);
             }
             else
             {
-                _18585 = clamp((dot(lampNormal, direction_1) * 0.7200000286102294921875f) + 0.2800000011920928955078125f, 0.0f, 1.0f);
+                _18757 = clamp((dot(lampNormal, direction_1) * 0.7200000286102294921875f) + 0.2800000011920928955078125f, 0.0f, 1.0f);
             }
-            float facing = _18585;
+            float facing = _18757;
             facing = lerp(facing, 1.0f, nearBulb);
             float rawContrib = ((strength * flicker) * falloff) * facing;
             if (rawContrib < 0.00120000005699694156646728515625f)
             {
                 continue;
             }
-            bool _18621 = ambient_extent.z < 0.5f;
-            bool _18637;
-            if (_18621)
+            bool _18793 = ambient_extent.z < 0.5f;
+            bool _18809;
+            if (_18793)
             {
                 if (isFire)
                 {
-                    _18626 = fireGainEst;
+                    _18798 = fireGainEst;
                 }
                 else
                 {
-                    _18626 = ambient_lamp.z;
+                    _18798 = ambient_lamp.z;
                 }
-                _18637 = (rawContrib * _18626) < 0.0005000000237487256526947021484375f;
+                _18809 = (rawContrib * _18798) < 0.0005000000237487256526947021484375f;
             }
             else
             {
-                _18637 = _18621;
+                _18809 = _18793;
             }
-            if (_18637)
+            if (_18809)
             {
                 continue;
             }
@@ -8362,65 +8435,65 @@ void frag_main()
             float sameSide = 1.0f;
             if (sides)
             {
-                float2 param_143 = lamp.xy;
-                float param_144 = lamp.z;
-                bool param_145 = false;
-                float2 param_146 = ambient_frame.xy;
-                lampLot = lotPoint(param_143, param_144, param_145, param_146);
-                bool _18659 = roofCalm > 0.20000000298023223876953125f;
-                bool _18674;
-                if (!_18659)
+                float2 param_145 = lamp.xy;
+                float param_146 = lamp.z;
+                bool param_147 = false;
+                float2 param_148 = ambient_frame.xy;
+                lampLot = lotPoint(param_145, param_146, param_147, param_148);
+                bool _18831 = roofCalm > 0.20000000298023223876953125f;
+                bool _18846;
+                if (!_18831)
                 {
-                    bool _18664 = inside < 0.25f;
-                    bool _18673;
-                    if (_18664)
+                    bool _18836 = inside < 0.25f;
+                    bool _18845;
+                    if (_18836)
                     {
-                        _18673 = hereSurf.z > (lampLot.z + 1.0f);
+                        _18845 = hereSurf.z > (lampLot.z + 1.0f);
                     }
                     else
                     {
-                        _18673 = _18664;
+                        _18845 = _18836;
                     }
-                    _18674 = _18673;
+                    _18846 = _18845;
                 }
                 else
                 {
-                    _18674 = _18659;
+                    _18846 = _18831;
                 }
-                bool _18681;
-                if (_18674)
+                bool _18853;
+                if (_18846)
                 {
-                    float3 param_147 = lampLot;
-                    _18681 = indoors(param_147) > 0.25f;
+                    float3 param_149 = lampLot;
+                    _18853 = indoors(param_149) > 0.25f;
                 }
                 else
                 {
-                    _18681 = _18674;
+                    _18853 = _18846;
                 }
-                if (_18681)
+                if (_18853)
                 {
                     continue;
                 }
-                float3 param_148 = hereSurf;
-                float3 param_149 = lampLot;
-                float param_150 = onFlatFloor;
-                sameSide = lampFloorVis(param_148, param_149, param_150);
+                float3 param_150 = hereSurf;
+                float3 param_151 = lampLot;
+                float param_152 = onFlatFloor;
+                sameSide = lampFloorVis(param_150, param_151, param_152);
                 if (sameSide <= 0.00999999977648258209228515625f)
                 {
                     continue;
                 }
-                float3 param_151 = hereSurf;
-                float3 param_152 = lampLot;
-                float param_153 = onFlatFloor;
-                float2 param_154 = horizN;
-                sameSide *= lampWallVis(param_151, param_152, param_153, param_154);
+                float3 param_153 = hereSurf;
+                float3 param_154 = lampLot;
+                float param_155 = onFlatFloor;
+                float2 param_156 = horizN;
+                sameSide *= lampWallVis(param_153, param_154, param_155, param_156);
                 if (sameSide <= 0.00999999977648258209228515625f)
                 {
                     continue;
                 }
             }
-            bool3 _18716 = isFire.xxx;
-            roomGlow += (float3(_18716.x ? float3(1.0f, 0.3400000035762786865234375f, 0.0500000007450580596923828125f).x : float3(1.0f, 0.819999992847442626953125f, 0.579999983310699462890625f).x, _18716.y ? float3(1.0f, 0.3400000035762786865234375f, 0.0500000007450580596923828125f).y : float3(1.0f, 0.819999992847442626953125f, 0.579999983310699462890625f).y, _18716.z ? float3(1.0f, 0.3400000035762786865234375f, 0.0500000007450580596923828125f).z : float3(1.0f, 0.819999992847442626953125f, 0.579999983310699462890625f).z) * ((((strength * win) * win) * sameSide) * smoothstep(0.00120000005699694156646728515625f, 0.008000000379979610443115234375f, rawContrib * sameSide)));
+            bool3 _18888 = isFire.xxx;
+            roomGlow += (float3(_18888.x ? float3(1.0f, 0.3400000035762786865234375f, 0.0500000007450580596923828125f).x : float3(1.0f, 0.819999992847442626953125f, 0.579999983310699462890625f).x, _18888.y ? float3(1.0f, 0.3400000035762786865234375f, 0.0500000007450580596923828125f).y : float3(1.0f, 0.819999992847442626953125f, 0.579999983310699462890625f).y, _18888.z ? float3(1.0f, 0.3400000035762786865234375f, 0.0500000007450580596923828125f).z : float3(1.0f, 0.819999992847442626953125f, 0.579999983310699462890625f).z) * ((((strength * win) * win) * sameSide) * smoothstep(0.00120000005699694156646728515625f, 0.008000000379979610443115234375f, rawContrib * sameSide)));
             float contrib = rawContrib * sameSide;
             if (contrib < 0.00120000005699694156646728515625f)
             {
@@ -8428,16 +8501,16 @@ void frag_main()
             }
             falloff *= smoothstep(0.00120000005699694156646728515625f, 0.0035000001080334186553955078125f, contrib);
             maxNearBulb = max(maxNearBulb, nearBulb * clamp((strength * falloff) * sameSide, 0.0f, 1.0f));
-            float3 param_155 = hereSurf;
-            float3 param_156 = snowOffset;
-            float3 param_157 = lampLot;
-            float param_158 = onFlatFloor;
-            float param_159 = isVertical;
-            float param_160 = nUp;
-            float2 param_161 = lerp(horizN, 0.0f.xx, onDynamicSim.xx);
-            bool param_162 = isFire;
-            float param_163 = onDynamicSim;
-            float open = lampMarch(param_155, param_156, param_157, param_158, param_159, param_160, param_161, param_162, param_163);
+            float3 param_157 = hereSurf;
+            float3 param_158 = snowOffset;
+            float3 param_159 = lampLot;
+            float param_160 = onFlatFloor;
+            float param_161 = isVertical;
+            float param_162 = nUp;
+            float2 param_163 = lerp(horizN, 0.0f.xx, onDynamicSim.xx);
+            bool param_164 = isFire;
+            float param_165 = onDynamicSim;
+            float open = lampMarch(param_157, param_158, param_159, param_160, param_161, param_162, param_163, param_164, param_165);
             if (isFire)
             {
                 float3 fireTint = lerp(float3(1.0f, 0.23999999463558197021484375f, 0.02999999932944774627685546875f), float3(1.0f, 0.4199999868869781494140625f, 0.07999999821186065673828125f), flicker01.xxx);
@@ -8452,30 +8525,30 @@ void frag_main()
     }
     float nightFactor = clamp(ambient_weather.w, 0.0f, 1.0f);
     float lowSun = 1.0f - smoothstep(0.119999997317790985107421875f, 0.519999980926513671875f, ambient_sunLot.z);
-    float _18837;
+    float _19009;
     if (ambient_tone.w >= 0.0f)
     {
-        _18837 = clamp(ambient_tone.w, 0.0f, 1.0f);
+        _19009 = clamp(ambient_tone.w, 0.0f, 1.0f);
     }
     else
     {
-        _18837 = 0.5f + (0.449999988079071044921875f * lowSun);
+        _19009 = 0.5f + (0.449999988079071044921875f * lowSun);
     }
-    float dayProgress = _18837;
-    float param_164 = dayProgress;
-    float3 param_165;
-    float3 param_166;
+    float dayProgress = _19009;
+    float param_166 = dayProgress;
     float3 param_167;
-    dayPalette(param_164, param_165, param_166, param_167);
-    float3 warmSun = param_165;
-    float3 coolShade = param_166;
-    float3 dayWindowColor = param_167;
+    float3 param_168;
+    float3 param_169;
+    dayPalette(param_166, param_167, param_168, param_169);
+    float3 warmSun = param_167;
+    float3 coolShade = param_168;
+    float3 dayWindowColor = param_169;
     float3 moonWindowColor = float3(0.680000007152557373046875f, 0.819999992847442626953125f, 1.17999994754791259765625f);
     float3 windowColor = lerp(dayWindowColor, moonWindowColor, smoothstep(0.550000011920928955078125f, 0.89999997615814208984375f, nightFactor).xxx);
     float fireBoost = lerp(2.349999904632568359375f, 1.14999997615814208984375f, smoothstep(0.3499999940395355224609375f, 1.35000002384185791015625f, ambient_lamp.z));
-    float3 param_168 = lampLight * ambient_lamp.z;
-    float param_169 = -lift.z;
-    float3 lamps = snowLampLight(param_168, param_169);
+    float3 param_170 = lampLight * ambient_lamp.z;
+    float param_171 = -lift.z;
+    float3 lamps = snowLampLight(param_170, param_171);
     float3 fires = fireLight * (ambient_lamp.z * fireBoost);
     float firePeak = max(fires.x, max(fires.y, fires.z));
     if (firePeak > 1.35000002384185791015625f)
@@ -8491,16 +8564,16 @@ void frag_main()
     float sunWeight = lerp(1.0f, 0.699999988079071044921875f, inside);
     float3 sunViewDir = normalize(ambient_light.xyz + float3(0.0f, 0.0f, 9.9999997473787516355514526367188e-05f));
     float keyWrap = dot(normal, sunViewDir);
-    float _18970;
+    float _19142;
     if (hasObjectGTAO)
     {
-        _18970 = lerp(1.0f, smoothstep(-0.4199999868869781494140625f, 0.519999980926513671875f, dot(bentNormal, sunViewDir)), 0.4199999868869781494140625f * isObjectSprite);
+        _19142 = lerp(1.0f, smoothstep(-0.4199999868869781494140625f, 0.519999980926513671875f, dot(bentNormal, sunViewDir)), 0.4199999868869781494140625f * isObjectSprite);
     }
     else
     {
-        _18970 = 1.0f;
+        _19142 = 1.0f;
     }
-    float bentSunOcc = _18970;
+    float bentSunOcc = _19142;
     float shadowActive = clamp(ambient_params.z * 1.7999999523162841796875f, 0.0f, 1.0f) * (1.0f - (0.800000011920928955078125f * nightFactor));
     float dirShade = 1.0f + ((((((((keyWrap * 0.20000000298023223876953125f) - 0.039999999105930328369140625f) * lerp(1.0f, 0.550000011920928955078125f, inside)) * lit) * shadowActive) * (1.0f - (0.449999988079071044921875f * onFlatFloor))) * (1.0f - onDynamicSim)) * (1.0f - (0.87999999523162841796875f * isObjectSprite)));
     dirShade *= lerp(1.0f, bentSunOcc, shadowActive * lit);
@@ -8518,18 +8591,18 @@ void frag_main()
     float3 bounceAlbedo = 0.2800000011920928955078125f.xxx;
     float3 surfaceColor = 0.3499999940395355224609375f.xxx;
     bool hasSceneAlbedo = false;
-    bool _19118 = !onSnow;
-    bool _19127;
-    if (_19118)
+    bool _19290 = !onSnow;
+    bool _19299;
+    if (_19290)
     {
-        uint _19124_dummy_parameter;
-        _19127 = int2(spvTextureSize(sceneColorMap, uint(0), _19124_dummy_parameter)).x > 1;
+        uint _19296_dummy_parameter;
+        _19299 = int2(spvTextureSize(sceneColorMap, uint(0), _19296_dummy_parameter)).x > 1;
     }
     else
     {
-        _19127 = _19118;
+        _19299 = _19290;
     }
-    if (_19127)
+    if (_19299)
     {
         float4 baseCol = sceneColorMap.Load(int3(fullPx, 0));
         if (baseCol.w > 0.0199999995529651641845703125f)
@@ -8541,45 +8614,45 @@ void frag_main()
             hasSceneAlbedo = true;
         }
     }
-    float3 _19170;
+    float3 _19342;
     if (((!onSnow) && hasSceneAlbedo) && (occlusion < 0.999000012874603271484375f))
     {
-        float param_170 = occlusion;
-        float3 param_171 = bounceAlbedo;
-        _19170 = lerp(occlusion.xxx, multiBounceAO(param_170, param_171), lerp(0.63999998569488525390625f, 0.2599999904632568359375f, isObjectSprite).xxx);
+        float param_172 = occlusion;
+        float3 param_173 = bounceAlbedo;
+        _19342 = lerp(occlusion.xxx, multiBounceAO(param_172, param_173), lerp(0.63999998569488525390625f, 0.2599999904632568359375f, isObjectSprite).xxx);
     }
     else
     {
-        _19170 = occlusion.xxx;
+        _19342 = occlusion.xxx;
     }
-    float3 mbOcc = _19170;
-    bool _19196 = ((builtKind != 3) && (!onSnow)) && worldSpaceAO;
-    bool _19202;
-    if (_19196)
+    float3 mbOcc = _19342;
+    bool _19368 = ((builtKind != 3) && (!onSnow)) && worldSpaceAO;
+    bool _19374;
+    if (_19368)
     {
-        _19202 = ambient_params.y > 0.001000000047497451305389404296875f;
+        _19374 = ambient_params.y > 0.001000000047497451305389404296875f;
     }
     else
     {
-        _19202 = _19196;
+        _19374 = _19368;
     }
-    float3 _19203;
-    if (_19202)
+    float3 _19375;
+    if (_19374)
     {
-        float3 param_172 = hereSurf;
-        float2 param_173 = horizN;
-        float2 param_174 = nLot.xy;
-        float param_175 = isVertical;
-        float param_176 = onFlatFloor;
-        float param_177 = onDynamicSim;
-        int param_178 = storiesCount;
-        _19203 = gatherRoomBounceGI(param_172, param_173, param_174, param_175, param_176, param_177, param_178);
+        float3 param_174 = hereSurf;
+        float2 param_175 = horizN;
+        float2 param_176 = nLot.xy;
+        float param_177 = isVertical;
+        float param_178 = onFlatFloor;
+        float param_179 = onDynamicSim;
+        int param_180 = storiesCount;
+        _19375 = gatherRoomBounceGI(param_174, param_175, param_176, param_177, param_178, param_179, param_180);
     }
     else
     {
-        _19203 = 0.0f.xxx;
+        _19375 = 0.0f.xxx;
     }
-    float3 roomBounceGI = _19203;
+    float3 roomBounceGI = _19375;
     float bounceShadeMask = (1.0f - ((0.680000007152557373046875f * lit) * clamp(shadowStr * 1.60000002384185791015625f, 0.0f, 1.0f))) * lerp(0.2199999988079071044921875f, 1.0f, inside);
     float3 giTerm = (roomBounceGI * ((0.300000011920928955078125f * clamp(ambient_params.y, 0.0f, 1.2000000476837158203125f)) * bounceShadeMask)) * lerp(1.0f.xxx, mbOcc, 0.449999988079071044921875f.xxx);
     float effVertGrad = lerp(lerp(vertSkyLift, lerp(vertSkyLift, 1.0299999713897705078125f, 0.2199999988079071044921875f), lit * shadowActive), 1.0f, 0.64999997615814208984375f * maxNearBulb);
@@ -8600,16 +8673,16 @@ void frag_main()
     sunTint /= dot(sunTint, float3(0.2125999927520751953125f, 0.715200006961822509765625f, 0.072200000286102294921875f)).xxx;
     float fireShare = dot(fires, float3(0.2125999927520751953125f, 0.715200006961822509765625f, 0.072200000286102294921875f)) / ((ambient_lamp.w + dot(fires, float3(0.2125999927520751953125f, 0.715200006961822509765625f, 0.072200000286102294921875f))) + 9.9999997473787516355514526367188e-05f);
     float3 tint = lerp(1.0f.xxx, sunTint, (((clamp(ambient_tone.x, 0.0f, 1.35000002384185791015625f) * daylight) * lerp(1.0f, 0.64999997615814208984375f, inside)) * (1.0f - (0.85000002384185791015625f * fireShare))).xxx);
-    float _19409;
+    float _19581;
     if (dayProgress < 0.5f)
     {
-        _19409 = smoothstep(0.550000011920928955078125f, 0.800000011920928955078125f, nightFactor) * (1.0f - smoothstep(0.85000002384185791015625f, 0.980000019073486328125f, nightFactor));
+        _19581 = smoothstep(0.550000011920928955078125f, 0.800000011920928955078125f, nightFactor) * (1.0f - smoothstep(0.85000002384185791015625f, 0.980000019073486328125f, nightFactor));
     }
     else
     {
-        _19409 = smoothstep(0.2800000011920928955078125f, 0.579999983310699462890625f, nightFactor) * (1.0f - smoothstep(0.7200000286102294921875f, 0.959999978542327880859375f, nightFactor));
+        _19581 = smoothstep(0.2800000011920928955078125f, 0.579999983310699462890625f, nightFactor) * (1.0f - smoothstep(0.7200000286102294921875f, 0.959999978542327880859375f, nightFactor));
     }
-    float twilight = _19409;
+    float twilight = _19581;
     float3 blueHour = float3(0.863165557384490966796875f, 0.99945485591888427734375f, 1.40832269191741943359375f);
     float lampShare = dot(totalLamps, float3(0.2125999927520751953125f, 0.715200006961822509765625f, 0.072200000286102294921875f)) / ((ambient_lamp.w + dot(totalLamps, float3(0.2125999927520751953125f, 0.715200006961822509765625f, 0.072200000286102294921875f))) + 9.9999997473787516355514526367188e-05f);
     tint = lerp(tint, blueHour, ((((twilight * lerp(1.0f, 0.3499999940395355224609375f, inside)) * ambient_tone.x) * 0.699999988079071044921875f) * (1.0f - lampShare)).xxx);
@@ -8618,69 +8691,69 @@ void frag_main()
     float3 moon = lerp(moonShade, moonLit, skyVisibility.xxx);
     tint = lerp(tint, moon, (((nightFactor * lerp(1.0f, 0.4199999868869781494140625f, inside)) * 0.87999999523162841796875f) * (1.0f - lampShare)).xxx);
     light *= tint;
-    float _19489;
+    float _19661;
     if (ambient_skyExtra.x > 0.5f)
     {
-        _19489 = 0.0f;
+        _19661 = 0.0f;
     }
     else
     {
-        _19489 = ambient_weather.y * outdoor;
+        _19661 = ambient_weather.y * outdoor;
     }
-    float rawWet = _19489;
-    bool _19500 = rawWet > 0.0f;
-    bool _19506;
-    if (_19500)
+    float rawWet = _19661;
+    bool _19672 = rawWet > 0.0f;
+    bool _19678;
+    if (_19672)
     {
-        _19506 = ambient_clouds.y > 0.5f;
+        _19678 = ambient_clouds.y > 0.5f;
     }
     else
     {
-        _19506 = _19500;
+        _19678 = _19672;
     }
-    bool _19512;
-    if (_19506)
+    bool _19684;
+    if (_19678)
     {
-        _19512 = centre.w > 0.25f;
+        _19684 = centre.w > 0.25f;
     }
     else
     {
-        _19512 = _19506;
+        _19684 = _19678;
     }
-    bool _19515 = _19512 && (onGround > 0.5f);
-    bool _19522;
-    if (_19515)
+    bool _19687 = _19684 && (onGround > 0.5f);
+    bool _19694;
+    if (_19687)
     {
-        float2 param_179 = here.xy;
-        _19522 = pavedGround(param_179);
+        float2 param_181 = here.xy;
+        _19694 = pavedGround(param_181);
     }
     else
     {
-        _19522 = _19515;
+        _19694 = _19687;
     }
-    bool wetPaving = _19522;
+    bool wetPaving = _19694;
     float reflectedWindow = 0.0f;
     float2 spill = 0.0f.xx;
-    bool _19535 = (((builtKind < 2) && (onDynamicSim < 0.5f)) && (roofCalm < 0.5f)) && (nightFactor > 0.0500000007450580596923828125f);
-    bool _19541;
-    if (_19535)
+    bool _19707 = (((builtKind < 2) && (onDynamicSim < 0.5f)) && (roofCalm < 0.5f)) && (nightFactor > 0.0500000007450580596923828125f);
+    bool _19713;
+    if (_19707)
     {
-        _19541 = ambient_sunLot.w > 0.0f;
+        _19713 = ambient_sunLot.w > 0.0f;
     }
     else
     {
-        _19541 = _19535;
+        _19713 = _19707;
     }
-    if (_19541 && (lampCount > 0))
+    if (_19713 && (lampCount > 0))
     {
         if (onGround > 0.5f)
         {
-            float3 param_180 = hereSurf;
-            bool param_181 = wetPaving;
-            float param_182;
-            float2 _19556 = windowGroundLight(param_180, param_181, param_182);
-            reflectedWindow = param_182;
-            spill = _19556;
+            float3 param_182 = hereSurf;
+            bool param_183 = wetPaving;
+            float param_184;
+            float2 _19728 = windowGroundLight(param_182, param_183, param_184);
+            reflectedWindow = param_184;
+            spill = _19728;
             float3 spillColor = lerp(float3(1.0f, 0.64999997615814208984375f, 0.300000011920928955078125f), float3(1.0f, 0.3400000035762786865234375f, 0.0500000007450580596923828125f), spill.y.xxx);
             light += (spillColor * (((lerp(0.449999988079071044921875f, 1.0f, occlusion) * 0.86000001430511474609375f) * nightFactor) * spill.x));
         }
@@ -8688,10 +8761,10 @@ void frag_main()
         {
             if ((((ambient_clouds.y > 0.5f) && (builtKind == 0)) && (onFlatFloor < 0.5f)) && (riseHere > 8.0f))
             {
-                float3 param_183 = hereSurf;
-                int2 param_184 = fullPx;
-                int2 param_185 = limitPx;
-                float rim = windowRim(param_183, param_184, param_185);
+                float3 param_185 = hereSurf;
+                int2 param_186 = fullPx;
+                int2 param_187 = limitPx;
+                float rim = windowRim(param_185, param_186, param_187);
                 light += (float3(0.13500000536441802978515625f, 0.064000003039836883544921875f, 0.0199999995529651641845703125f) * (nightFactor * rim));
             }
         }
@@ -8703,47 +8776,47 @@ void frag_main()
         flashLight = (0.2599999904632568359375f * lerp(0.449999988079071044921875f, 1.0f, outdoor)) + ((1.2000000476837158203125f * boltLit) * lerp(boltFacing, 0.85000002384185791015625f, max(0.60000002384185791015625f * isObjectSprite, onDynamicSim)));
     }
     light += ((float3(0.85000002384185791015625f, 0.949999988079071044921875f, 1.25f) * occlusion) * (ambient_tone.y * flashLight));
-    float3 param_186 = here;
-    float wet = rawWet * architecturalExposure(param_186);
+    float3 param_188 = here;
+    float wet = rawWet * architecturalExposure(param_188);
     float standing = 0.0f;
     if (rawWet > 0.0f)
     {
-        bool _19666 = centre.w < 0.25f;
-        bool _19672;
-        if (_19666)
+        bool _19838 = centre.w < 0.25f;
+        bool _19844;
+        if (_19838)
         {
-            _19672 = ambient_sunLot.w > 0.0f;
+            _19844 = ambient_sunLot.w > 0.0f;
         }
         else
         {
-            _19672 = _19666;
+            _19844 = _19838;
         }
-        bool _19684;
-        if (_19672)
+        bool _19856;
+        if (_19844)
         {
-            float2 param_187 = pixel;
-            float3 param_188 = p;
-            float3 param_189 = here;
-            float3 param_190 = nSurf;
-            _19684 = isRainRoofPixel(param_187, param_188, param_189, param_190);
+            float2 param_189 = pixel;
+            float3 param_190 = p;
+            float3 param_191 = here;
+            float3 param_192 = nSurf;
+            _19856 = isRainRoofPixel(param_189, param_190, param_191, param_192);
         }
         else
         {
-            _19684 = _19672;
+            _19856 = _19844;
         }
-        bool onRoof = _19684;
+        bool onRoof = _19856;
         if (onRoof)
         {
-            float3 param_191 = here + float3(0.0f, 0.0f, 0.449999988079071044921875f);
-            float roofWet = rawWet * architecturalExposure(param_191);
-            float2 param_192 = here.xy;
-            float2 source = lotSource(param_192);
+            float3 param_193 = here + float3(0.0f, 0.0f, 0.449999988079071044921875f);
+            float roofWet = rawWet * architecturalExposure(param_193);
+            float2 param_194 = here.xy;
+            float2 source = lotSource(param_194);
             float2 a = mul(source, float2x2(float2(0.800000011920928955078125f, 0.60000002384185791015625f), float2(-0.60000002384185791015625f, 0.800000011920928955078125f)));
             float2 b = mul(source, float2x2(float2(0.2800000011920928955078125f, -0.959999978542327880859375f), float2(0.959999978542327880859375f, 0.2800000011920928955078125f)));
-            float2 param_193 = (a / 1.89999997615814208984375f.xx) + 5.30000019073486328125f.xx;
-            float2 param_194 = (b / 0.85000002384185791015625f.xx) + 19.700000762939453125f.xx;
-            float2 param_195 = float2((source.x * 2.599999904632568359375f) + (here.z * 0.4000000059604644775390625f), (source.y * 2.599999904632568359375f) - (here.z * 0.4000000059604644775390625f));
-            float roofField = ((0.550000011920928955078125f * smoothNoise(param_193)) + (0.300000011920928955078125f * smoothNoise(param_194))) + (0.1500000059604644775390625f * smoothNoise(param_195));
+            float2 param_195 = (a / 1.89999997615814208984375f.xx) + 5.30000019073486328125f.xx;
+            float2 param_196 = (b / 0.85000002384185791015625f.xx) + 19.700000762939453125f.xx;
+            float2 param_197 = float2((source.x * 2.599999904632568359375f) + (here.z * 0.4000000059604644775390625f), (source.y * 2.599999904632568359375f) - (here.z * 0.4000000059604644775390625f));
+            float roofField = ((0.550000011920928955078125f * smoothNoise(param_195)) + (0.300000011920928955078125f * smoothNoise(param_196))) + (0.1500000059604644775390625f * smoothNoise(param_197));
             float spread = smoothstep(0.07999999821186065673828125f, 0.819999992847442626953125f, roofWet);
             float roofPatch = smoothstep(lerp(0.62000000476837158203125f, 0.07999999821186065673828125f, spread), lerp(0.800000011920928955078125f, 0.3400000035762786865234375f, spread), roofField) * smoothstep(0.0500000007450580596923828125f, 0.2599999904632568359375f, roofWet);
             float roofFull = smoothstep(0.449999988079071044921875f, 0.87999999523162841796875f, roofWet);
@@ -8763,15 +8836,15 @@ void frag_main()
                 light *= lerp(1.0f.xxx, float3(0.819999992847442626953125f, 0.839999973773956298828125f, 0.87000000476837158203125f), (wet * lerp(0.449999988079071044921875f, 0.64999997615814208984375f, onGround)).xxx);
                 if ((centre.w > 0.25f) && (onGround > 0.5f))
                 {
-                    float2 param_196 = here.xy;
-                    float2 source_1 = lotSource(param_196);
+                    float2 param_198 = here.xy;
+                    float2 source_1 = lotSource(param_198);
                     float2 a_1 = mul(source_1, float2x2(float2(0.800000011920928955078125f, 0.60000002384185791015625f), float2(-0.60000002384185791015625f, 0.800000011920928955078125f)));
                     float2 b_1 = mul(source_1, float2x2(float2(0.2800000011920928955078125f, -0.959999978542327880859375f), float2(0.959999978542327880859375f, 0.2800000011920928955078125f)));
                     float2 c = mul(source_1, float2x2(float2(-0.60000002384185791015625f, 0.800000011920928955078125f), float2(-0.800000011920928955078125f, -0.60000002384185791015625f)));
-                    float2 param_197 = a_1 / 2.400000095367431640625f.xx;
-                    float2 param_198 = (b_1 / 1.14999997615814208984375f.xx) + 13.0f.xx;
-                    float2 param_199 = (c / 0.550000011920928955078125f.xx) + 29.0f.xx;
-                    float field = ((0.519999980926513671875f * smoothNoise(param_197)) + (0.3300000131130218505859375f * smoothNoise(param_198))) + (0.1500000059604644775390625f * smoothNoise(param_199));
+                    float2 param_199 = a_1 / 2.400000095367431640625f.xx;
+                    float2 param_200 = (b_1 / 1.14999997615814208984375f.xx) + 13.0f.xx;
+                    float2 param_201 = (c / 0.550000011920928955078125f.xx) + 29.0f.xx;
+                    float field = ((0.519999980926513671875f * smoothNoise(param_199)) + (0.3300000131130218505859375f * smoothNoise(param_200))) + (0.1500000059604644775390625f * smoothNoise(param_201));
                     float spread_1 = smoothstep(0.119999997317790985107421875f, 0.920000016689300537109375f, wet);
                     float level = lerp(0.680000007152557373046875f, 0.100000001490116119384765625f, spread_1);
                     float edge = lerp(0.1599999964237213134765625f, 0.23999999463558197021484375f, spread_1);
@@ -8789,10 +8862,10 @@ void frag_main()
                     }
                     if (reflectedWindow > 0.0f)
                     {
-                        float2 param_200 = here.xy;
-                        float3 param_201 = surfaceColor;
-                        float param_202 = (reflectedWindow * nightFactor) * standing;
-                        light += wetWindowLight(param_200, param_201, param_202);
+                        float2 param_202 = here.xy;
+                        float3 param_203 = surfaceColor;
+                        float param_204 = (reflectedWindow * nightFactor) * standing;
+                        light += wetWindowLight(param_202, param_203, param_204);
                     }
                     if (ambient_weather.x <= 0.0f)
                     {
@@ -8806,30 +8879,30 @@ void frag_main()
     {
         if (outdoor > 0.00999999977648258209228515625f)
         {
-            float3 param_203 = light;
-            float3 param_204 = surfaceColor;
-            float3 param_205 = here;
-            float param_206 = max(0.0f, riseHere / 40.0f);
-            float param_207 = skyVisibility;
-            float param_208 = outdoor * (1.0f - lampShare);
-            light = outdoorAir(param_203, param_204, param_205, param_206, param_207, param_208);
+            float3 param_205 = light;
+            float3 param_206 = surfaceColor;
+            float3 param_207 = here;
+            float param_208 = max(0.0f, riseHere / 40.0f);
+            float param_209 = skyVisibility;
+            float param_210 = outdoor * (1.0f - lampShare);
+            light = outdoorAir(param_205, param_206, param_207, param_208, param_209, param_210);
         }
         float strength_1 = shaftStrength();
         if (((((strength_1 > 0.00999999977648258209228515625f) && (inside > 0.800000011920928955078125f)) && (roofCalm < 0.100000001490116119384765625f)) && (onDynamicSim < 0.100000001490116119384765625f)) && (isVertical < 0.5f))
         {
-            int2 param_209 = hereCell;
-            float param_210 = here.z;
-            float param_211 = ambient_contact.w;
-            float param_212 = 0.100000001490116119384765625f;
-            int row = storyRowAt(param_209, param_210, param_211, param_212);
-            int2 param_213 = hereCell;
-            int param_214 = row;
-            float param_215 = hereBase0 + (float(row) * 2.9500000476837158203125f);
-            float base_1 = floorAt(param_213, param_214, param_215);
-            float3 param_216 = here;
-            float param_217 = base_1;
-            int param_218 = row;
-            float beam = windowShaft(param_216, param_217, param_218) * strength_1;
+            int2 param_211 = hereCell;
+            float param_212 = here.z;
+            float param_213 = ambient_contact.w;
+            float param_214 = 0.100000001490116119384765625f;
+            int row = storyRowAt(param_211, param_212, param_213, param_214);
+            int2 param_215 = hereCell;
+            int param_216 = row;
+            float param_217 = hereBase0 + (float(row) * 2.9500000476837158203125f);
+            float base_1 = floorAt(param_215, param_216, param_217);
+            float3 param_218 = here;
+            float param_219 = base_1;
+            int param_220 = row;
+            float beam = windowShaft(param_218, param_219, param_220) * strength_1;
             light += ((float3(0.0900000035762786865234375f, 0.06800000369548797607421875f, 0.0419999994337558746337890625f) * beam) / max(surfaceColor, 0.054999999701976776123046875f.xxx));
         }
     }
