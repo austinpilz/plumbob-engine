@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using SimsEngine.Content;
 using SimsEngine.Formats;
@@ -490,7 +491,13 @@ internal static class ObjectCatalog
         return definition;
     }
 
-    internal static object? CatalogPreview(ObjectEntry item, string session, UInt128 paint = default)
+    // Rendering is most of the time a catalog page takes. Weak keys drop an entry's pictures with its registry.
+    private static readonly ConditionalWeakTable<ObjectEntry, ConcurrentDictionary<(string Session, UInt128 Paint), object?>> Previews = new();
+
+    internal static object? CatalogPreview(ObjectEntry item, string session, UInt128 paint = default) =>
+        Previews.GetValue(item, _ => new()).GetOrAdd((session, paint), _ => RenderCatalogPreview(item, session, paint));
+
+    private static object? RenderCatalogPreview(ObjectEntry item, string session, UInt128 paint)
     {
         var rendered = RenderObjectFitting(item, 160, 119, fixedZoom: 3, paint: paint);
         return rendered is null ? CatalogIcon(item, session) : StoreImage(rendered, 1, session);
