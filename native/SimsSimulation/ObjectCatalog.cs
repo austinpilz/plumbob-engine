@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Numerics;
 using System.Security.Cryptography;
 using SimsEngine.Content;
@@ -345,9 +346,20 @@ internal static class ObjectCatalog
         catch (Exception error) when (error is ResourceFormatException or InvalidDataException or ArgumentException or OverflowException) { return null; }
     }
 
+    private static readonly ConcurrentDictionary<(string Game, byte Language), IReadOnlyList<string>> RatingStringCache = new();
+
     internal static IReadOnlyList<string>? LoadCatalogRatingStrings(string? game, byte language)
     {
         if (string.IsNullOrEmpty(game)) return null;
+        if (RatingStringCache.TryGetValue((game, language), out var cached)) return cached;
+
+        var loaded = ReadCatalogRatingStrings(game, language);
+        if (loaded is not null) RatingStringCache.TryAdd((game, language), loaded);
+        return loaded;
+    }
+
+    private static IReadOnlyList<string>? ReadCatalogRatingStrings(string game, byte language)
+    {
         foreach (var path in CoreGameFiles.UiTextFiles(game))
         {
             try
