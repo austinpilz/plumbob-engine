@@ -55,8 +55,11 @@ void main() {
         if (sameSide <= 0.01) continue;
         sameSide *= lampWallVis(hereSurf, lampLot, onFlatFloor, horizN);
         if (sameSide <= 0.01) continue;
-        slots[count] = float(index) * 16.0 + 0.5 * max(1.0, floor(sameSide * 31.0 + 0.5));
-        shades[count] = sameSide * lampMarch(hereSurf, vec3(0.0), lampLot, onFlatFloor, isVertical, nUp, mix(horizN, vec2(0.0), onDynamicSim), isFire, onDynamicSim);
+        // Direct3D 11 rejects writing a vector component by index inside this loop.
+        bvec4 lane = equal(ivec4(0, 1, 2, 3), ivec4(count));
+        slots = mix(slots, vec4(float(index) * 16.0 + 0.5 * max(1.0, floor(sameSide * 31.0 + 0.5))), lane);
+        float shade = sameSide * lampMarch(hereSurf, vec3(0.0), lampLot, onFlatFloor, isVertical, nUp, mix(horizN, vec2(0.0), onDynamicSim), isFire, onDynamicSim);
+        shades = mix(shades, vec4(shade), lane);
         count++;
     }
     shades = bytesToTarget(shades);

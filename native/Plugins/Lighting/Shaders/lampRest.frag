@@ -62,9 +62,14 @@ void main() {
         float contrib = s.raw * sameSide;
         if (contrib < 0.0012) continue;
         int bit = index - first;
-        if (bit < 30 && sameSide > 0.5) seen[bit / 15] |= 1u << (bit % 15);
-        total[s.isFire ? 1 : 0] += contrib * smoothstep(0.0012, 0.0035, contrib)
+        if (bit < 30 && sameSide > 0.5) {
+            uint flag = 1u << (bit % 15);
+            if (bit < 15) seen.x |= flag;
+            else seen.y |= flag;
+        }
+        float part = contrib * smoothstep(0.0012, 0.0035, contrib)
             * lampMarch(hereSurf, vec3(0.0), lampLot, onFlatFloor, isVertical, nUp, mix(horizN, vec2(0.0), onDynamicSim), s.isFire, onDynamicSim);
+        total += s.isFire ? vec2(0.0, part) : vec2(part, 0.0);
     }
     rest = vec4(total, lampBitsToHalf(seen.x), lampBitsToHalf(seen.y));
 }

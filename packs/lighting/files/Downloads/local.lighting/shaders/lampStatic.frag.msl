@@ -4746,7 +4746,8 @@ fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<floa
         {
             continue;
         }
-        out.slots[count] = (float(index) * 16.0) + (0.5 * fast::max(1.0, floor((sameSide * 31.0) + 0.5)));
+        bool4 lane = int4(0, 1, 2, 3) == int4(count);
+        out.slots = select(out.slots, float4((float(index) * 16.0) + (0.5 * fast::max(1.0, floor((sameSide * 31.0) + 0.5)))), lane);
         float3 param_108 = hereSurf;
         float3 param_109 = float3(0.0);
         float3 param_110 = lampLot;
@@ -4756,7 +4757,8 @@ fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<floa
         float2 param_114 = mix(horizN, float2(0.0), float2(onDynamicSim));
         bool param_115 = isFire;
         float param_116 = onDynamicSim;
-        out.shades[count] = sameSide * lampMarch(param_108, param_109, param_110, param_111, param_112, param_113, param_114, param_115, param_116, ambient, contactMap, contactMapSmplr, voxelMap, voxelMapSmplr, heightMap, heightMapSmplr, worldDepthMap, worldDepthMapSmplr);
+        float shade = sameSide * lampMarch(param_108, param_109, param_110, param_111, param_112, param_113, param_114, param_115, param_116, ambient, contactMap, contactMapSmplr, voxelMap, voxelMapSmplr, heightMap, heightMapSmplr, worldDepthMap, worldDepthMapSmplr);
+        out.shades = select(out.shades, float4(shade), lane);
         count++;
     }
     float4 param_117 = out.shades;
