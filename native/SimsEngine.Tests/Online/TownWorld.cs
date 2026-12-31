@@ -27,16 +27,24 @@ internal sealed class TownWorld : IAsyncDisposable
     internal string ServerFile(string path) => Path.Combine(Options.DataFolder, "UserData", path);
     internal IffFile Town => new(File.ReadAllBytes(ServerFile(TownPaths.Neighborhood)), "town");
 
-    private TownWorld(Func<TownOptions, TownOptions>? edit)
+    private TownWorld(Func<TownOptions, TownOptions>? edit, string? from)
     {
         Options = new TownOptions { Name = "Test Town", JoinCode = Code, Listen = "127.0.0.1", Port = 0, DataFolder = Path.Combine(folder.FullName, "server") };
         if (edit is not null) Options = edit(Options);
-        TestTown.WriteTo(Path.Combine(Options.DataFolder, "UserData"));
+        var town = Path.Combine(Options.DataFolder, "UserData");
+        if (from is null) TestTown.WriteTo(town);
+        else
+            foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(town, Path.GetRelativePath(from, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target);
+            }
     }
 
-    internal static async Task<TownWorld> Start(Func<TownOptions, TownOptions>? edit = null)
+    internal static async Task<TownWorld> Start(Func<TownOptions, TownOptions>? edit = null, string? from = null)
     {
-        var world = new TownWorld(edit);
+        var world = new TownWorld(edit, from);
         await world.StartServer();
         return world;
     }

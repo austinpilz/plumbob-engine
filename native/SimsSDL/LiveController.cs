@@ -1245,6 +1245,9 @@ internal sealed partial class LiveController
                 Log("the simulation host did not exit in time");
             }
         }
+
+        // Last, so the game has finished writing whatever still has to be sent.
+        LeaveTownOnExit();
     }
 
     private void PlayUISoundOnResponse(string? id, string success, string? failure = "ui_error")

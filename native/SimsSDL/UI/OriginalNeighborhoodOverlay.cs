@@ -1469,6 +1469,16 @@ public sealed class OriginalNeighborhoodOverlay
         return new CGPoint((point.X - left) / factor, (point.Y - top) / factor);
     }
 
+    /// <summary>Where a house is on the screen, or null when it isn't on this map.</summary>
+    internal CGRect? HouseRect(int house, CGSize canvas, float uiScale)
+    {
+        var (left, top, factor) = Transform(canvas, uiScale);
+        foreach (var candidate in _housesBackToFront)
+            if (candidate.Entry.House == house)
+                return new(left + candidate.HitRect.X * factor, top + candidate.HitRect.Y * factor, candidate.HitRect.Width * factor, candidate.HitRect.Height * factor);
+        return null;
+    }
+
     public void UpdateHover(CGPoint point, CGSize canvas, float uiScale = 1f)
     {
         var logical = Logical(point, canvas, uiScale);

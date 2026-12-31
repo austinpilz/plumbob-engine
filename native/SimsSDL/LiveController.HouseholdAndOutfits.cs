@@ -957,6 +957,7 @@ internal sealed partial class LiveController
 
     private void RespondToNeighborhood(int house)
     {
+        if (InTown && HoldTripForTown(house)) return;
         // Old Town and bus maps: a residential lot is only a destination when it is a family's home that can be visited.
         bool byBus = _activeNeighborhoodDialog is { } travel && IsBusTravelDialog(travel);
         if (house != -1 && Ui.Neighborhood is { } map && (map.Mode == 4 || byBus)

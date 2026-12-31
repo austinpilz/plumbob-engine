@@ -316,6 +316,14 @@ internal sealed partial class LiveController
                 return;
             }
 
+            if (type == "response" && id is not null && id == _townLotClosing)
+            {
+                _townLotClosing = null;
+                ReturnTownHousehold();
+            }
+
+            if (type == "townTravelRefused") TownNotice("That lot is in use right now, so the trip was called off.");
+
             if (type == "response" && id is not null && _pendingSaveRequests.Remove(id))
             {
                 _pendingSaveCompletions.Remove(id, out Action<bool>? completion);

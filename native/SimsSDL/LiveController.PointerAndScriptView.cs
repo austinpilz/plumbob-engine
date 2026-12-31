@@ -752,6 +752,7 @@ internal sealed partial class LiveController
     {
         _canvas = canvas;
         Ui.Gameplay.DismissTooltips();
+        if (TownPress(point, shift)) return;
         try
         {
             if (Ui.BudgetReportVisible)
@@ -1159,6 +1160,7 @@ internal sealed partial class LiveController
 
     public void Release(CGPoint point)
     {
+        if (TownRelease(point)) return;
         if (ReleaseCatalogFinish(point) || ReleaseRecolour(point)) return;
         if (Ui.CatalogSearch.PressedHistory is { } history)
         {
@@ -2266,6 +2268,7 @@ internal sealed partial class LiveController
 
     public void Hover(CGPoint point, CGSize canvas)
     {
+        if (TownHover(point, canvas)) return;
         _canvas = canvas;
         try
         {
@@ -2773,6 +2776,7 @@ internal sealed partial class LiveController
 
     public void Tick(CGSize canvas)
     {
+        TownTick();
         _canvas = canvas;
         if (_clientPlugins is { HasClientPlugins: true })
         {
@@ -2974,7 +2978,7 @@ internal sealed partial class LiveController
     }
 
     internal bool AllowsContinuousArrowPan =>
-        Ui.ShowsLot
+        Ui.ShowsLot && !TownTyping
         && !HasBlockingDialog
         && !Ui.IsModalDialogBlocking
         && Ui.OutfitPicker is null

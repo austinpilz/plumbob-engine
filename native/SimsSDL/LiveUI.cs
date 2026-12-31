@@ -548,6 +548,8 @@ public sealed class LiveUI
     public OriginalSavesOverlay? SavesOverlay { get; set; }
 
     public OriginalCreditsOverlay? Credits { get; set; }
+    internal Online.TownScreen? Town { get; set; }
+    internal Online.TownJoinOverlay? TownJoin { get; set; }
 
     public OriginalHouseholdCreationOverlay? HouseholdCreation { get; set; }
 
@@ -1488,6 +1490,7 @@ public sealed class LiveUI
                     }
                 }
 
+                AppendTown(size, scale, screenLogical, screenScale, onLot: false, draws);
                 AppendCheatConsole(screenScale, draws);
                 if (GameDialog is not null)
                     DrawDialog(GameDialog, canvas, screenScale, draws);
@@ -1888,6 +1891,7 @@ public sealed class LiveUI
             }
         }
 
+        AppendTown(size, scale, logical, scale, onLot: true, draws);
         AppendCheatConsole(scale, draws);
 
         if (GameDialog is not null)
@@ -2505,6 +2509,21 @@ public sealed class LiveUI
         {
             return null;
         }
+    }
+
+    private void AppendTown(CGSize size, float uiScale, CGSize logical, float drawScale, bool onLot, List<UIDraw> draws)
+    {
+        void Append(IReadOnlyList<OriginalGameplayOverlay.Part> parts, float by)
+        {
+            foreach (var part in parts)
+                draws.Add(new UIDraw(part.Image.Texture, new Vector4((float)part.Rect.X * by, (float)part.Rect.Y * by, (float)part.Rect.Width * by, (float)part.Rect.Height * by), part.UV, part.Opacity));
+        }
+        if (Town is { } town)
+        {
+            if (!onLot && Neighborhood is { } map) Append(town.HouseLabels(map, size, uiScale, drawScale), drawScale);
+            Append(town.Chat.Draw(logical, onLot), drawScale);
+        }
+        if (TownJoin is { } join && !onLot) Append(join.Draw(logical), drawScale);
     }
 
     private void AppendCheatConsole(float drawScale, List<UIDraw> draws)

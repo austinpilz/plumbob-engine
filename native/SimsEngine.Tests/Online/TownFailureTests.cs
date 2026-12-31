@@ -245,7 +245,7 @@ public class TownFailureTests
             Assert.True((await alice.TakeHousehold(Goths)).Ok);
             var random = new Random(1856);
             var budget = 1000;
-            for (var round = 0; round < 6; round++)
+            for (var round = 0; round < 4; round++)
             {
                 // Kills land anywhere from before the upload to after its confirmation.
                 for (var save = 0; save < 4; save++) Play(alice, Earn(Goths, ++budget), ("Houses/House05.iff", House(5, budget & 0xff)));

@@ -432,7 +432,8 @@ internal sealed partial class LiveController
             {
                 if ((_currentHouse ?? 0) > 0)
                 {
-                    _ = Send("closeLot", new Dictionary<string, object?>(StringComparer.Ordinal) { ["save"] = false });
+                    string? closing = Send("closeLot", new Dictionary<string, object?>(StringComparer.Ordinal) { ["save"] = false });
+                    if (InTown) _townLotClosing = closing;
                 }
 
                 _currentHouse = 0;
@@ -601,6 +602,12 @@ internal sealed partial class LiveController
         }
 
         PlayUISound("ui_nhood_click");
+        if (InTown)
+        {
+            SelectTownHouse(house, neighborhood);
+            return;
+        }
+
         if (_rezoneMode)
         {
             _rezoneMode = false;
@@ -862,6 +869,7 @@ internal sealed partial class LiveController
         }
 
         PlayUISound("ui_nhood_click");
+        if (InTown && TownBannerAction(action)) return;
         switch (action)
         {
             case BannerAction.ReturnHome:
@@ -1551,6 +1559,11 @@ internal sealed partial class LiveController
 
     private void ProcessFileDrops()
     {
+        if (InTown && _fileDrops.Count > 0)
+        {
+            _fileDrops.Clear();
+            TownNotice("Leave the server before installing neighborhoods or content.");
+        }
         if (!_fileDrops.TryPeek(out var path) || Ui.Loading || _loadingNeighborhood || _editingNeighborhood ||
             _openingNeighborhoodLot || _switchingLot || Ui.GameDialog is not null || _activeNeighborhoodDialog is not null)
             return;
@@ -1657,6 +1670,11 @@ internal sealed partial class LiveController
         {
             case OriginalSavesOverlay.Action.Close:
                 Ui.SavesOverlay = null;
+                break;
+
+            case OriginalSavesOverlay.Action.JoinServer:
+                Ui.SavesOverlay = null;
+                OpenTownJoin();
                 break;
 
             case OriginalSavesOverlay.Action.PlayNeighborhood(var number):

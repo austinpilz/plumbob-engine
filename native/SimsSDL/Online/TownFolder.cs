@@ -1,5 +1,7 @@
+using SimsEngine.Formats;
 using SimsSimulation;
 using SimsTown;
+using NeighborhoodExport = SimsSimulation.NeighborhoodExport;
 
 namespace SimsSDL.Online;
 
@@ -98,6 +100,22 @@ internal sealed class TownFolder
             if (TownPaths.IsShared(path)) files[path] = Hash(full);
         }
         return files;
+    }
+
+    /// <summary>Lists the families that have a house, from the copy on this computer.</summary>
+    internal IReadOnlyList<TownHousehold> Households(byte language)
+    {
+        try
+        {
+            var path = Full(TownPaths.Neighborhood);
+            if (!File.Exists(path)) return [];
+            var town = new IffFile(File.ReadAllBytes(path), path);
+            var names = NeighborhoodExport.ReadFamilyStrings(town, language);
+            return town.OfType(ResourceType.Parse("FAMI")).Where(chunk => chunk.Id != 0).Select(chunk => (chunk.Id, Family: Family.Read(town, chunk)))
+                .Where(family => family.Family is { HouseNumber: > 0, Members.Count: > 0 })
+                .Select(family => new TownHousehold(family.Id, family.Family.HouseNumber, family.Family.Field0x13C, names.GetValueOrDefault(family.Id) ?? "")).ToArray();
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or ResourceFormatException) { return []; }
     }
 
     private static bool IsPlayed(string path) => TownPaths.Classify(path).Kind != TownFileKind.Other;
@@ -221,3 +239,6 @@ internal sealed class TownFolder
         }
     }
 }
+
+/// <summary>A family living in the town.</summary>
+internal sealed record TownHousehold(int Family, int House, int VacationLot, string Name);

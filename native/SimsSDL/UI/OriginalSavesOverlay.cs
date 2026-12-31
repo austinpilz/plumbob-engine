@@ -17,6 +17,7 @@ public sealed class OriginalSavesOverlay
         public sealed record Close : Action;
         public sealed record PlayNeighborhood(int Neighborhood) : Action;
         public sealed record RequestCreateNeighborhood : Action;
+        public sealed record JoinServer : Action;
         public sealed record DuplicateNeighborhood(int SourceNeighborhood) : Action;
         public sealed record RequestRenameNeighborhood(int Neighborhood, string CurrentName) : Action;
         public sealed record RequestResetNeighborhood(int Neighborhood, string Name) : Action;
@@ -29,12 +30,13 @@ public sealed class OriginalSavesOverlay
     private const int ArrowHeight = ClassicScrollbar.PickerHeight;
     private const string Title = "SELECT A NEIGHBORHOOD";
 
-    private enum Command { Cancel, Manage, New, Rename, Copy, Reset, Delete, Play }
+    private enum Command { Cancel, Manage, New, Rename, Copy, Reset, Delete, Play, Join }
 
     private static readonly (Command Id, string Label, string Tip, int X, int Width)[] Buttons =
     [
         (Command.Cancel, "Cancel", "Back to Neighborhood", 16, 100),
         (Command.Manage, "Manage...", "Create or Edit Neighborhoods", 128, 112),
+        (Command.Join, "Join Server...", "Play in Someone Else’s Neighborhood", 252, 120),
         (Command.Play, "Play", "Load Selected Neighborhood", 652, 100)
     ];
 
@@ -164,7 +166,7 @@ public sealed class OriginalSavesOverlay
 
     private bool Enabled(Command command) => command switch
     {
-        Command.Cancel or Command.Manage => true,
+        Command.Cancel or Command.Manage or Command.Join => true,
         Command.New => _towns.Count < SimsSimulation.Neighborhoods.Maximum,
         Command.Copy => Selected != null && Enabled(Command.New),
         Command.Delete => _towns.Count > 1,
@@ -187,6 +189,7 @@ public sealed class OriginalSavesOverlay
         {
             Command.Cancel => new Action.Close(),
             Command.New => new Action.RequestCreateNeighborhood(),
+            Command.Join => new Action.JoinServer(),
             Command.Rename => new Action.RequestRenameNeighborhood(town!.Number, town.Name),
             Command.Copy => new Action.DuplicateNeighborhood(town!.Number),
             Command.Reset => new Action.RequestResetNeighborhood(town!.Number, town.Name),
@@ -411,7 +414,7 @@ public sealed class OriginalSavesOverlay
             _scrollbar.Draw(Bar, _scroll, MaxScroll, _thumbGrab.HasValue || _menuIndex.HasValue ? null : _pointer, (image, rect) => Add(new(image, rect)));
 
         if (Selected is { } current) DrawPreview(current, Add);
-        var hint = new CGRect(250, ButtonBounds[Command.Play].Y, 392, ButtonBounds[Command.Play].Height);
+        var hint = new CGRect(382, ButtonBounds[Command.Play].Y, 260, ButtonBounds[Command.Play].Height);
         Add(_captions.Draw(UiText.T("Drop a .nhood file, folder or ZIP here to install it."), hint, new(9, "center"), TextNormal));
         foreach (var b in Buttons)
         {

@@ -38,11 +38,14 @@ public class TownJoinTests
         var alice = await world.Join("Alice");
         var notices = new ConcurrentQueue<string>();
         alice.Noticed += notices.Enqueue;
+        var spoke = false;
+        alice.ChatReceived += _ => spoke = true;
         await alice.Say("Is anyone here?");
+        await Until(() => spoke, "Alice's message goes round");
         var bob = await world.Join("Bob");
         await Until(() => alice.Players.Count == 2 && notices.Contains("Bob joined."), "Alice sees Bob");
         Assert.Equal(["Alice", "Bob"], bob.Players.Select(player => player.Name));
-        await Until(() => bob.ChatBacklog.Any(line => line.Text == "Is anyone here?"), "Bob sees what was said before");
+        Assert.Equal("Is anyone here?", Assert.Single(bob.ChatBacklog).Text);
 
         var heard = new ConcurrentQueue<ChatLine>();
         alice.ChatReceived += heard.Enqueue;

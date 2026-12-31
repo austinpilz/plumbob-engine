@@ -115,6 +115,7 @@ internal sealed partial class LiveController
 
     public void Wheel(float notches)
     {
+        if (TownWheel(notches)) return;
         if (CanSample && (Ui.CatalogSearch.Focused || Ui.CatalogSearch.ShowingResults && Pointer is { } cursorPoint
             && CatalogSearchOverlay.InGrid(Local(cursorPoint), CatalogSearchOverlay.Grid(LogicalCanvas))))
         {
@@ -357,6 +358,7 @@ internal sealed partial class LiveController
 
     public bool HandleKeyDown(Key key, ushort modifiers = 0)
     {
+        if (TownKey(key, modifiers)) return true;
         if (Ui.OptionsMode && Ui.OptionsPanel.LanguageMenuOpen && !HasBlockingDialog)
         {
             if (Ui.OptionsPanel.LanguageKey(key) is { } state) SavePlayOptions(state);
@@ -1130,6 +1132,7 @@ internal sealed partial class LiveController
 
     public void Text(string text)
     {
+        if (TownText(text)) return;
         if (Ui.CatalogSearch.Focused && CanSample && !Ui.CheatConsole.Visible)
         {
             Ui.CatalogSearch.Insert(text);
@@ -1212,7 +1215,7 @@ internal sealed partial class LiveController
         }
     }
 
-    public bool AcceptsText =>
+    public bool AcceptsText => TownTyping ||
         Ui.CatalogSearch.Focused || Ui.PluginPanel?.Editing == true
         || (Ui.Album.Visible && Ui.Album.EditingCaption)
         || (Ui.GameDialog is null && Ui.CheatConsole.Visible)
