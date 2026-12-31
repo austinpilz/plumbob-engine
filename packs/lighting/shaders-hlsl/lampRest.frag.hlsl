@@ -4795,6 +4795,7 @@ void frag_main()
     float2 total = 0.0f.xx;
     float2 param_96 = pixel;
     uint2 candidates = lampsAt(param_96);
+    float2 _10025;
     while ((candidates.x | candidates.y) != 0u)
     {
         uint2 param_97 = candidates;
@@ -4878,10 +4879,16 @@ void frag_main()
         int bit = index - first;
         if ((bit < 30) && (sameSide > 0.5f))
         {
-            int _9976 = bit / 15;
-            seen[_9976] |= (1u << uint(bit % 15));
+            uint flag = 1u << uint(bit % 15);
+            if (bit < 15)
+            {
+                seen.x |= flag;
+            }
+            else
+            {
+                seen.y |= flag;
+            }
         }
-        int _9986 = int(s.isFire);
         float3 param_114 = hereSurf;
         float3 param_115 = 0.0f.xxx;
         float3 param_116 = lampLot;
@@ -4891,7 +4898,16 @@ void frag_main()
         float2 param_120 = lerp(horizN, 0.0f.xx, onDynamicSim.xx);
         bool param_121 = s.isFire;
         float param_122 = onDynamicSim;
-        total[_9986] += ((contrib * smoothstep(0.00120000005699694156646728515625f, 0.0035000001080334186553955078125f, contrib)) * lampMarch(param_114, param_115, param_116, param_117, param_118, param_119, param_120, param_121, param_122));
+        float part = (contrib * smoothstep(0.00120000005699694156646728515625f, 0.0035000001080334186553955078125f, contrib)) * lampMarch(param_114, param_115, param_116, param_117, param_118, param_119, param_120, param_121, param_122);
+        if (s.isFire)
+        {
+            _10025 = float2(0.0f, part);
+        }
+        else
+        {
+            _10025 = float2(part, 0.0f);
+        }
+        total += _10025;
     }
     uint param_123 = seen.x;
     uint param_124 = seen.y;

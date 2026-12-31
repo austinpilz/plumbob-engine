@@ -5799,7 +5799,7 @@ fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<floa
         float _12319;
         if (_12318)
         {
-            _12319 = simMaskMap.sample(simMaskMapSmplr, (pixel / ambient.extent.xy)).x;
+            _12319 = simMaskMap.sample(simMaskMapSmplr, (pixel / ambient.extent.xy), level(0.0)).x;
         }
         else
         {

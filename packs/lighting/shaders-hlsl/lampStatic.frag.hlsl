@@ -4729,7 +4729,10 @@ void frag_main()
         {
             continue;
         }
-        slots[count] = (float(index) * 16.0f) + (0.5f * max(1.0f, floor((sameSide * 31.0f) + 0.5f)));
+        int4 _9627 = count.xxxx;
+        bool4 lane = bool4(int4(0, 1, 2, 3).x == _9627.x, int4(0, 1, 2, 3).y == _9627.y, int4(0, 1, 2, 3).z == _9627.z, int4(0, 1, 2, 3).w == _9627.w);
+        float4 _9641 = ((float(index) * 16.0f) + (0.5f * max(1.0f, floor((sameSide * 31.0f) + 0.5f)))).xxxx;
+        slots = float4(lane.x ? _9641.x : slots.x, lane.y ? _9641.y : slots.y, lane.z ? _9641.z : slots.z, lane.w ? _9641.w : slots.w);
         float3 param_108 = hereSurf;
         float3 param_109 = 0.0f.xxx;
         float3 param_110 = lampLot;
@@ -4739,7 +4742,9 @@ void frag_main()
         float2 param_114 = lerp(horizN, 0.0f.xx, onDynamicSim.xx);
         bool param_115 = isFire;
         float param_116 = onDynamicSim;
-        shades[count] = sameSide * lampMarch(param_108, param_109, param_110, param_111, param_112, param_113, param_114, param_115, param_116);
+        float shade = sameSide * lampMarch(param_108, param_109, param_110, param_111, param_112, param_113, param_114, param_115, param_116);
+        float4 _9670 = shade.xxxx;
+        shades = float4(lane.x ? _9670.x : shades.x, lane.y ? _9670.y : shades.y, lane.z ? _9670.z : shades.z, lane.w ? _9670.w : shades.w);
         count++;
     }
     float4 param_117 = shades;

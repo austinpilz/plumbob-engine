@@ -5780,7 +5780,7 @@ void frag_main()
         float _12319;
         if (_12318)
         {
-            _12319 = simMaskMap.Sample(_simMaskMap_sampler, pixel / ambient_extent.xy).x;
+            _12319 = simMaskMap.SampleLevel(_simMaskMap_sampler, pixel / ambient_extent.xy, 0.0f).x;
         }
         else
         {

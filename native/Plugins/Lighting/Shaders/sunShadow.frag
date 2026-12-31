@@ -846,7 +846,7 @@ void main() {
         onFlatFloor = max(onGround, onLevel2Floor);
 
         float simMaskVal = (centre.w < 0.25 && textureSize(simMaskMap, 0).x > 1)
-            ? texture(simMaskMap, pixel / ambient.extent.xy).r
+            ? textureLod(simMaskMap, pixel / ambient.extent.xy, 0.0).r
             : 0.0;
         onDynamicSim = smoothstep(0.10, 0.45, simMaskVal);
         if (textureSize(simMaskMap, 0).x <= 1 && onDynamicSim < 0.99 && hasVoxels && ambient.shadowView.w > 0.5 && centre.w < 0.25) {
