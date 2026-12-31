@@ -10,6 +10,7 @@
 - [Where your saves are](#where-your-saves-are)
 - [Bring in a neighborhood](#bring-in-a-neighborhood)
 - [Bring in a family](#bring-in-a-family)
+- [Play in a shared town](#play-in-a-shared-town)
 - [If something goes wrong](#if-something-goes-wrong)
 
 ## First time on a Mac
@@ -164,6 +165,17 @@ To bring in a later save, drag its complete `UserData` or `UserData2` folder int
 3. Choose **Import Family**.
 
 This brings in one household and its house. For a house saved only as `HouseXX.iff`, bring in the whole neighborhood so the game can find its Sims.
+
+## Play in a shared town
+
+Friends can each play a household in one neighborhood, with chat. Open **Choose Neighborhood**, select **Join Server** and enter the address, a name and the join code. [Share a town](TOWN_SERVER.md) explains how to run a server and what everyone needs.
+
+| Action | Keys |
+| :-- | :-- |
+| Open the chat | `T` |
+| Send a message | `Enter` |
+| Read older messages | `Page Up` / `Page Down`, or scroll |
+| Close the chat | `Esc` |
 
 ## If something goes wrong
 

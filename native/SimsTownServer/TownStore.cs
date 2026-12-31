@@ -177,11 +177,17 @@ public sealed class TownStore
 
     // Content
 
-    /// <summary>Compares a player's game with the town's. The first player to join sets what everyone else needs.</summary>
+    /// <summary>
+    /// Compares a player's game with the town's. The first player to join sets which expansions, packs and downloads
+    /// everyone else needs. The engine version is always the server's own, so updating both sides is enough.
+    /// </summary>
     public IReadOnlyList<string> CompareContent(TownContent content)
     {
         lock (gate)
-            if (state.Content is { } expected) return ContentCheck.Differences(expected, content);
+        {
+            var expected = (state.Content ?? content) with { Engine = Hosting.TownHost.EngineVersion };
+            if (state.Content is not null || expected.Engine != content.Engine) return ContentCheck.Differences(expected, content);
+        }
         Change((_, _) => state.Content ??= content, announce: false);
         log.LogInformation("Recorded the game version, expansions, packs and {Count} custom files everyone will need.", content.Files.Count);
         return [];

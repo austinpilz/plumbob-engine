@@ -305,6 +305,8 @@ internal sealed partial class LiveController
     /// <summary>Returns true for buttons that work differently, or not at all, in a shared town.</summary>
     private bool TownBannerAction(BannerAction action)
     {
+        // Another map would replace the one that's about to open the household, and leave it reserved for nobody.
+        if (_townBusy) return true;
         switch (action)
         {
             case BannerAction.Neighborhoods:

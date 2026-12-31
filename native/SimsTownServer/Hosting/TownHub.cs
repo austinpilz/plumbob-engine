@@ -50,6 +50,14 @@ public sealed class TownHub
             outgoing.Writer.TryComplete();
         }
 
+        /// <summary>Gives the last message a moment to go out, then closes whether or not the other side is listening.</summary>
+        public void FinishSoon(TownMessage? last)
+        {
+            Finish(last);
+            // The connection can be done and cleaned up before this line. Then there's nothing left to hurry along.
+            try { Closing.CancelAfter(TimeSpan.FromSeconds(3)); } catch (ObjectDisposedException) { }
+        }
+
         public void Drop()
         {
             outgoing.Writer.TryComplete();
@@ -97,8 +105,7 @@ public sealed class TownHub
             // Queued before anyone else can broadcast, so it's always the first thing a player hears and nothing after it is missed.
             connection.Send(new Welcome(store.ServerId, options.Name, playerId, token, store.TownVersion, options.Cheats, Players(), store.Claims(), chat.History, claim));
         }
-        replaced?.Finish(new Goodbye("You joined from somewhere else."));
-        replaced?.Closing.CancelAfter(TimeSpan.FromSeconds(3));
+        replaced?.FinishSoon(new Goodbye("You joined from somewhere else."));
 
         var writing = connection.WriteLoop();
         log.LogInformation("{Name} joined.", name);
@@ -113,8 +120,7 @@ public sealed class TownHub
         {
             bool gone;
             lock (gate) gone = online.GetValueOrDefault(playerId) == connection && online.Remove(playerId);
-            connection.Finish(null);
-            connection.Closing.CancelAfter(TimeSpan.FromSeconds(3));
+            connection.FinishSoon(null);
             await writing;
             connection.Closing.Dispose();
             if (gone)
@@ -269,8 +275,7 @@ public sealed class TownHub
     {
         Connection? connection;
         lock (gate) connection = online.GetValueOrDefault(playerId);
-        connection?.Finish(new Goodbye(reason));
-        connection?.Closing.CancelAfter(TimeSpan.FromSeconds(3));
+        connection?.FinishSoon(new Goodbye(reason));
         return connection is not null;
     }
 

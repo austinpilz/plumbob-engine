@@ -50,6 +50,7 @@ Packs built only on the [plugin SDK](native/SimsPluginApi) can use any license.
 | `native/SimsEngine` | SimAntics VM, routing, file formats, lot state |
 | `native/SimsSimulation` | Lot host, scene exporter, catalog and neighborhood services |
 | `native/SimsSDL` | SDL3 client, GPU renderer, interface, audio, shaders |
+| `native/SimsTownServer`, `native/SimsTownProtocol` | [Town server](TOWN_SERVER.md) and what it shares with the client |
 | `native/SimsPluginApi` | Plugin SDK for packs |
 | `native/Plugins` | Bundled plugin packs |
 | `native/SimsEngine.Tests` | xUnit tests |

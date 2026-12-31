@@ -18,7 +18,7 @@ public sealed record TownOptions
     public double ReconnectMinutes { get; init; } = 10;
     public bool Cheats { get; init; }
     public double BackupMinutes { get; init; } = 30;
-    public int BackupsKept { get; init; } = 48;
+    public int BackupsKept { get; init; } = 24;
     /// <summary>Addresses of reverse proxies whose X-Forwarded-For header can be believed.</summary>
     public string[] TrustedProxies { get; init; } = [];
 

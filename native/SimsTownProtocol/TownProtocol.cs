@@ -24,7 +24,7 @@ public static class TownProtocol
     public const int ChatHistory = 50;
     public const int MaxNameLength = 24;
     /// <summary>A hello lists every custom content file, so it's far bigger than anything sent later.</summary>
-    public const int MaxHelloBytes = 8 * 1024 * 1024;
+    public const int MaxHelloBytes = 4 * 1024 * 1024;
     public const int MaxMessageBytes = 16 * 1024;
     public const long MaxSaveBytes = 128L * 1024 * 1024;
     public const int MaxSaveFiles = 512;

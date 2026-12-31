@@ -72,7 +72,8 @@ public sealed class AdminConsole(TownStore store, TownHub hub, Chat chat, Action
             }
         }
         catch (TownRefusal refusal) { return refusal.Message; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return "That didn't work: " + error.Message; }
+        // Commands run on the console's own thread, where anything uncaught would take the whole server down with it.
+        catch (Exception error) { return "That didn't work: " + error.Message; }
     }
 
     private string With(string name, Func<string, string, string> action)

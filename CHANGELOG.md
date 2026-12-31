@@ -2,6 +2,15 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [Unreleased]
+
+### Shared towns
+
+- **Play one neighborhood with friends.** Choose **Join Server** on the neighborhood screen, pick a household nobody is playing and play it as usual. Your saves go back to the server, and births, marriages and friendships between households are kept on both sides.
+- Press `T` to chat with everyone on the server, on the map or on a lot.
+- If your connection drops, keep playing. Your saves are sent when it comes back.
+- Run your own server on any Linux computer. It doesn’t need the game. See [Share a town](TOWN_SERVER.md).
+
 ## [0.11.2] - 2026-12-30
 
 ### Create a Sim

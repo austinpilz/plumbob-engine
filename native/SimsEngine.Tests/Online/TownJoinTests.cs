@@ -96,11 +96,48 @@ public class TownJoinTests
     }
 
     [Fact]
+    public async Task TheFirstPlayerNeedsTheServersOwnVersionToo()
+    {
+        await using var world = await Start();
+        var error = await Assert.ThrowsAsync<TownJoinException>(() => world.Join("Alice", content: Game with { Engine = "9.9.9" }));
+        Assert.Contains("9.9.9", Assert.Single(error.Details));
+        Assert.Null(world.Store.Content);
+        await world.Join("Alice");
+        Assert.NotNull(world.Store.Content);
+    }
+
+    [Fact]
     public async Task GuessingTheCodeGetsBlocked()
     {
         await using var world = await Start();
         for (var guess = 0; guess < 8; guess++) await Assert.ThrowsAsync<TownJoinException>(() => world.Join("Mallory", "guess" + guess));
         Assert.Contains("Too many", (await Assert.ThrowsAsync<TownJoinException>(() => world.Join("Mallory"))).Message);
+    }
+
+    [Fact]
+    public async Task BehindAProxyEveryoneIsCountedSeparately()
+    {
+        async Task<string> Knock(TownWorld world, string from, string code)
+        {
+            using var socket = new System.Net.WebSockets.ClientWebSocket();
+            socket.Options.SetRequestHeader("X-Forwarded-For", from);
+            await socket.ConnectAsync(new Uri($"ws://{world.Address}{TownProtocol.SocketPath}"), default);
+            await socket.SendAsync(TownProtocol.Write(new Hello(TownProtocol.Version, "Someone", code, Game)), System.Net.WebSockets.WebSocketMessageType.Text, true, default);
+            var buffer = new byte[64 * 1024];
+            var part = await socket.ReceiveAsync(buffer, default);
+            return TownProtocol.Read(buffer.AsSpan(0, part.Count)) is Refused refused ? refused.Code : "in";
+        }
+
+        await using (var trusting = await Start(options => options with { TrustedProxies = ["127.0.0.1"] }))
+        {
+            for (var guess = 0; guess < 8; guess++) Assert.Equal(Refused.WrongCode, await Knock(trusting, "203.0.113.5", "guess"));
+            Assert.Equal(Refused.TooManyTries, await Knock(trusting, "203.0.113.5", Code));
+            Assert.Equal("in", await Knock(trusting, "203.0.113.6", Code));
+        }
+        // A header from anyone else is only a claim, so it mustn't be a way around the limit.
+        await using var wary = await Start();
+        for (var guess = 0; guess < 8; guess++) await Knock(wary, "203.0.113." + guess, "guess");
+        Assert.Equal(Refused.TooManyTries, await Knock(wary, "203.0.113.99", Code));
     }
 
     [Fact]

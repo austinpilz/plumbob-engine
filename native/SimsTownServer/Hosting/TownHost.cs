@@ -28,6 +28,9 @@ public static class TownHost
         {
             server.AddServerHeader = false;
             server.Limits.MaxRequestBodySize = TownProtocol.MaxSaveBytes;
+            // Far more than a full town needs, and few enough that strangers can't use up the memory.
+            server.Limits.MaxConcurrentConnections = 256;
+            server.Limits.MaxConcurrentUpgradedConnections = options.MaxPlayers * 2 + 16;
             server.Listen(IPAddress.Parse(options.Listen), options.Port);
         });
         if (logging is not null) logging(builder.Logging);

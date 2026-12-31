@@ -59,6 +59,7 @@ __pycache__/
 !/tools/build_sdl_msl_shaders.py
 !/tools/build_sdl_shaders.sh
 !/tools/package_linux.sh
+!/tools/package_town_server.sh
 !/tools/package_release.command
 !/tools/package_windows.ps1
 !/tools/play_sdl.command
