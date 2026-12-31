@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360">
+  <path data-role="fg-shade" fill="#CED6DE" fill-rule="evenodd" d="M 257.0 183.0 C 257.0 233.8 215.8 275.0 165.0 275.0 C 114.2 275.0 73.0 233.8 73.0 183.0 C 73.0 132.2 114.2 91.0 165.0 91.0 C 215.8 91.0 257.0 132.2 257.0 183.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 310.0 183.0 C 310.0 263.1 245.1 328.0 165.0 328.0 C 84.9 328.0 20.0 263.1 20.0 183.0 C 20.0 102.9 84.9 38.0 165.0 38.0 C 245.1 38.0 310.0 102.9 310.0 183.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 281.0 183.0 C 281.0 247.1 229.1 299.0 165.0 299.0 C 100.9 299.0 49.0 247.1 49.0 183.0 C 49.0 118.9 100.9 67.0 165.0 67.0 C 229.1 67.0 281.0 118.9 281.0 183.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 217.0 183.0 C 217.0 211.7 193.7 235.0 165.0 235.0 C 136.3 235.0 113.0 211.7 113.0 183.0 C 113.0 154.3 136.3 131.0 165.0 131.0 C 193.7 131.0 217.0 154.3 217.0 183.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 178.0 186.0 C 178.0 194.3 171.3 201.0 163.0 201.0 C 154.7 201.0 148.0 194.3 148.0 186.0 C 148.0 177.7 154.7 171.0 163.0 171.0 C 171.3 171.0 178.0 177.7 178.0 186.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 209.2 159.2 L 289.2 79.2 L 270.8 60.8 L 190.8 140.8 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 214.0 179.3 L 294.0 151.3 L 286.0 128.7 L 206.0 156.7 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 173.9 183.9 L 273.9 83.9 L 266.1 76.1 L 166.1 176.1 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 171.7 185.2 L 276.7 151.2 L 273.3 140.8 L 168.3 174.8 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 256.0 82.0 L 272.0 56.0 L 286.0 29.0 L 296.0 46.0 L 314.0 49.0 L 294.0 76.0 L 268.0 94.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 270.0 136.0 L 308.0 110.0 L 346.0 98.0 L 342.0 116.0 L 356.0 129.0 L 320.0 144.0 L 276.0 154.0 Z"/>
+</svg>

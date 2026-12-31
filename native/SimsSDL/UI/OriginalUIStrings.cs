@@ -499,8 +499,9 @@ public sealed class OriginalUIStrings
 
     public string CatalogBackTip(string fallback) => Value(210, 0, fallback);
 
-    public string CatalogCategoryTip(int index, bool room, string fallback) =>
-        Value(150, (room ? 0 : 8) + index, fallback);
+    public string CatalogCategoryTip(int index, string fallback) => Value(150, 8 + index, fallback);
+
+    internal string CatalogGroupTip(BuyGroup group) => Value(150, group.Tip, group.Label);
 
     public string CatalogFunctionSubsortTip(int category, int index, string fallback) =>
         index switch

@@ -875,8 +875,8 @@ internal sealed partial class LiveController
                     && string.Equals(cur.TabId, matchedView.TabId, StringComparison.Ordinal))
                 {
                     Ui.Buy.ExitPluginView();
-                    Ui.Buy.ClearCategory(0);
-                    RequestCatalog(category: 0, offset: 0);
+                    Ui.Buy.ShowCategories();
+                    RequestCurrentCatalog();
                 }
                 else if (Ui.Buy.EnterPluginView(matchedView.PackId, matchedView.TabId)
                     && Ui.Buy.ActivePluginCollectionId is { } firstColId)

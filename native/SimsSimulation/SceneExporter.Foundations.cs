@@ -58,8 +58,9 @@ internal static partial class SceneExporter
         var stories = Stories(lot, world);
         var floors = Enumerable.Range(2, Math.Max(0, stories - 1)).Select(level => LotFloors.Read(lot, level)).ToArray();
         var walls = Enumerable.Range(2, Math.Max(0, stories - 1)).Select(level => LotWalls.Read(lot, level)).ToArray();
+        bool Floored(int x, int y) => floors.Any(level => level[x, y] != 0);
         return foundation.WithOverhangs(world.LotRoomMaps.GetValueOrDefault(1),
-            (x, y) => floors.Any(level => level[x, y] != 0) || walls.Any(level => level[x, y][0] != 0));
+            (x, y) => Floored(x, y) || walls.Any(level => level[x, y][0] != 0), Floored);
     }
 
     internal static float[]? OverhangLift(LotFoundation? ground, LotFoundation? upper, int viewLevel, int lotSize)

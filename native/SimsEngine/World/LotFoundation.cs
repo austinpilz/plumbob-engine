@@ -124,7 +124,7 @@ public sealed class LotFoundation
 
     public int Revision { get; private set; }
 
-    public LotFoundation WithOverhangs(RoomMap? groundRooms, Func<int, int, bool>? builtAbove = null)
+    public LotFoundation WithOverhangs(RoomMap? groundRooms, Func<int, int, bool>? builtAbove = null, Func<int, int, bool>? floorAbove = null)
     {
         var slabs = new List<(int X, int Y, int Units)>();
         for (var x = 0; x < LotWalls.Size; x++)
@@ -133,6 +133,8 @@ public sealed class LotFoundation
         var spreading = new Queue<(int X, int Y, int Units)>(slabs.OrderByDescending(slab => slab.Units));
         LotFoundation? lifted = null;
         var reached = new HashSet<(int X, int Y)>();
+        bool TouchesLowerHouse(int x, int y) => groundRooms is not null &&
+            Directions.Any(step => !IsFoundation(x + step.Dx, y + step.Dy) && FoundationTool.Indoor(groundRooms, x + step.Dx, y + step.Dy));
         while (spreading.TryDequeue(out var source))
         for (var dx = -1; dx <= 1; dx++)
         for (var dy = -1; dy <= 1; dy++)
@@ -140,6 +142,7 @@ public sealed class LotFoundation
             int x = source.X + dx, y = source.Y + dy;
             if (!InBounds(x, y) || IsFoundation(x, y) || !reached.Add((x, y))) continue;
             if (groundRooms is not null && FoundationTool.Indoor(groundRooms, x, y)) continue;
+            if (floorAbove?.Invoke(x, y) != true && TouchesLowerHouse(x, y)) continue;
             (lifted ??= Clone()).Set(x, y, Raised, source.Units, DefaultPattern);
             if (builtAbove?.Invoke(x, y) == true) spreading.Enqueue((x, y, source.Units));
         }

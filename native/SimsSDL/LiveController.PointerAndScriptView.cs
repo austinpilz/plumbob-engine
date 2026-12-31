@@ -2036,8 +2036,8 @@ internal sealed partial class LiveController
                         case OriginalBuyOverlay.Action.ExitPluginView:
                             PlayUISound("ui_click");
                             Ui.Buy.ExitPluginView();
-                            Ui.Buy.ClearCategory(0);
-                            RequestCatalog(category: 0, offset: 0);
+                            Ui.Buy.ShowCategories();
+                            RequestCurrentCatalog();
                             break;
                         case OriginalBuyOverlay.Action.Select sel:
                             if (!Ui.Buy.Choose(sel.Guid, Ui.Gameplay.State?.Budget))

@@ -305,8 +305,60 @@ internal readonly record struct CatalogGrid(CGSize Canvas, double Left)
     internal CGRect ArrowTarget(bool forward) => Arrow(forward, new(Gutter, 2 * Tile));
 }
 
+// Values match the simulation's catalogLot state field.
+public enum BuyCatalogLot { Residential, Downtown, Vacation, Community, StudioTown, MagicTown }
+
+internal sealed record BuyGroup(int Index, string Label, string Icon, string Back, string Glyph, CGPoint Position, int Tip);
+
 public static class OriginalBuyLayout
 {
+    // Bitmaps follow Res_CPanel.RT, positions the original executable's per-lot tables and tips UIText string table 150.
+    // Magic Town borrows Studio Town's fourth position because its wide icon would reach the scroll arrow.
+    internal static IReadOnlyList<BuyGroup> Groups(BuyCatalogLot lot) => lot switch
+    {
+        BuyCatalogLot.Downtown =>
+        [
+            new(0, "Dining", "BuyDDining", "BackDDining", "buyr_dining", new(242, 58), 16),
+            new(1, "Shops", "BuyDShops", "BackDShops", "buyc_shops", new(284, 62), 17),
+            new(2, "Outdoors", "BuyDOutdoor", "BackDOutdoor", "buyc_outdoors", new(318, 62), 18),
+            new(3, "Street", "BuyDStreet", "BackDStreet", "buyc_street", new(369, 64), 19),
+            new(7, "Miscellaneous", "BuyDMisc", "BackDMisc", "buyf_misc", new(364, 114), 23),
+        ],
+        BuyCatalogLot.Vacation =>
+        [
+            new(0, "Lodging", "BuyVOne", "BackVOne", "buyc_lodging", new(242, 58), 24),
+            new(1, "Shops", "BuyVTwo", "BackVTwo", "buyc_shops", new(284, 62), 25),
+            new(2, "Recreation", "BuyVThree", "BackVThree", "buyc_recreation", new(318, 62), 26),
+            new(3, "Amenities", "BuyVFour", "BackVFour", "buyc_amenities", new(369, 64), 27),
+            new(7, "Miscellaneous", "BuyVMisc", "BackVMisc", "buyf_misc", new(364, 114), 31),
+        ],
+        BuyCatalogLot.Community =>
+        [
+            new(0, "Food", "BuyCOne", "BackCOne", "buyr_dining", new(242, 58), 32),
+            new(1, "Shops", "BuyCTwo", "BackCTwo", "buyc_shops", new(284, 62), 33),
+            new(2, "Outdoors", "BuyCThree", "BackCThree", "buyc_outdoors", new(318, 62), 34),
+            new(3, "Street", "BuyCFour", "BackCFour", "buyc_street", new(369, 64), 35),
+            new(7, "Miscellaneous", "BuyCMisc", "BackCMisc", "buyf_misc", new(364, 114), 39),
+        ],
+        BuyCatalogLot.StudioTown =>
+        [
+            new(0, "Food", "BuyDDining", "BackDDining", "buyr_dining", new(242, 58), 40),
+            new(1, "Shops", "BuyDShops", "BackDShops", "buyc_shops", new(284, 62), 41),
+            new(2, "Studio", "BuySTStudio", "BackSStudio", "buyc_studio", new(318, 62), 42),
+            new(3, "Spa", "BuySTSpa", "BackSSpa", "buyc_spa", new(358, 64), 43),
+            new(7, "Miscellaneous", "BuyDMisc", "BackDMisc", "buyf_misc", new(364, 114), 47),
+        ],
+        BuyCatalogLot.MagicTown =>
+        [
+            new(0, "Food", "BuyDDining", "BackDDining", "buyr_dining", new(242, 58), 40),
+            new(1, "Shops", "BuyDShops", "BackDShops", "buyc_shops", new(284, 62), 41),
+            new(2, "MagiCo", "BuyMTmagic", "BackMMagic", "buyc_magic", new(318, 62), 44),
+            new(3, "Outdoors", "BuyMOutdoor", "BackDOutdoor", "buyc_outdoors", new(358, 64), 34),
+            new(7, "Miscellaneous", "BuyDMisc", "BackDMisc", "buyf_misc", new(364, 114), 47),
+        ],
+        _ => [.. RoomNames.Select((name, i) => new BuyGroup(i, name, "BuyR" + name, "BackR" + name, "buyr_" + name.ToLowerInvariant(), RoomPositions[i], i))],
+    };
+
     public static readonly IReadOnlyList<string> Categories =
         ["Seating", "Surfaces", "Decorative", "Electronics", "Appliances", "Plumbing", "Lighting", "Misc"];
 
