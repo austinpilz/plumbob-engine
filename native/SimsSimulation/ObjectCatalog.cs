@@ -268,7 +268,7 @@ internal static class ObjectCatalog
         }
         offset = focus.Offset(items, offset, count, i => i.Guid);
         var ratingStrings = LoadCatalogRatingStrings(game, language);
-        var globals = string.IsNullOrEmpty(game) ? null : GlobalLibrary.Open(game);
+        var globals = string.IsNullOrEmpty(game) ? null : WorldBootstrap.GetOrLoadGlobalLibrary(game);
         return new
         {
             schemaVersion = 1,
@@ -312,7 +312,7 @@ internal static class ObjectCatalog
             .ToArray();
         offset = focus.Offset(items, offset, count, i => i.Guid);
         var ratingStrings = LoadCatalogRatingStrings(game, language);
-        var globals = string.IsNullOrEmpty(game) ? null : GlobalLibrary.Open(game);
+        var globals = string.IsNullOrEmpty(game) ? null : WorldBootstrap.GetOrLoadGlobalLibrary(game);
         return new
         {
             schemaVersion = 1,
