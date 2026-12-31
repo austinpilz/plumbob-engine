@@ -2,6 +2,12 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.12.4] - 2026-12-31
+
+### Fixes
+
+- Enhanced Lighting no longer switches itself off when you move the view across a lot where several Sims are moving at once.
+
 ## [0.12.3] - 2026-12-31
 
 ### Performance
