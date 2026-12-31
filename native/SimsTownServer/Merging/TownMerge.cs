@@ -286,6 +286,20 @@ public static class TownMerge
 
         private void MergeSims()
         {
+            // Departures go first. A Sim born and lost in one sitting can leave their id to a sibling.
+            foreach (var guid in before.Keys)
+            {
+                if (after.ContainsKey(guid) || !own.Contains(guid) || !result.TryGetValue(guid, out var gone)) continue;
+                result.Remove(guid);
+                removed.Add(guid);
+                foreach (var other in result.Values.Where(other => other.Relationships.ContainsKey(gone.NeighborId)).ToArray())
+                {
+                    result[other.Guid] = WithFeelings(other, gone.NeighborId, null);
+                    touched.Add(other.Guid);
+                }
+                foreach (var id in townFamilies.Keys)
+                    if (CurrentFamily(id).Members.Contains(guid)) changedFamilies[id] = CurrentFamily(id).WithoutMember(guid);
+            }
             foreach (var sim in after.Values)
             {
                 if (result.TryGetValue(sim.Guid, out var current))
@@ -301,19 +315,6 @@ public static class TownMerge
                 }
                 else if (!before.ContainsKey(sim.Guid)) Add(sim);
                 // A Sim the player still has but the town doesn't was removed by another household. They stay gone.
-            }
-            foreach (var guid in before.Keys)
-            {
-                if (after.ContainsKey(guid) || !own.Contains(guid) || !result.TryGetValue(guid, out var gone)) continue;
-                result.Remove(guid);
-                removed.Add(guid);
-                foreach (var other in result.Values.Where(other => other.Relationships.ContainsKey(gone.NeighborId)).ToArray())
-                {
-                    result[other.Guid] = WithFeelings(other, gone.NeighborId, null);
-                    touched.Add(other.Guid);
-                }
-                foreach (var id in townFamilies.Keys)
-                    if (CurrentFamily(id).Members.Contains(guid)) changedFamilies[id] = CurrentFamily(id).WithoutMember(guid);
             }
             own.ExceptWith(removed);
             foreach (var guid in own.Where(guid => !result.ContainsKey(guid)).ToArray())
@@ -353,7 +354,7 @@ public static class TownMerge
             foreach (var guid in own)
             {
                 if ((after.GetValueOrDefault(guid) ?? before.GetValueOrDefault(guid)) is not { } member || !after.ContainsKey(guid)) continue;
-                var old = was?.Relationships.GetValueOrDefault(member.NeighborId);
+                var old = before.ContainsKey(guid) ? was?.Relationships.GetValueOrDefault(member.NeighborId) : null;
                 var next = sim.Relationships.GetValueOrDefault(member.NeighborId);
                 if (Same(old, next)) continue;
                 if (family is { } busy && input.BusyFamilies.Contains(busy))

@@ -214,6 +214,18 @@ public class TownMergeTests
     }
 
     [Fact]
+    public void AnIdLeftByOneChildCanGoToTheNext()
+    {
+        var first = Start.WithBaby(Goths, GothSlot, "Cassandra", 0xCA55).WithFriendship(0xCA55, Chris, 80);
+        var town = Merge(Start, Start, first, Goths).Town;
+        var second = Bury(first, 0xCA55).WithBaby(Goths, GothSlot, "Alexander", 0xA1EC).WithFriendship(0xA1EC, Chris, 15);
+        var output = Merge(town, first, second, Goths);
+        Assert.Equal([0xCA55u], output.RemovedSims);
+        Assert.Equal([Mortimer, Bella, 0xA1ECu], output.Town.Household(Goths).Members);
+        Assert.Equal([15, 0, 15, 0], output.Town.Feels(Chris, 0xA1EC)!);
+    }
+
+    [Fact]
     public void AGhostStaysWithItsHouse()
     {
         var ghost = Start.WithHousehold(Goths, f => f.WithoutMember(Mortimer)).WithPersonData(Mortimer, PersonData.FamilyNumber, 0)

@@ -27,6 +27,7 @@
     <ProjectReference Include="..\SimsEngine\SimsEngine.csproj" />
     <ProjectReference Include="..\SimsPluginApi\SimsPluginApi.csproj" />
     <ProjectReference Include="..\SimsSimulation\SimsSimulation.csproj" />
+    <ProjectReference Include="..\SimsTownProtocol\SimsTownProtocol.csproj" />
   </ItemGroup>
 
   <ItemGroup>

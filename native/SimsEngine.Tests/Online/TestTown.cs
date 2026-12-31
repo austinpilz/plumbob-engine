@@ -140,7 +140,7 @@ internal static class TestTown
         return objt.ToArray();
     }
 
-    internal static byte[] Character(uint guid, string name, int version = 0)
+    internal static byte[] PersonFile(uint guid, string name, int version = 0)
     {
         var objd = new ChunkBuilder();
         for (var field = 0; field < 80; field++)
@@ -168,7 +168,7 @@ internal static class TestTown
             File.WriteAllBytes(Path.Combine(userData, TownPaths.House(house)), House(house));
         (uint, string)[] people = [(Mortimer, "Mortimer"), (Bella, "Bella"), (Bob, "Bob"), (Betty, "Betty"), (Chris, "Chris"), (Dog, "Dog")];
         for (var index = 0; index < people.Length; index++)
-            File.WriteAllBytes(Path.Combine(userData, "Characters", $"User{index + 1:D5}.iff"), Character(people[index].Item1, people[index].Item2));
+            File.WriteAllBytes(Path.Combine(userData, "Characters", $"User{index + 1:D5}.iff"), PersonFile(people[index].Item1, people[index].Item2));
         File.WriteAllText(Path.Combine(userData, "secret.txt"), "not part of the town");
     }
 }
