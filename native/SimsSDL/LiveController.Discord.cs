@@ -53,7 +53,7 @@ internal sealed partial class LiveController
     private DiscordActivity? CurrentDiscordActivity()
     {
         if (Ui.Loading || _switchingLot) return null;
-        string town = DiscordTownName();
+        string town = DiscordActivity.Town(_currentNeighborhood, DiscordTownName());
         if (Ui.HouseholdCreation is not null) return DiscordActivity.CreatingFamily(town);
         if (Ui.Neighborhood is { } map) return DiscordActivity.Map(DiscordActivity.Place(map.Mode, town));
         if (_currentHouse is not > 0 || _discordLot is not { } lot || lot.House != _currentHouse) return null;

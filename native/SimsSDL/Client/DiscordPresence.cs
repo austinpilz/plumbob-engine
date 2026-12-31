@@ -19,29 +19,36 @@ internal readonly record struct DiscordActivity(string? Details, string? State =
         return text[..end];
     }
 
-    public static DiscordActivity Map(string place) => new(Line($"Viewing {place}"));
+    // Only the engine's own words are translated; names go in afterwards, as the player wrote them.
+    private static string? Line(string words, string name) => Line(string.Format(UiText.T(words), name));
 
-    public static DiscordActivity CreatingFamily(string town) => new("Creating a family", Line(town));
+    public static DiscordActivity Map(string place) => new(Line("Viewing {0}", place));
+
+    public static DiscordActivity CreatingFamily(string town) => new(UiText.T("Creating a family"), Line(town));
 
     public static DiscordActivity Lot(string? family, string place, bool building)
     {
-        if (building) return new(Line($"Building in {place}"));
+        if (building) return new(Line("Building in {0}", place));
         // Discord writes "Playing" before the details in the member list.
         return string.IsNullOrWhiteSpace(family)
-            ? new(Line($"Playing in {place}"))
-            : new(Line($"The {family.Trim()} family"), Line(place), DetailsInStatus: true);
+            ? new(Line("Playing in {0}", place))
+            : new(Line("The {0} family", family.Trim()), Line(place), DetailsInStatus: true);
     }
 
     /// <summary>The name of the map with this mode; the player's own neighborhood goes by its town name.</summary>
     public static string Place(int mapMode, string town) => mapMode switch
     {
-        2 => "Downtown",
-        3 => "Vacation Island",
-        4 => "Old Town",
-        5 => "Studio Town",
-        7 => "Magic Town",
+        2 => UiText.T("Downtown"),
+        3 => UiText.T("Vacation Island"),
+        4 => UiText.T("Old Town"),
+        5 => UiText.T("Studio Town"),
+        7 => UiText.T("Magic Town"),
         _ => town,
     };
+
+    /// <summary>The town's name as the player wrote it, or the translated default when it was never named.</summary>
+    public static string Town(int neighborhood, string name) =>
+        name == SaveManager.DefaultNeighborhoodName(neighborhood) ? UiText.T(name) : name;
 }
 
 /// <summary>

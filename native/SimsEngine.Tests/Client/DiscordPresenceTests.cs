@@ -6,14 +6,20 @@ using DiscordRPC.IO;
 using DiscordRPC.Logging;
 using SimsEngine.Simulation;
 using SimsSDL.Client;
+using SimsSDL.Core;
 using SimsSDL.UI;
 using SimsSimulation;
 using PlayOptions = SimsSDL.UI.OriginalOptionsPanelOverlay.PlayOptionsState;
 
 namespace SimsEngine.Tests.Client;
 
-public sealed class DiscordPresenceTests
+[Collection("UI rendering")]
+public sealed class DiscordPresenceTests : IDisposable
 {
+    public DiscordPresenceTests() => UiText.Activate(1);
+
+    public void Dispose() => UiText.Activate(1);
+
     [Fact]
     public void DescribesTheMapTheFamilyAndBuilding()
     {
@@ -29,6 +35,20 @@ public sealed class DiscordPresenceTests
             DiscordActivity.Lot("Goth", "Pleasantville", building: true));
         Assert.Equal(new DiscordActivity("Creating a family", "Pleasantville"),
             DiscordActivity.CreatingFamily("Pleasantville"));
+    }
+
+    [Fact]
+    public void FollowsTheGameLanguageAndKeepsPlayerNames()
+    {
+        UiText.Activate(14);
+        Assert.Equal(new DiscordActivity("Família Summer", "Winter", DetailsInStatus: true),
+            DiscordActivity.Lot("Summer", DiscordActivity.Town(1, "Winter"), building: false));
+        Assert.Equal(new DiscordActivity("No mapa: Vizinhança 2"),
+            DiscordActivity.Map(DiscordActivity.Town(2, "Neighborhood 2")));
+        Assert.Equal(new DiscordActivity("Modo Construção: {1}"), DiscordActivity.Lot(null, "{1}", building: true));
+        Assert.Equal(new DiscordActivity("Em jogo: Cidade Velha"),
+            DiscordActivity.Lot(null, DiscordActivity.Place(4, "Winter"), building: false));
+        Assert.Equal(new DiscordActivity("Criando uma família", "Winter"), DiscordActivity.CreatingFamily("Winter"));
     }
 
     [Fact]
