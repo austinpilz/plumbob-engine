@@ -9,22 +9,23 @@ public sealed class LotRoofCoverage
     private readonly bool[]? upperFloors;
     private readonly bool[]? indoor;
     private readonly bool[]? upperIndoor;
+    private readonly Dictionary<(int X, int Y), RoofCut>? upperCuts;
     private readonly (int X, int Y, RoofCut Cut, bool Low, bool Left)[] diagonals;
-    private readonly DrawnRoof? ghost;
     private readonly Dictionary<(DrawnRoof, float, bool), RoofMeshVertex[]> rawSurfaces = [];
     private readonly Dictionary<(DrawnRoof, float, float, float), RoofShapeGeometry> shapes = [];
 
     private LotRoofCoverage(RoofGrid? classic, DrawnRoof[] roofs, bool[] shaped, int size, bool[]? upperFloors,
-        bool[]? indoor, bool[]? upperIndoor, (int X, int Y, RoofCut Cut, bool Low, bool Left)[] diagonals, DrawnRoof? ghost)
+        bool[]? indoor, LotRoofCoverage? above, (int X, int Y, RoofCut Cut, bool Low, bool Left)[] diagonals)
     {
-        this.ghost = ghost;
         this.diagonals = diagonals;
         Classic = classic;
         Roofs = roofs;
         this.shaped = shaped;
         this.upperFloors = upperFloors;
         this.indoor = indoor;
-        this.upperIndoor = upperIndoor;
+        upperIndoor = above?.indoor;
+        if (above?.diagonals.Length > 0)
+            upperCuts = above.diagonals.ToDictionary(corner => (corner.X, corner.Y), corner => corner.Cut);
         Size = size;
     }
 
@@ -47,7 +48,7 @@ public sealed class LotRoofCoverage
         foreach (var other in Roofs)
         {
             if (other == roof) { seenSelf = true; continue; }
-            if (other.Shape == RoofShape.Dormer || ghost is { } placing && other.SamePlace(placing)) continue;
+            if (other.Shape == RoofShape.Dormer) continue;
             if (other.X - 1 >= roof.Right + 1 || roof.X - 1 >= other.Right + 1 || other.Y - 1 >= roof.Bottom + 1 || roof.Y - 1 >= other.Bottom + 1) continue;
             (seenSelf ? later : earlier).AddRange(RawSurface(other, lotPitch, footprintOnly));
         }
@@ -64,6 +65,17 @@ public sealed class LotRoofCoverage
 
     public bool UnderUpperFloor(int x, int y) => TileFlag(upperFloors, x, y);
 
+    public bool TouchesUpperFloor(float x, float y)
+    {
+        const float epsilon = 0.001f;
+        if (upperFloors is null && upperCuts is null) return false;
+        for (int ty = (int)MathF.Floor(y - epsilon); ty <= (int)MathF.Floor(y + epsilon); ty++)
+        for (int tx = (int)MathF.Floor(x - epsilon); tx <= (int)MathF.Floor(x + epsilon); tx++)
+            if (UnderUpperFloor(tx, ty) ||
+                upperCuts is not null && upperCuts.TryGetValue((tx, ty), out var cut) && cut.Inward(x, y) >= -epsilon) return true;
+        return false;
+    }
+
     public RoofShapeGeometry Shape(DrawnRoof roof, float lotPitch, float dormerBase = 0, float trimDepth = 0)
     {
         if (shapes.TryGetValue((roof, lotPitch, dormerBase, trimDepth), out var cached)) return cached;
@@ -73,9 +85,8 @@ public sealed class LotRoofCoverage
             geometry = RoofShapeMesh.Build(roof, lotPitch, dormerBase, trimDepth);
         else
         {
-            var placing = ghost is { } preview && roof.SamePlace(preview);
-            var (earlierWalls, laterWalls) = placing ? ([], []) : Neighbours(roof, lotPitch, footprintOnly: true);
-            var (earlierWhole, laterWhole) = placing ? ([], []) : Neighbours(roof, lotPitch, footprintOnly: false);
+            var (earlierWalls, laterWalls) = Neighbours(roof, lotPitch, footprintOnly: true);
+            var (earlierWhole, laterWhole) = Neighbours(roof, lotPitch, footprintOnly: false);
             List<RoofMeshVertex> walls = [.. earlierWalls, .. laterWalls];
             List<RoofMeshVertex> whole = [.. earlierWhole, .. laterWhole];
             var ownRaw = walls.Count > 0 ? RawSurface(roof, lotPitch, footprintOnly: true) : [];
@@ -124,7 +135,7 @@ public sealed class LotRoofCoverage
             }
             return UnderUpperFloor(tx, ty);
         }
-        if (upperFloors is not null)
+        if (upperFloors is not null || upperCuts is not null)
         {
             bool HiddenUnderUpper(int x, int y)
             {
@@ -134,7 +145,7 @@ public sealed class LotRoofCoverage
                 var cy = Math.Clamp(y, roof.Y, roof.Bottom - 1);
                 return UnderUpperFloor(cx, cy);
             }
-            geometry = RoofShapeMesh.Without(geometry, HiddenUnderUpper, UnderUpperFloor, WallFaceHidden);
+            geometry = RoofShapeMesh.Without(geometry, HiddenUnderUpper, UnderUpperFloor, WallFaceHidden, upperCuts);
             if (trimDepth > 0 && roof.Shape != RoofShape.Dormer)
             {
                 var cutTrim = RoofShapeMesh.ExposedCutTrim(geometry.Surface, HiddenUnderUpper, UnderUpperFloor, trimDepth, trimHidden);
@@ -210,7 +221,7 @@ public sealed class LotRoofCoverage
         (int X, int Y)[] directions = [(-1, 0), (1, 0), (0, -1), (0, 1)];
         var down = directions
             .Select(d => (Direction: d, Height: Height(x + d.X, y + d.Y)))
-            .Where(n => n.Height >= 0 && n.Height < here - Step)
+            .Where(n => n.Height > Step && n.Height < here - Step)
             .OrderBy(n => n.Height)
             .Select(n => ((int X, int Y)?)n.Direction)
             .FirstOrDefault();
@@ -222,7 +233,7 @@ public sealed class LotRoofCoverage
             .FirstOrDefault();
         if (down is not { } dir) return null;
         int fx = x, fy = y;
-        while (Height(fx + dir.X, fy + dir.Y) is var next && next >= 0 && next < Height(fx, fy) - Step)
+        while (Height(fx + dir.X, fy + dir.Y) is var next && next > Step && next < Height(fx, fy) - Step)
         {
             fx += dir.X;
             fy += dir.Y;
@@ -233,7 +244,7 @@ public sealed class LotRoofCoverage
             rx -= dir.X;
             ry -= dir.Y;
         }
-        if (fx == rx && fy == ry && Height(rx - dir.X, ry - dir.Y) >= 0)
+        if (fx == rx && fy == ry && Height(rx - dir.X, ry - dir.Y) > Step)
         {
             rx -= dir.X;
             ry -= dir.Y;
@@ -297,9 +308,9 @@ public sealed class LotRoofCoverage
                 classic = classicGrids?.GetValueOrDefault(level) ?? LotRoofGrid.Build(lot, level, objects, upper);
                 upper = classic;
             }
-            var indoor = IndoorRooms(lot, level);
+            var indoor = CoveredTiles(lot, level, includeFloors: false);
             var upperFloors = level < stories ? UpperFloors(lot, level + 1) : null;
-            var upperIndoor = level < stories ? IndoorRooms(lot, level + 1) : null;
+            var above = result.GetValueOrDefault(level + 1);
             var cells = new bool[size * size];
             var roofs = plan.OnLevel(level).Concat(RoofFootprint.AutoRoofs(lot, level, objects, plan.Auto, upperFloors)).ToArray();
             foreach (var roof in roofs)
@@ -308,7 +319,7 @@ public sealed class LotRoofCoverage
                 for (var column = Math.Max(0, roof.X * 2 - 1); column <= Math.Min(size - 1, roof.Right * 2); column++)
                     cells[row * size + column] |= upperFloors?[row / 2 * LotWalls.Size + column / 2] != true;
             }
-            result[level] = new LotRoofCoverage(classic, roofs, cells, size, upperFloors, indoor, upperIndoor, Diagonals(lot, level), LotRoofPlan.Ghost(lot));
+            result[level] = new LotRoofCoverage(classic, roofs, cells, size, upperFloors, indoor, above, Diagonals(lot, level));
         }
         return result;
     }
@@ -344,36 +355,40 @@ public sealed class LotRoofCoverage
         return [.. result];
     }
 
-    internal static bool[]? UpperFloors(IffFile lot, int level)
+    internal static bool[]? UpperFloors(IffFile lot, int level) => CoveredTiles(lot, level, includeFloors: true);
+
+    private static bool[]? CoveredTiles(IffFile lot, int level, bool includeFloors)
     {
         if (level > LotGeometry.MaxSupportedStories) return null;
-        var floors = LotFloors.HasStoredArray(lot, level) ? LotFloors.Read(lot, level) : null;
+        var floors = includeFloors && LotFloors.HasStoredArray(lot, level) ? LotFloors.Read(lot, level) : null;
+        if (floors is null && !LotWalls.HasStoredArray(lot, level)) return null;
         var rooms = RoomMap.Build(lot, level, LotWalls.Size, LotWalls.Size);
-        var covered = new bool[LotWalls.Size * LotWalls.Size];
-        var any = false;
+        bool Inside(ushort room) => room != RoomMap.NoRoom && !rooms.IsOutside(room);
+        LotWalls? walls = null;
+        bool[]? covered = null;
         for (var y = 0; y < LotWalls.Size; y++)
         for (var x = 0; x < LotWalls.Size; x++)
         {
-            var room = rooms.RoomAt(x, y);
-            if ((floors?[x, y] ?? 0) == 0 && (room == RoomMap.NoRoom || rooms.IsOutside(room))) continue;
-            covered[y * LotWalls.Size + x] = any = true;
+            var floor = floors?[x, y] ?? 0;
+            if (rooms.AdjacentRoomsAtTile(x, y) is { } pair)
+            {
+                bool first = Inside(pair.First), second = Inside(pair.Second);
+                if (floor == byte.MaxValue)
+                {
+                    walls ??= LotWalls.Read(lot, level);
+                    var style = walls.GetStyle(x, y, 0) != 0;
+                    var pattern = walls.GetPattern(x, y, 4) != 0;
+                    var reversed = (rooms.DiagonalKind(x, y) & 0x20) != 0;
+                    first |= reversed ? pattern : style;
+                    second |= reversed ? style : pattern;
+                    floor = 0;
+                }
+                if (floor == 0 && !(first && second)) continue;
+            }
+            else if (floor == 0 && !Inside(rooms.RoomAt(x, y))) continue;
+            covered ??= new bool[LotWalls.Size * LotWalls.Size];
+            covered[y * LotWalls.Size + x] = true;
         }
-        return any ? covered : null;
-    }
-
-    internal static bool[]? IndoorRooms(IffFile lot, int level)
-    {
-        if (level > LotGeometry.MaxSupportedStories || !LotWalls.HasStoredArray(lot, level)) return null;
-        var rooms = RoomMap.Build(lot, level, LotWalls.Size, LotWalls.Size);
-        var covered = new bool[LotWalls.Size * LotWalls.Size];
-        var any = false;
-        for (var y = 0; y < LotWalls.Size; y++)
-        for (var x = 0; x < LotWalls.Size; x++)
-        {
-            var room = rooms.RoomAt(x, y);
-            if (room == RoomMap.NoRoom || rooms.IsOutside(room)) continue;
-            covered[y * LotWalls.Size + x] = any = true;
-        }
-        return any ? covered : null;
+        return covered;
     }
 }

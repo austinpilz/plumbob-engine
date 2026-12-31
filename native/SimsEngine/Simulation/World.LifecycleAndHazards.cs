@@ -459,11 +459,12 @@ public sealed partial class SimulationWorld
         grid[tileX * 64 + tileY] = value;
     }
 
-    internal bool BlocksRouteDirectionAt(SimsEngine.World.RoomMap map, int tileX, int tileY, int direction)
+    internal bool BlocksRouteDirectionAt(SimsEngine.World.RoomMap map, int tileX, int tileY, int direction,
+        bool ignoreWalls = false)
     {
         if (tileX <= 0 || tileY <= 0 || tileX >= LotGeometry.LotDimension - 1 ||
             tileY >= LotGeometry.LotDimension - 1) return false;
-        var mask = map.RouteBlockingMaskAt(tileX, tileY);
+        var mask = ignoreWalls ? 0u : map.RouteBlockingMaskAt(tileX, tileY);
         foreach (var item in ObjectsAtTile(tileX, tileY, map.Level))
         {
             var wallBlockFlags = item[ObjectData.WallBlockFlags];
@@ -2204,6 +2205,7 @@ public sealed partial class SimulationWorld
         if (!notificationGuardHeld && !person.TryBeginObjectReferenceNotification()) return;
         try
         {
+            person.BeachSwim?.Finish(this, person);
             SavedExecutionStacks.Remove(person.Id);
             InteractionLifecycle.FinalizeActor(person);
             var flagSource = subject ?? person;

@@ -671,7 +671,7 @@ public sealed partial class SimulationWorld
             FootprintIntersectsWall(bounds, at.Height, DiagonalMount(candidate, at) != 0 ? at :
                 candidatePerson?.NativeRoute is { OpenedPortalId: > 0 } crossing &&
                 ObjectById(crossing.OpenedPortalId) is { } door && IsDoorPart(door) && DiagonalMount(door, door.Position) != 0
-                    ? door.Position : null))
+                    ? door.Position : null, walking: candidatePerson != null))
         {
             LastPlacementFailureCode = 7;
             return false;
@@ -877,7 +877,7 @@ public sealed partial class SimulationWorld
             at.Y - half + extents[rotation % 4]);
     }
 
-    internal bool FootprintIntersectsWall(FootprintBounds bounds, int level, ObjectPosition? mount = null)
+    internal bool FootprintIntersectsWall(FootprintBounds bounds, int level, ObjectPosition? mount = null, bool walking = false)
     {
         if (!LotRoomMaps.TryGetValue(level, out var roomMap)) return false;
         for (var tileY = Math.Max(0, bounds.MinY >> 4); tileY <= (bounds.MaxY - 1) >> 4; tileY++)
@@ -891,8 +891,7 @@ public sealed partial class SimulationWorld
             {
                 if ((mask & segment) == 0) continue;
                 if (segment >= 0x10 && mount is { } host && tileX == host.X >> 4 && tileY == host.Y >> 4) continue;
-                var category = walls.Value.WallCategory(segment);
-                if (category is 3 or 5 or 6 or 15 or 23) continue;
+                if (SimsEngine.World.RoomExpandedWallRecord.IsWalkThroughCategory(walls.Value.WallCategory(segment))) continue;
                 var crosses = segment switch
                 {
                     1 => StrictlyBetween(tileX * 16, bounds.MinX, bounds.MaxX),
@@ -910,9 +909,9 @@ public sealed partial class SimulationWorld
             for (var tileY = Math.Max(0, bounds.MinY >> 4); tileY <= (bounds.MaxY - 1) >> 4; tileY++)
             for (var tileX = Math.Max(0, bounds.MinX >> 4); tileX <= (bounds.MaxX - 1) >> 4; tileX++)
             {
-                if (foundation.EdgeBlocked(tileX - 1, tileY, tileX, tileY) && StrictlyBetween(tileX * 16, bounds.MinX, bounds.MaxX))
+                if (foundation.EdgeBlocked(tileX - 1, tileY, tileX, tileY, walking) && StrictlyBetween(tileX * 16, bounds.MinX, bounds.MaxX))
                     return true;
-                if (foundation.EdgeBlocked(tileX, tileY - 1, tileX, tileY) && StrictlyBetween(tileY * 16, bounds.MinY, bounds.MaxY))
+                if (foundation.EdgeBlocked(tileX, tileY - 1, tileX, tileY, walking) && StrictlyBetween(tileY * 16, bounds.MinY, bounds.MaxY))
                     return true;
             }
         }

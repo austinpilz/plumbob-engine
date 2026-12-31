@@ -225,7 +225,8 @@ public static class Pose
 
     public static IReadOnlyList<BonePose> Sample(Skeleton skeleton, Animation animation, AnimationCurves curves, double frame,
         IReadOnlyList<BonePose>? basePose = null, float practiceWeight = 1f, bool loop = false,
-        bool interpolateFrame = true, bool allowUnblendedOverride = true, BonePose[]? destination = null, bool additive = false)
+        bool interpolateFrame = true, bool allowUnblendedOverride = true, BonePose[]? destination = null, bool additive = false,
+        bool blendRootTranslation = false)
     {
         var bones = skeleton.Bones;
         if (basePose is not null && basePose.Count != bones.Count)
@@ -284,8 +285,9 @@ public static class Pose
                     : current.Translation;
                 if (additive && motion.Integers[2] >= 0)
                     sampledTranslation += current.Translation;
+                var blendTranslation = canBlend || blendRootTranslation && motion.Name == "ROOT";
                 var translation = motion.Integers[2] >= 0
-                    ? (!canBlend || practiceWeight >= 1f
+                    ? (!blendTranslation || practiceWeight >= 1f
                         ? sampledTranslation
                         : Lerp(current.Translation, sampledTranslation, practiceWeight))
                     : current.Translation;

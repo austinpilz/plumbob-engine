@@ -74,6 +74,33 @@ public sealed class GoToRoutingSlotPrimitiveTests
         Assert.False(RouteExecutor.CanStep(world, map, (2, 1), (3, 1)));
     }
 
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(5, true)]
+    [InlineData(6, true)]
+    [InlineData(15, true)]
+    [InlineData(23, true)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(4, false)]
+    public void ADoorBetweenTwoPartsOfOneRoomCanBeWalkedThrough(byte category, bool open)
+    {
+        var records = new byte[64 * 64 * 8];
+        var wall = (10 * 64 + 10) * 8;
+        records[wall] = 1;
+        records[wall + 2] = category;
+        records[(9 * 64 + 10) * 8] = 4;
+        records[(9 * 64 + 10) * 8 + 4] = category;
+        var body = new ChunkBuilder().S16(0).S16(0).S32(64).S32(64).S32(8).U32(0).Raw(records);
+        var map = RoomMap.Build(new IffFile(ChunkBuilder.File(("Arry", 2, body.ToArray())), "same-room-door.iff"), 1, 64, 64);
+        var world = new SimulationWorld();
+        world.LotRoomMaps[1] = map;
+
+        Assert.Equal(map.RoomAt(9, 10), map.RoomAt(10, 10));
+        Assert.Equal(open, RouteExecutor.CanStep(world, map, (9, 10), (10, 10)));
+        Assert.Equal(open, RouteExecutor.CanStep(world, map, (10, 10), (9, 10)));
+    }
+
     [Fact]
     public void PortalStepSelectionUsesStoredObjectRoomWordsAfterMapRoomChanges()
     {
@@ -290,7 +317,7 @@ public sealed class GoToRoutingSlotPrimitiveTests
 
         var result = RouteExecutor.StartDirectPosition(context.World, person, context.Frame,
             destination, stack: null);
-        for (var continuation = 0; continuation < 16 && result == PrimitiveResult.Stop; continuation++)
+        for (var continuation = 0; continuation < 64 && result == PrimitiveResult.Stop; continuation++)
             result = ContinueAndTick(context.World, person, context.Frame);
 
         Assert.Equal(PrimitiveResult.True, result);
@@ -2300,7 +2327,7 @@ public sealed class GoToRoutingSlotPrimitiveTests
 
         Assert.True(RouteExecutor.CanStep(world, map, (27, 26), (26, 25)));
         Assert.True(RouteExecutor.CanStep(world, map, (26, 25), (27, 26)));
-        Assert.False(RouteExecutor.CanStep(world, map, (26, 25), (25, 25)));
+        Assert.True(RouteExecutor.CanStep(world, map, (26, 25), (25, 25)));
     }
 
     [Fact]
@@ -3119,6 +3146,59 @@ public sealed class GoToRoutingSlotPrimitiveTests
         Assert.Null(person.NativeRoute);
         Assert.True(person[ObjectData.Direction] is >= 0 and <= 7);
         Assert.NotEqual((short)6, person[ObjectData.Direction]);
+    }
+
+    private static RoutingSlotRequest TelevisionViewingSlot() => new()
+    {
+        Flags = 1, Standing = 1, Sitting = 1000, MinProximity = 16, MaxProximity = 128,
+        OptimalProximity = 48, Gradient = 0.025f, Resolution = 16, Facing = -2,
+    };
+
+    private static (SimulationWorld World, XPerson Person, XObject Television, XObject Seat) LivingRoom(int size)
+    {
+        var (context, _) = World();
+        var world = context.World;
+        world.Host = null;
+        world.LotRoomMaps[1] = OpenRoom(size, size);
+        var person = (XPerson)context.Me;
+        var television = context.StackObject!;
+        world.PlaceObject(television, new ObjectPosition(7 * 16 + 8, 12 * 16 + 8, 1));
+        var definition = PrimitiveTestWorld.Definition();
+        definition[(int)ObjdField.ChairEntryFlags] = 1;
+        var functions = new ushort[0x1c];
+        functions[0x1a] = 4096;
+        var seat = world.Add(new XObject(3, definition) { TypeRecord = new TypeRecord(3) { FunctionTable = functions } });
+        seat[ObjectData.Direction] = 4;
+        world.PlaceObject(seat, new ObjectPosition(7 * 16 + 8, 6 * 16 + 8, 1));
+        world.SetObjectPosition(person, new ObjectPosition(8 * 16 + 8, 10 * 16 + 8, 1));
+        return (world, person, television, seat);
+    }
+
+    [Theory]
+    [InlineData(14)]
+    [InlineData(40)]
+    public void WatchingTelevisionPrefersAFreeSeatOverANearerPlaceToStand(int roomSize)
+    {
+        for (var seed = 1u; seed <= 12; seed++)
+        {
+            var (world, person, television, seat) = LivingRoom(roomSize);
+            world.RandomState = seed;
+            var goal = RouteExecutor.SelectDestination(world, person, television, TelevisionViewingSlot());
+            Assert.Equal(seat.Id, goal?.ChairObjectId);
+        }
+    }
+
+    [Fact]
+    public void WatchingTelevisionStandsWhenTheOnlySeatIsTaken()
+    {
+        var (world, person, television, seat) = LivingRoom(14);
+        var sitter = world.Add(new XPerson(101, PrimitiveTestWorld.Definition(XPerson.PersonType)));
+        seat.FootprintSlots.Add(new ObjectFootprintSlot { HeightCode = 1, OccupantObjectId = sitter.ClockManagerIndex });
+
+        var goal = RouteExecutor.SelectDestination(world, person, television, TelevisionViewingSlot());
+
+        Assert.NotNull(goal);
+        Assert.Equal(0, goal.Value.ChairObjectId);
     }
 
     [Fact]

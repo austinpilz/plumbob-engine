@@ -5,20 +5,51 @@ namespace SimsSDL;
 
 internal sealed partial class LiveController
 {
-    private (GroundTile Start, bool Deleting)? _roofStroke;
-    private GroundTile? _roofStrokeEnd;
-    private int? _roofFacing;
-    private string? _roofPreviewKey;
-    private string? _roofPreviewRequest;
-    private Dictionary<string, object?>? _queuedRoofPreview;
-    private string? _roofDrawRequest;
-    private int _roofLevel = 1;
-    private bool _roofHoverErasing;
+    private readonly record struct RoofBrush(DrawnRoof Area, bool Erase, DrawnRoof? Target, bool Automatic)
+    {
+        public bool Single => Area.Width == 1 && Area.Depth == 1 && Area.Shape != RoofShape.Dormer;
 
-    private int? _levelBeforeRoofTool;
+        public object Payload => new
+        {
+            Area.X, Area.Y, Area.Width, Area.Depth, Area.Level, shape = (int)Area.Shape, Area.Facing, Area.Window,
+            erase = Erase, hover = Single, target = Target
+        };
+    }
+
+    private RoofBrush? _roofStroke;
+    private RoofBrush? _roofBrush;
+    private RoofBrush? _sentRoofBrush;
+    private int? _roofFacing;
+    private string? _roofPreviewRequest;
+    private string? _roofDrawRequest;
+    private string? _roofTip;
+    private int? _levelBeforeRoofs;
+
+    private int LevelBehindRoofs =>
+        EffectiveRoofsVisible && _levelBeforeRoofs is { } level && LevelAvailable(level) ? level : EffectiveViewLevel;
+
+    private void RememberLevelBeforeRoofs()
+    {
+        if (!EffectiveRoofsVisible)
+        {
+            _levelBeforeRoofs = EffectiveViewLevel;
+        }
+    }
+
+    private void ReturnFromRoofs(Dictionary<string, object?> payload)
+    {
+        int level = LevelBehindRoofs;
+        _levelBeforeRoofs = null;
+        _pendingRoofsVisible = false;
+        if (level != EffectiveViewLevel)
+        {
+            _pendingViewLevel = level;
+            payload["level"] = level;
+        }
+    }
 
     private bool RoofToolReady =>
-        BuildToolsReady
+        BuildToolsReady && Renderer.RoofsVisible
         && Ui.Build.Kind == BuildCatalogPage.CatalogKind.Roof;
 
     private bool RoofToolShowsRoofs =>
@@ -29,53 +60,16 @@ internal sealed partial class LiveController
 
     private bool DormerChosen => Ui.Build.RoofDrawShape == (int)RoofShape.Dormer;
 
-    private bool RoofSelectReady =>
-        BuildToolsReady
-        && Ui.Build.Kind == BuildCatalogPage.CatalogKind.Roof;
-
     private bool RoofPieceSelected => Ui.Build.SelectedRoofPiece is not null;
-
-    private bool RoofEraseReady =>
-        BuildToolsReady
-        && Ui.Build.Kind == BuildCatalogPage.CatalogKind.Roof;
 
     private bool RoofEraseHeld => DeleteModifier || ScriptDeleteModifier;
 
     private void RoofModifierChanged()
     {
-        if (_roofStroke is null && RoofEraseReady && Pointer is { } pointer)
+        if (_roofStroke is null && RoofToolReady && Pointer is { } pointer)
         {
             UpdateRoofPreview(pointer);
         }
-    }
-
-    private bool PickRoof(CGPoint point)
-    {
-        if (!RoofSelectReady || OverPanelControls(point))
-        {
-            return false;
-        }
-
-        const float RidgeAllowance = 6f;
-        const float Step = 0.25f;
-        float viewFloor = (Renderer.ViewLevel - 1) * LotRenderer.StoryUnits;
-        var samples = new List<int[]>();
-        var altitudes = new List<float>();
-        for (float altitude = Renderer.StoryCount * LotRenderer.StoryUnits + RidgeAllowance; altitude >= LotRenderer.StoryUnits - 1e-3f; altitude -= Step)
-        {
-            if (Renderer.TileAtAltitude(Simd(point), SimdCanvas, altitude - viewFloor) is { } tile)
-            {
-                samples.Add([tile.X, tile.Y]);
-                altitudes.Add(altitude);
-            }
-        }
-
-        PlayUISound("ui_click");
-        Send("roof", new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            ["pick"] = samples.Select((tile, index) => new object[] { tile[0], tile[1], MathF.Round(altitudes[index], 3) }).ToArray(),
-        });
-        return true;
     }
 
     private void EditSelectedRoof(string field, object value)
@@ -111,26 +105,8 @@ internal sealed partial class LiveController
     {
         Ui.Build.SelectedRoofPiece = selected is null
             ? null
-            : ((float)(selected.JsonDouble("pitch") ?? Ui.Build.SelectedRoofPitch), selected.JsonInt("edge"));
-    }
-
-    private GroundTile? RoofTile(CGPoint point)
-    {
-        if (OverPanelControls(point))
-        {
-            return null;
-        }
-
-        if (_roofStroke is null)
-        {
-            _roofLevel = Math.Max(1, Renderer.ViewLevel - 1);
-        }
-
-        return Renderer.RoofBaseTileAt(
-            Simd(point),
-            SimdCanvas,
-            Renderer.ViewLevel - _roofLevel,
-            _roofStroke is { } stroke ? Renderer.FoundationLiftAt(stroke.Start) : null);
+            : ((float)(selected.JsonDouble("pitch") ?? Ui.Build.SelectedRoofPitch), selected.JsonInt("edge"),
+                (RoofShape)(selected.JsonInt("shape") ?? 0));
     }
 
     private void ChooseRoofDrawShape(int shape)
@@ -152,7 +128,6 @@ internal sealed partial class LiveController
     {
         PlayUISound("ui_click");
         Ui.Build.ChooseDormerWindow(guid);
-        _roofPreviewKey = null;
         if (Pointer is { } pointer)
         {
             UpdateRoofPreview(pointer);
@@ -200,52 +175,105 @@ internal sealed partial class LiveController
         });
     }
 
+    private RoofBrush? RoofBrushAt(CGPoint point, bool deleting, out bool outside)
+    {
+        outside = false;
+        if (!RoofToolReady || OverPanelControls(point)) return null;
+        if (!deleting && DormerChosen)
+        {
+            var hit = Renderer.SampleAt(Simd(point), SimdCanvas);
+            if (hit is not { RoofLevel: int host }) return null;
+            var tile = hit.Value.RoofTile;
+            if (hit.Value.RoofPiece is { } piece)
+            {
+                if (piece.Shape == RoofShape.Dormer && _roofBrush is { Area: { Shape: RoofShape.Dormer } previous } &&
+                    previous.Level == host && piece.Covers(previous.X, previous.Y)) return _roofBrush;
+                if (tile is { } t)
+                    tile = new GroundTile(Math.Clamp(t.X, piece.X, piece.Right - 1), Math.Clamp(t.Y, piece.Y, piece.Bottom - 1));
+                else if (piece.Shape == RoofShape.Dormer) tile = new GroundTile(piece.X, piece.Y);
+            }
+            if (tile is not { } at) return null;
+            return new RoofBrush(new DrawnRoof(host, at.X, at.Y, 1, 1, RoofShape.Dormer, 0,
+                Window: Ui.Build.DormerWindow ?? 0), false, null, false);
+        }
+        GroundTile start, end;
+        int level;
+        DrawnRoof? target;
+        bool automatic;
+        var shape = deleting ? RoofShape.Gable : (RoofShape)Ui.Build.RoofDrawShape;
+        if (_roofStroke is { } stroke)
+        {
+            start = new GroundTile(stroke.Area.X, stroke.Area.Y);
+            level = stroke.Area.Level;
+            if (Renderer.RoofBaseTileAt(Simd(point), SimdCanvas, level, start) is not { } last) return null;
+            end = last;
+            target = stroke.Target;
+            automatic = stroke.Automatic;
+        }
+        else
+        {
+            var hit = Renderer.SampleAt(Simd(point), SimdCanvas);
+            if (Renderer.RoofAt(Simd(point), SimdCanvas) is not { } aim) return null;
+            target = hit?.RoofPiece;
+            automatic = hit?.RoofLevel is not null && target is null;
+            level = deleting && hit?.RoofLevel is int host ? host : aim.Level;
+            start = end = level == aim.Level ? aim.Tile :
+                Renderer.RoofBaseTileAt(Simd(point), SimdCanvas, level, aim.Tile) ?? aim.Tile;
+        }
+
+        int limit = (Renderer.Scene?.LotWidth ?? 64) - 1;
+        if (end.X < 1 || end.Y < 1 || end.X >= limit || end.Y >= limit ||
+            (_buildable is { } area && !area.Contains(end)))
+        {
+            outside = true;
+            return null;
+        }
+
+        int width = Math.Abs(end.X - start.X) + 1;
+        int depth = Math.Abs(end.Y - start.Y) + 1;
+        int facing = deleting ? 0 : _roofFacing ?? DrawnRoof.DefaultFacing(shape, width, depth);
+        var roof = new DrawnRoof(level, Math.Min(start.X, end.X), Math.Min(start.Y, end.Y), width, depth, shape, facing);
+        return new RoofBrush(roof, deleting, target, automatic);
+    }
+
     private bool StartRoofStroke(CGPoint point, bool deleting)
     {
-        if (!RoofToolReady && !(deleting && RoofEraseReady))
+        if (RoofBrushAt(point, deleting, out bool outside) is not { } brush)
         {
-            return PickRoof(point);
-        }
-
-        if (RoofTile(point) is not { } tile)
-        {
-            return false;
-        }
-
-        if (_buildable is { } area && !area.Contains(tile))
-        {
+            var noHost = RoofToolReady && !deleting && DormerChosen && !OverPanelControls(point);
+            if (!outside && !noHost) return false;
             RefuseBuild();
-            ShowBuildRefusal(OutsideLotRefusal);
+            ShowBuildRefusal(outside ? OutsideLotRefusal : "Place a dormer on a sloping roof.");
             return true;
         }
 
-        _roofStroke = (tile, deleting);
-        _roofStrokeEnd = tile;
+        _roofStroke = brush;
         PlayUISound("ui_bld_dragtool_mousedown");
-        UpdateRoofPreview(point);
+        UpdateRoofBrush(brush);
         return true;
     }
 
     private bool TryTurnRoof(int steps)
     {
-        if (_roofStroke is null && RoofSelectReady && RoofPieceSelected)
+        if (_roofStroke is null && RoofToolReady && Ui.Build.SelectedRoofPiece is { } selected)
         {
+            if (selected.Shape is RoofShape.Hip or RoofShape.Dormer) return false;
             EditSelectedRoof("turn", steps);
             return true;
         }
 
-        if (!RoofToolReady || _roofStroke?.Deleting == true || _roofHoverErasing || DormerChosen)
+        if (!RoofToolReady || _roofStroke?.Erase == true || RoofEraseHeld || DormerChosen)
         {
             return false;
         }
 
         var shape = (RoofShape)Ui.Build.RoofDrawShape;
         var count = DrawnRoof.FacingCount(shape);
-        if (count <= 1)
+        if (shape == RoofShape.Hip)
         {
             return false;
         }
-        var current = _roofFacing ?? (RoofRectangle() is { } rect ? DrawnRoof.DefaultFacing(shape, rect.Width, rect.Depth) : 0);
+        var current = _roofFacing ?? _roofBrush?.Area.Facing ?? 0;
         _roofFacing = ((current + steps) % count + count) % count;
         PlayUISound("ui_object_rotate");
         if (Pointer is { } pointer)
@@ -256,219 +284,107 @@ internal sealed partial class LiveController
         return true;
     }
 
-    private (int X, int Y, int Width, int Depth)? RoofRectangle()
-    {
-        if (_roofStrokeEnd is not { } end)
-        {
-            return null;
-        }
-
-        if (_roofStroke is not { } stroke)
-        {
-            return (end.X, end.Y, 1, 1);
-        }
-
-        if (!stroke.Deleting && DormerChosen)
-        {
-            return (end.X, end.Y, 1, 1);
-        }
-
-        int limit = Math.Max(2, (Renderer.Scene?.LotWidth ?? 64) - 1);
-        int x0 = Math.Clamp(Math.Min(stroke.Start.X, end.X), 1, limit - 1);
-        int y0 = Math.Clamp(Math.Min(stroke.Start.Y, end.Y), 1, limit - 1);
-        int x1 = Math.Clamp(Math.Max(stroke.Start.X, end.X), x0, limit - 1);
-        int y1 = Math.Clamp(Math.Max(stroke.Start.Y, end.Y), y0, limit - 1);
-        return (x0, y0, x1 - x0 + 1, y1 - y0 + 1);
-    }
-
-    private Dictionary<string, object?>? RoofPayload()
-    {
-        if (RoofRectangle() is not { } rect)
-        {
-            return null;
-        }
-
-        var deleting = _roofStroke?.Deleting ?? _roofHoverErasing;
-
-        var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            ["x"] = rect.X,
-            ["y"] = rect.Y,
-            ["width"] = rect.Width,
-            ["depth"] = rect.Depth,
-            ["level"] = _roofLevel,
-        };
-        if (!deleting)
-        {
-            payload["shape"] = Ui.Build.RoofDrawShape;
-            if (_roofFacing is { } facing)
-            {
-                payload["facing"] = facing;
-            }
-            if (DormerChosen && Ui.Build.DormerWindow is { } window)
-            {
-                payload["window"] = window;
-            }
-        }
-        else
-        {
-            payload["erase"] = true;
-        }
-
-        if (_roofStroke is null)
-        {
-            payload["hover"] = true;
-        }
-
-        return payload;
-    }
-
     private void UpdateRoofPreview(CGPoint point)
     {
-        if (_roofStroke is null)
+        if (RoofBrushAt(point, _roofStroke?.Erase ?? RoofEraseHeld, out bool outside) is not { } brush)
         {
-            _roofHoverErasing = RoofEraseHeld && RoofEraseReady;
-            if ((!RoofToolReady && !_roofHoverErasing) || RoofTile(point) is not { } hover || (_buildable is { } area && !area.Contains(hover)))
-            {
-                ClearRoofHover();
-                return;
-            }
-
-            _roofStrokeEnd = hover;
-        }
-        else if (RoofTile(point) is { } tile)
-        {
-            _roofStrokeEnd = tile;
-        }
-
-        if (RoofPayload() is not { } payload)
-        {
+            ClearRoofHover();
+            if (outside && _roofStroke is not null) ShowBuildRefusal(OutsideLotRefusal);
             return;
         }
-
-        string key = string.Join(",", payload.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}"));
-        if (key == _roofPreviewKey)
-        {
-            return;
-        }
-
-        _roofPreviewKey = key;
-        SendRoofPreview(payload);
+        UpdateRoofBrush(brush);
     }
 
-    private void SendRoofPreview(Dictionary<string, object?>? preview)
+    private void UpdateRoofBrush(RoofBrush brush)
     {
-        if (_roofPreviewRequest is not null)
+        if (brush.Single && (brush.Automatic || (brush.Erase && brush.Target is null)))
         {
-            _queuedRoofPreview = preview ?? [];
+            ClearRoofHover();
             return;
         }
+        if (_roofBrush != brush)
+        {
+            _roofBrush = brush;
+            _roofTip = null;
+            if (_roofPreviewRequest is null) SendRoofPreview(brush);
+        }
+        ShowBuildRefusal(_roofTip);
+    }
 
-        _queuedRoofPreview = null;
-        _roofPreviewRequest = Send("roof", new Dictionary<string, object?>(StringComparer.Ordinal) { ["preview"] = preview });
+    private void SendRoofPreview(RoofBrush brush)
+    {
+        _sentRoofBrush = brush;
+        _roofPreviewRequest = Send("roof", new Dictionary<string, object?> { ["preview"] = brush.Payload });
     }
 
     private void RoofAnswered(string id, bool ok, IReadOnlyDictionary<string, JsonElement> evt)
     {
-        if (ok && evt.JsonDict("result") is { } answer && answer.TryGetValue("roofSelected", out var selected))
+        var result = ok ? evt.JsonDict("result") : null;
+        if (id == _roofPreviewRequest)
         {
-            SyncRoofSelection(selected.ValueKind == JsonValueKind.Object ? evt.JsonDict("result")!.JsonDict("roofSelected") : null);
-        }
-
-        if (id != _roofPreviewRequest && id != _roofDrawRequest)
-        {
+            _roofPreviewRequest = null;
+            if (_roofBrush is not { } brush) return;
+            if (_sentRoofBrush != brush)
+            {
+                SendRoofPreview(brush);
+                return;
+            }
+            _roofTip = result?.JsonInt("previewCost") is > 0 and var cost ? OriginalUIStrings.Simoleons(cost)
+                : brush.Single && _roofStroke is null ? null : result?.JsonString("refusal");
+            ShowBuildRefusal(_roofTip);
             return;
         }
 
-        string? refusal = ok ? evt.JsonDict("result")?.JsonString("refusal") : null;
-        if (id == _roofPreviewRequest && _roofStroke is null)
-        {
-            refusal = null;
-        }
-        if (id == _roofDrawRequest)
-        {
-            _roofDrawRequest = null;
-            bool changed = ok && evt.JsonDict("result")?.JsonBool("changed") == true;
-            PlayUISound(refusal is not null || !ok ? "ui_error" : changed ? "ui_bld_dragtool_place" : "ui_click");
-        }
-        else
-        {
-            _roofPreviewRequest = null;
-            if (_queuedRoofPreview is { } queued)
-            {
-                _queuedRoofPreview = null;
-                SendRoofPreview(queued.Count == 0 ? null : queued);
-            }
-        }
-
-        ShowRoofRefusal(refusal);
+        if (result?.JsonBool("previewOnly") == true) return;
+        if (result?.ContainsKey("roofSelected") == true)
+            SyncRoofSelection(result.JsonDict("roofSelected"));
+        if (id != _roofDrawRequest) return;
+        _roofDrawRequest = null;
+        var refusal = result?.JsonString("refusal");
+        PlayUISound(refusal is not null || !ok ? "ui_error" : result?.JsonBool("changed") == true ? "ui_bld_dragtool_place" : "ui_click");
+        if (_roofBrush is null && RoofToolReady && Pointer is { } pointer && !OverPanelControls(pointer))
+            ShowBuildRefusal(refusal);
     }
-
-    private void ShowRoofRefusal(string? refusal) => ShowBuildRefusal(refusal);
 
     private void FinishRoofStroke(CGPoint point)
     {
-        if (_roofStroke is not { } stroke)
-        {
-            return;
-        }
-
-        UpdateRoofPreview(point);
-        if (!stroke.Deleting && !DormerChosen && _roofStrokeEnd == stroke.Start)
+        if (_roofStroke is not { } stroke) return;
+        if (RoofBrushAt(point, stroke.Erase, out bool outside) is not { } brush)
         {
             CancelRoofStroke();
-            ShowRoofRefusal(null);
-            PickRoof(point);
+            if (outside) ShowBuildRefusal(OutsideLotRefusal);
             return;
         }
 
-        var payload = RoofPayload();
         _roofStroke = null;
-        _roofStrokeEnd = null;
-        _roofPreviewKey = null;
+        ClearRoofHover(committing: true);
         PlayUISound("ui_bld_dragtool_mouseup");
-        if (!stroke.Deleting)
+        var request = new Dictionary<string, object?> { ["preview"] = null };
+        if (brush.Erase)
         {
-            ClearRoofSelection(withSound: false);
+            if (!brush.Single || brush.Target is not null) request["erase"] = brush.Payload;
         }
-        if (payload is null)
+        else
         {
-            SendRoofPreview(null);
-            return;
+            request["pick"] = brush.Single ? brush.Target : null;
+            if (!brush.Single || (!brush.Automatic && !RoofPieceSelected)) request["draw"] = brush.Payload;
         }
-
-        payload.Remove("erase");
-        var request = new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            [stroke.Deleting ? "erase" : "draw"] = payload,
-            ["preview"] = null,
-        };
-        _queuedRoofPreview = null;
         _roofDrawRequest = Send("roof", request);
     }
 
-    private void ClearRoofHover()
+    private void ClearRoofHover(bool committing = false)
     {
-        _roofStrokeEnd = null;
-        ShowRoofRefusal(null);
-        if (_roofPreviewKey is null)
-        {
-            return;
-        }
-
-        _roofPreviewKey = null;
-        SendRoofPreview(null);
+        if (_roofBrush is null) return;
+        _roofBrush = _sentRoofBrush = null;
+        _roofPreviewRequest = null;
+        _roofTip = null;
+        ShowBuildRefusal(null);
+        if (!committing) Send("roof", new Dictionary<string, object?> { ["preview"] = null });
     }
 
     private void CancelRoofStroke()
     {
-        bool hadPreview = _roofStroke is not null || _roofPreviewKey is not null;
         _roofStroke = null;
-        _roofStrokeEnd = null;
-        _roofPreviewKey = null;
-        if (hadPreview)
-        {
-            SendRoofPreview(null);
-        }
+        ClearRoofHover();
     }
 }

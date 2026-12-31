@@ -29,7 +29,8 @@ internal static class ObjectVariant
         }
         if (data.Length >= 14)
         {
-            if (data[12] == 0 || data[13] == 0 || fields.Length < 2 * ((int)ObjdField.FunctionSubsort + 1)) return null;
+            var unlisted = data[12] == 0 && data[13] == 0 && BinaryPrimitives.ReadUInt16LittleEndian(data[8..]) == 0;
+            if (!unlisted && (data[12] == 0 || data[13] == 0) || fields.Length < 2 * ((int)ObjdField.FunctionSubsort + 1)) return null;
             fields[2 * (int)ObjdField.FunctionFlags] = data[12];
             fields[2 * (int)ObjdField.FunctionSubsort] = data[13];
         }
@@ -45,10 +46,16 @@ internal static class ObjectVariant
              file.Find(ResourceType.Parse("PTIL"), 1) != null)) return null;
         if (file.Find(ResourceType.Parse("PFTP"), 1) is { } footprint)
         {
-            if (footprint.Data.Length != 2 || (BinaryPrimitives.ReadUInt16LittleEndian(footprint.Data.Span) & 0x8888) != 0 ||
-                fields.Length < 2 * ((int)ObjdField.FootprintMask + 1) ||
-                file.Find(ResourceType.Parse("PTIL"), 1) != null) return null;
-            footprint.Data.Span.CopyTo(fields.AsSpan(2 * (int)ObjdField.FootprintMask));
+            var bounds = footprint.Data.Span;
+            if (bounds.Length is not (2 or 4) || (BinaryPrimitives.ReadUInt16LittleEndian(bounds) & 0x8888) != 0 ||
+                fields.Length < 2 * ((int)ObjdField.FootprintMask + 1)) return null;
+            bounds[..2].CopyTo(fields.AsSpan(2 * (int)ObjdField.FootprintMask));
+            if (bounds.Length == 4)
+            {
+                var width = BinaryPrimitives.ReadUInt16LittleEndian(bounds[2..]);
+                if (width is < 2 or > 32 || (width & 1) != 0) return null;
+                bounds[2..].CopyTo(fields.AsSpan(2 * (int)ObjdField.TileWidth));
+            }
         }
         var art = file.Chunks.Where(c => c.Type == ResourceType.Dgrp || c.Type == ResourceType.Spr2 ||
             c.Type == ResourceType.Parse("PHGT") && c.Id == 1 ||

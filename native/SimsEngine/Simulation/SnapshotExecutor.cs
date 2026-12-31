@@ -155,6 +155,6 @@ internal static class SnapshotExecutor
         {
             me[ObjectData.Direction] = previousDirection;
         }
-        return !world.FootprintIntersectsWall(proposedBounds, destination.Height);
+        return !world.FootprintIntersectsWall(proposedBounds, destination.Height, walking: me is XPerson);
     }
 }

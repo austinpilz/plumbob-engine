@@ -31,8 +31,16 @@ public static class InteractionTestEvaluator
     {
         action.Flags = (action.Flags & ~Passed) | Evaluated;
         var target = action.Owner;
+        if (target?.ColdTicks > 0) return;
+        if (Leftovers.IsChoice(action))
+        {
+            if (!autonomy && Leftovers.Available(world, person, action)) action.Flags |= Passed;
+            return;
+        }
         var interaction = world.EffectiveInteractions(target)?.Interactions.FirstOrDefault(entry => entry.TtaIndex == action.RawDword10);
         if (target is null || interaction is null) return;
+        if (interaction.GuardTree == 8281 && Weddings.Special(action))
+            interaction = interaction with { GuardTree = 8230 };
         person[ObjectData.HideInteraction] = 0;
         var eligible = (target[ObjectData.Flags] & 0x200) == 0 && (!autonomy || target[ObjectData.LockoutCount] < 1);
         var personStateClass = world.StateClass(world.EffectiveStateValue(person));

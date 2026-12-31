@@ -30,6 +30,7 @@ public sealed partial class LotRenderer
     private Vector4 _outerGrid;
     private bool _grassSkipRing;
     private uint _grassColorKey;
+    private uint _roofColorKey;
 
     internal readonly record struct GrassPatch(uint Index, Vector4 Bounds)
     {

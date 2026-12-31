@@ -4,6 +4,9 @@ public static class RunFunctionalTreePrimitive
 {
     private static readonly short[] FunctionNumbers =[0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0, 0x1b, 0x0e, 0x1c, 0x10, 0x11, 0x1d];
 
+    internal static bool BrokenDishWasher(short selector, XObject target) =>
+        selector == 6 && target[ObjectData.RepairState] != 0;
+
     private const int LookupSelector = 8;
 
     public static PrimitiveResult Execute(in TreeContext context, ReadOnlySpan<byte> operand)
@@ -11,7 +14,7 @@ public static class RunFunctionalTreePrimitive
         var (world, me, frame) = context;
         var stackObject = world.ObjectByStackObject(me, frame.StackObject) ?? throw new SimulationException(SimulationError.NoStackObjectPresentWhenRequired);
         var selector = (short)(operand[0] | operand[1] << 8);
-        if (selector is < 0 or > 14) return PrimitiveResult.False;
+        if (selector is < 0 or > 14 || BrokenDishWasher(selector, stackObject)) return PrimitiveResult.False;
         short function;
         if (selector == LookupSelector)
         {

@@ -125,6 +125,70 @@ public sealed class CutawayDeltaParityTests
         }
     }
 
+    [InstalledFact]
+    public void PruningAFullSceneCache_KeepsTexturesTheReusedWallsStillNeed()
+    {
+        var gameDir = TestGameLocator.Locate();
+        var house05 = gameDir is null ? null : Path.Combine(gameDir, "UserData", "Houses", "House05.iff");
+        Assert.NotNull(house05);
+        TestGameLocator.RequireFile(house05);
+
+        var boot = WorldBootstrap.Load(gameDir!, house05);
+        var directory = Path.Combine(Path.GetTempPath(), "sims-scene-prune-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        InMemorySessionAssets.EnableRoot(directory);
+        try
+        {
+            var state = new SceneExporter.AnimationState();
+            long revision = 0;
+            SceneExporter.ExportedLotScene Export((int X, int Y) tile, int orientation)
+            {
+                var path = SceneExporter.Export(boot.Lot, boot.World, boot.Registry, gameDir!, directory, house: 5, revision: ++revision,
+                    viewLevel: 1, wallMode: "cutaway", cameraOrientation: orientation, cutawayTile: tile, state: state,
+                    cutawaySim: tile, cutawayZoom: 2);
+                Assert.True(InMemorySessionAssets.TryGetPayload<SceneExporter.ExportedLotScene>(path, out var scene));
+                return scene!;
+            }
+            string[] Missing(SceneExporter.ExportedLotScene scene) =>
+                [.. scene.Textures.Select(t => t.File).Where(f => !InMemorySessionAssets.ContainsFile(Path.Combine(directory, f)))];
+
+            Export(Tiles[0], 0);
+            InMemorySessionAssets.StoreFile(Path.Combine(directory, "filler.bin"), new byte[193 * 1024 * 1024]);
+
+            var reused = Export(Tiles[0], 0);
+            Assert.Empty(Missing(reused));
+
+            var applied = 0;
+            foreach (var tile in Tiles.Skip(1))
+            {
+                if (SceneExporter.CutawayDelta(boot.Lot, boot.World, boot.Registry, gameDir!, directory, 5, revision + 1,
+                        state, 1, "cutaway", 0, tile, null, tile, 2, false, false, 1, null, null, false, true) is { } path)
+                {
+                    revision++;
+                    applied++;
+                    Assert.True(InMemorySessionAssets.TryGetPayload<SceneExporter.ExportedLotScene>(path, out var scene));
+                    reused = scene!;
+                }
+                else reused = Export(tile, 0);
+                Assert.Empty(Missing(reused));
+            }
+            Assert.True(applied > 0);
+
+            reused = Export(Tiles[0], 0);
+            var rotated = Export(Tiles[0], 1);
+            Assert.Empty(Missing(rotated));
+            var live = rotated.Textures.Select(t => t.File).ToHashSet(StringComparer.Ordinal);
+            var stale = reused.Textures.Select(t => t.File).Where(f => !live.Contains(f)).ToArray();
+            Assert.NotEmpty(stale);
+            Assert.All(stale, f => Assert.False(InMemorySessionAssets.ContainsFile(Path.Combine(directory, f)), f));
+        }
+        finally
+        {
+            InMemorySessionAssets.DisableAndClearRoot(directory);
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static void AssertSame(List<string> expected, List<string> actual, string label)
     {
         Assert.True(expected.Count == actual.Count, $"{label}: {expected.Count} != {actual.Count}");

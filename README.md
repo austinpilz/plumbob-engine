@@ -13,6 +13,8 @@ Play the game you already own on Mac, Windows and Linux, with taller houses, new
 
 [Install](#install) · [Features](#features) · [Player guide](GUIDE.md) · [What’s new](https://github.com/testinglol/plumbob-engine/releases/latest) · [Report a problem](https://github.com/testinglol/plumbob-engine/issues)
 
+<a href="https://ko-fi.com/testinglol_vfx"><img src="https://img.shields.io/badge/Support_me_on_Ko--fi-ff5e5b?style=for-the-badge&logo=kofi&logoColor=white" alt="Support me on Ko-fi"></a>
+
 <img src=".github/assets/hero.jpg" alt="A two-story house in Plumbob Engine with drawn roofs, sunlight and shadows">
 
 <sub>Shown with drawn roofs and Enhanced Lighting.</sub>
@@ -71,6 +73,7 @@ Plumbob Engine is a free, new engine for *The Sims 1*. It keeps the original art
 | :-- | :-- | :-- |
 | **Catalog search** | Search objects, floors and wall coverings by name, need, expansion or filename. | **Search catalog** in Buy or Build · [search tips](GUIDE.md#catalog-search) |
 | **Eyedropper** | Copy any object, floor or wall covering you can see. | Press `E` |
+| **Wall decor height** | Hang pictures and lamps higher or lower. | Move the pointer up or down the wall while holding one |
 | **Free placement** | Set objects down off the grid. | Hold `Alt` (`Option` on Mac) |
 | **Custom content filter** | Show only player-made items, or only official bonus downloads. | Search `cc` or `maxis` |
 
@@ -84,7 +87,13 @@ Plumbob Engine is a free, new engine for *The Sims 1*. It keeps the original art
 | **Edit a biography** | Rewrite the story of anyone in your household. | `Ctrl`-click their portrait |
 | **Marriage for every couple** | Adult Sims can propose to a partner of the same sex. | Romantic interactions |
 | **Work and school icons** | See at a glance who is at work or school. | Household portraits in Live Mode |
-| **Slower needs** | Let needs fall at 75%, 50% or 25% of the original rate. | `F5` → **Play Options → Needs Decay** |
+| **Weddings** | Get engaged, invite friends and marry under an arch. | Romantic interactions · **Buy → Decorative** for the arch |
+| **Leftovers** | Put a group meal in the fridge and heat up a plate later. | Click the platter or the fridge |
+| **Swimmable beaches** | Wade in from the sand and swim offshore. | Click the water on a beach lot |
+| **Walk to work or school** | Go on foot after missing the ride. | Click your own Sim |
+| **Reorder the action queue** | Drag a waiting task to a new spot. | Action queue in Live Mode |
+| **Longer days** | Slow the clock to give your Sims up to four times as long each day. | `F5` → **Play Options → Household** |
+| **Slower needs** | Let needs fall at 75%, 50% or 25% of the original rate, or not at all. | `F5` → **Play Options → Household** |
 | **Smart Free Will** | Sims notice more around them, act on their personality and react to each other. *Off by default.* | **Mods & Custom Content** on the map |
 
 ### Neighborhoods and saves

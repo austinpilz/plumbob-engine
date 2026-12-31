@@ -664,6 +664,20 @@ public sealed class InteractionAuditTests
                 .First(x => (x.Opt.GetProperty("name").GetString() ?? "").Contains("Dive", StringComparison.OrdinalIgnoreCase));
             Call($"\"op\":\"interact\",\"objectID\":{diveEntry.Id},\"interaction\":{diveEntry.Opt.GetProperty("interaction").GetInt32()},\"param0\":{diveEntry.Opt.GetProperty("param0").GetInt32()},\"global\":{(diveEntry.Opt.GetProperty("global").GetBoolean() ? "true" : "false")}");
 
+            var geometry = AvatarSceneGeometry.For(gameDir, registry);
+            float Elevation(float x, float y) => world.LotFoundation?.PointLift(x, y) ?? 0f;
+            var surface = Elevation(22.5f, 35.5f) / 40f;
+            void CheckWaterline(bool partiallySubmerged)
+            {
+                var parts = geometry.Build(mortimer, 1, 0, Elevation, new(0, 128, 128),
+                    updates: world.Clock.Ticks, worldSpace: true, subTickAlpha: .5f);
+                var vertices = parts.SelectMany(p => p.Vertices).ToArray();
+                Assert.DoesNotContain(vertices, v => v.Y < surface - .0001f);
+                if (!partiallySubmerged) return;
+                Assert.Contains(vertices, v => Math.Abs(v.Y - surface) < .0001f);
+                Assert.Contains(vertices, v => v.Y > surface + .1f);
+            }
+
             var distinctPoolPositions = new HashSet<(int X, int Y)>();
             var sawAdultSwimLoop = false;
             var sawChildSwimClip = false;
@@ -689,7 +703,10 @@ public sealed class InteractionAuditTests
                 if ((mortimer.BackgroundAnimationPlayback?.Clip.Name ?? "").Equals("a2o-pool-standing-loop", StringComparison.OrdinalIgnoreCase))
                     sawPoolStandingBg = true;
                 if (world.IsPoolTile(mortimer.Position))
+                {
+                    CheckWaterline(mortimer[PersonData.IsSwimming] != 0);
                     distinctPoolPositions.Add((mortimer.Position.X >> 4, mortimer.Position.Y >> 4));
+                }
                 if (sawAdultSwimLoop && sawPoolStandingBg && distinctPoolPositions.Count >= 3)
                     break;
             }
@@ -704,16 +721,22 @@ public sealed class InteractionAuditTests
                 .First(x => (x.Opt.GetProperty("name").GetString() ?? "").Contains("Get Out", StringComparison.OrdinalIgnoreCase));
             Call($"\"op\":\"interact\",\"objectID\":{exitEntry.Id},\"interaction\":{exitEntry.Opt.GetProperty("interaction").GetInt32()},\"param0\":{exitEntry.Opt.GetProperty("param0").GetInt32()},\"global\":{(exitEntry.Opt.GetProperty("global").GetBoolean() ? "true" : "false")}");
 
+            var sawLadderExit = false;
             var exitedPool = false;
             for (var step = 0; step < 40; step++)
             {
                 server.BatchRun(20);
-                if (!world.IsPoolTile(mortimer.Position) && !mortimer.AnimatorPoolTile)
+                if (world.IsPoolTile(mortimer.Position) || mortimer.AnimatorPoolTile) continue;
+                if (mortimer[PersonData.IsSwimming] != 0)
                 {
-                    exitedPool = true;
-                    break;
+                    CheckWaterline(partiallySubmerged: !sawLadderExit);
+                    sawLadderExit = true;
+                    continue;
                 }
+                exitedPool = true;
+                break;
             }
+            Assert.True(sawLadderExit, "Expected to see Mortimer partially submerged on the ladder.");
             Assert.True(exitedPool, $"Expected Mortimer to exit pool via ladder (pos={mortimer.Position}, animPool={mortimer.AnimatorPoolTile}).");
             Assert.Equal("a2o-standing-loop", mortimer.BackgroundAnimationPlayback?.Clip.Name);
         }

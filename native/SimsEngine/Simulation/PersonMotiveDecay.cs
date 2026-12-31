@@ -6,7 +6,7 @@ namespace SimsEngine.Simulation;
 
 public static class NeedsDecay
 {
-    public const int Minimum = 25;
+    public const int Minimum = 0;
     public const int Normal = 100;
     public const int Step = 25;
     public static bool IsValid(int percent) => percent is >= Minimum and <= Normal && percent % Step == 0;

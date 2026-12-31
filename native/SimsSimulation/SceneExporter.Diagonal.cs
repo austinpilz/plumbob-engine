@@ -10,6 +10,76 @@ internal static partial class SceneExporter
     private const int DiagonalWidth = 128;
     private const int DiagonalHeight = 240;
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ObjectEntry,
+        System.Collections.Concurrent.ConcurrentDictionary<(ushort, string), (float Top, float Bottom)>> mountBounds = new();
+
+    internal static int PictureHeight(ObjectRegistry registry, IReadOnlyList<XObject> members, int center)
+    {
+        float top = float.PositiveInfinity, bottom = float.NegativeInfinity;
+        foreach (var member in members)
+        {
+            if (registry.Find(unchecked((uint)(member.TypeRecord?.Key ?? 0))) is not { } entry) continue;
+            var id = SelectedGraphic(entry.Definition[ObjdField.BaseGraphic], member[ObjectData.Graphic]);
+            var bounds = mountBounds.GetOrCreateValue(entry);
+            var key = (id, MountVariant(entry, member.DynamicSpriteFlags));
+            if (!bounds.TryGetValue(key, out var extent))
+                bounds[key] = extent = MeasurePicture(entry, id, member.DynamicSpriteFlags);
+            top = Math.Min(top, extent.Top);
+            bottom = Math.Max(bottom, extent.Bottom);
+        }
+        if (!float.IsFinite(top) || !float.IsFinite(bottom)) return 0;
+        const int step = 5;
+        var lowest = (int)MathF.Ceiling((bottom + NearWallTopPad - DiagonalHeight) / step);
+        var highest = (int)MathF.Floor((top - NearWallTopPad) / step);
+        if (highest < lowest) return 0;
+        var desired = (int)MathF.Round((top + bottom) / (2 * step)) - Math.Clamp(center, 0, DiagonalHeight / step);
+        return XObject.ClampWallHeight(Math.Clamp(desired, lowest, highest));
+    }
+
+    private static (float Top, float Bottom) MeasurePicture(ObjectEntry entry, ushort id, short[]? flags)
+    {
+        float top = float.PositiveInfinity, bottom = float.NegativeInfinity;
+        if (entry.File.Find(ResourceType.Dgrp, id) is not { } chunk) return (top, bottom);
+        var group = CachedGroup(entry.File, chunk);
+        for (var zoom = 1; zoom <= 3; zoom++)
+        foreach (var facing in new[] { 4, 2 })
+        {
+            if (SelectedImage(group, facing, 0, zoom) is not { } image) continue;
+            var scale = 1 << (3 - zoom);
+            foreach (var part in image.Sprites)
+            {
+                if (!DynamicSpriteVisible(part.SpriteId, entry.Definition[ObjdField.DynamicSpritesBaseId],
+                        entry.Definition[ObjdField.NumDynamicSprites], flags)) continue;
+                var (frame, legacy, w, h, _) = ReadDgrpPart(entry.File, part, 0, null);
+                if (frame == null && legacy == null) continue;
+                for (var x = 0; x < w; x++)
+                {
+                    var column = (part.Flags & 1) == 0 ? x : w - x - 1;
+                    var along = (part.X + x + 0.5f) * scale * (facing == 4 ? 1 : -1);
+                    var start = DiagonalHeight + 32 - along / 2 + (part.Y - h) * scale
+                        - part.Offset1 * 16 - part.Offset3 * 4;
+                    for (var y = 0; y < h; y++)
+                    {
+                        var i = y * w + column;
+                        if (frame != null ? frame.Alpha[i] == 0 : !legacy!.Opaque[i]) continue;
+                        top = Math.Min(top, start + y * scale);
+                        bottom = Math.Max(bottom, start + (y + 1) * scale);
+                    }
+                }
+            }
+        }
+        if (DiagonalArt(entry, id, MountImage(group, 4), MountImage(group, 2), 4, flags) is { } panel)
+        {
+            for (var i = 0; i < panel.Depth.Length; i++)
+            {
+                if (panel.Color[4 * i + 3] == 0) continue;
+                top = Math.Min(top, i / panel.Width);
+                bottom = Math.Max(bottom, i / panel.Width + 1);
+            }
+        }
+        return (top, bottom);
+    }
+
     private static int StraightColumn(float x) =>
         (int)MathF.Floor(32 + (x - DiagonalWidth / 2) / MathF.Sqrt(2));
 
@@ -299,6 +369,7 @@ internal static partial class SceneExporter
             spriteTextures[key] = texture;
         }
         var center = camera.CameraPoint(origin.X, origin.Y);
+        origin.Z += item.WallLift;
         var point = camera.ProjectCamera(center.X, center.Y, origin.Z * 40);
         var range = camera.SpriteDepthCamera(center.X - 0.5f, center.Y - 0.5f, origin.Z);
         var spriteWidth = textures[texture].Width / 2;

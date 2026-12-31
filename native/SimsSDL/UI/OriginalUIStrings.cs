@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using SimsEngine.Simulation;
 
 namespace SimsSDL.UI;
 
@@ -56,11 +57,13 @@ public sealed class OriginalUIStrings
     private readonly IReadOnlyList<string> _awayLeaveCommunity;
     private readonly IReadOnlyList<string> _awayLeaveStudioTown;
     private readonly IReadOnlyList<string> _awayLeaveMagicTown;
+    private readonly WeddingWords _wedding;
 
     public OriginalUIStrings(GameContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
         Use24HourTime = content.Language.Code is not (1 or 2 or 19);
+        _wedding = WeddingWords.For(content.Language.Code);
 
         byte[]? liveData = TryReadContent(content, "GameData/Live.iff", "Live.iff");
         IReadOnlyDictionary<ushort, IReadOnlyList<string>> liveStrings = liveData is not null
@@ -373,6 +376,16 @@ public sealed class OriginalUIStrings
         return title.Length > 0 && description.Length > 0 ? (title, description) : null;
     }
 
+    private string? WeddingTitle(WeddingStatus status) => status switch
+    {
+        WeddingStatus.Engaged => _wedding.Engaged,
+        WeddingStatus.Married => _wedding.Married,
+        _ => null
+    };
+
+    public string RelationshipName(GameplayPanelState.Relationship relationship) =>
+        WeddingTitle(relationship.Wedding) is { } stage ? $"{relationship.Name} ({stage})" : relationship.Name;
+
     public (string Title, string Description)? RelationshipPopup(GameplayPanelState.Relationship relationship)
     {
         ArgumentNullException.ThrowIfNull(relationship);
@@ -403,7 +416,7 @@ public sealed class OriginalUIStrings
         }
 
         details += relationship.Description ?? string.Empty;
-        return (_relationshipStrings[pair], _relationshipStrings[pair + 1] + "\n\n" + details);
+        return (WeddingTitle(relationship.Wedding) ?? _relationshipStrings[pair], _relationshipStrings[pair + 1] + "\n\n" + details);
     }
 
     public string InsufficientFunds() => Value(137, 24, "Insufficient funds");

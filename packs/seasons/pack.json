@@ -65,7 +65,7 @@
           "kind": "stepper",
           "defaultValue": "7",
           "hostEnabledWhen": "homeLot",
-          "enabledWhen": "seasons",
+          "enabledWhen": "ownCalendar",
           "choices": [
             { "value": "3", "label": "3 Days", "action": "short" },
             { "value": "7", "label": "7 Days", "action": "normal" },

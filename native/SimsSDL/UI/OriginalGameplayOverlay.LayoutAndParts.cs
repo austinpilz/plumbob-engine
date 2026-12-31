@@ -106,8 +106,10 @@ public sealed partial class OriginalGameplayOverlay
         }
 
         int maxQueue = Math.Min(_queued.Count, Math.Max(0, (int)((canvas.Width - 32.0) / 50.0)));
-        for (int index = 0; index < maxQueue; index++)
+        int lifted = _queuePress is { Dragging: true } press && press.Source < maxQueue ? press.Source : -1;
+        for (int layer = 0; layer < maxQueue; layer++)
         {
+            int index = lifted < 0 || layer < lifted ? layer : layer == maxQueue - 1 ? lifted : layer + 1;
             var (action, iconImg) = _queued[index];
             var actionRect = CurrentActionRect(index, now);
             if (iconImg is { } image && action.Icon is { } reference)
@@ -511,7 +513,9 @@ public sealed partial class OriginalGameplayOverlay
             int slot = 0;
             foreach (var rel in relationships.Skip(RelationshipPage * capacity).Take(capacity))
             {
-                controls.Add((rel.Name, Offset(RelationshipSlotRect(slot++), 0, top)));
+                var rect = Offset(RelationshipSlotRect(slot++), 0, top);
+                controls.Add((rel.Name, rect));
+                controls.Add(("Relationship with " + rel.Name, rect));
             }
 
             if (RelationshipPage > 0)
@@ -708,7 +712,9 @@ public sealed partial class OriginalGameplayOverlay
 
     public CGRect CurrentActionRect(int index, double? now = null)
     {
-        var slotRect = OriginalGameplayLayout.Action(index);
+        var slotRect = OriginalGameplayLayout.Action(PreviewSlot(index));
+        if (_queuePress is { Dragging: true } press && press.Source == index)
+            return new CGRect(press.X, slotRect.Y - 4, slotRect.Width, slotRect.Height);
         if (index < 0 || index >= _queued.Count || !InterfaceEffects ||
             !_actionAnimations.TryGetValue(_queued[index].Action.Token, out var anim))
         {
@@ -740,20 +746,111 @@ public sealed partial class OriginalGameplayOverlay
         return null;
     }
 
-    public string? Cancellation(CGPoint point, CGSize canvas)
+    private sealed class QueuePress(int source, CGPoint start)
+    {
+        public int Source { get; } = source;
+        public CGPoint Start => start;
+        public int Target = source;
+        public bool Moved;
+        public bool Dragging;
+        public double X;
+    }
+
+    private QueuePress? _queuePress;
+    public bool TrackingAction => _queuePress != null;
+
+    public bool BeginActionPress(CGPoint point, CGSize canvas)
+    {
+        if (HoveredActionIndex(point, canvas) is not { } index) return false;
+        var action = _queued[index].Action;
+        if (!action.Cancellable || IsActionCancelRequested(action)) return false;
+        _queuePress = new(index, point);
+        return true;
+    }
+
+    private int PreviewSlot(int index)
+    {
+        if (_queuePress is not { Dragging: true } press) return index;
+        if (index == press.Source) return press.Target;
+        if (index > press.Source && index <= press.Target) return index - 1;
+        if (index < press.Source && index >= press.Target) return index + 1;
+        return index;
+    }
+
+    public void DragAction(CGPoint point, CGSize canvas)
+    {
+        if (_queuePress is not { } press) return;
+        double dx = point.X - press.Start.X;
+        if (!press.Moved && double.Hypot(dx, point.Y - press.Start.Y) < 5) return;
+        press.Moved = true;
+        var slot = OriginalGameplayLayout.Action(press.Source);
+        int last = Math.Min(_queued.Count, (int)((canvas.Width - 32) / 50)) - 1;
+        bool movable = _queued[press.Source].Action.QueueSequence.HasValue &&
+            Math.Abs(point.Y - slot.MidY) <= slot.Height && point.X >= slot.X - press.Source * 50 - 12 &&
+            point.X <= OriginalGameplayLayout.Action(last).X + slot.Width + 12 && press.Source <= last;
+        int target = press.Source;
+        if (movable)
+        {
+            int desired = Math.Clamp(press.Source + (int)Math.Round(dx / 50), 0, last);
+            int step = Math.Sign(desired - target);
+            while (target != desired)
+            {
+                var next = _queued[target + step].Action;
+                if (!next.QueueSequence.HasValue || IsActionCancelRequested(next)) break;
+                target += step;
+            }
+            press.X = slot.X + Math.Clamp(dx, (target - press.Source) * 50 - 25, (target - press.Source) * 50 + 25);
+        }
+        bool changed = press.Target != target || press.Dragging != movable;
+        press.Target = target;
+        press.Dragging = movable;
+        if (changed) SlideActions();
+    }
+
+    private void SlideActions()
     {
         double now = MonotonicNowSeconds();
-        int maxQueue = Math.Min(_queued.Count, Math.Max(0, (int)((canvas.Width - 32.0) / 50.0)));
-        for (int index = 0; index < maxQueue; index++)
+        for (int i = 0; i < _queued.Count; i++)
         {
-            var action = _queued[index].Action;
-            if (!IsActionCancelRequested(action) && action.Cancellable && Contains(CurrentActionRect(index, now), point))
+            string token = _queued[i].Action.Token;
+            var rect = OriginalGameplayLayout.Action(PreviewSlot(i));
+            if (!_actionAnimations.TryGetValue(token, out var anim) || anim.TargetOrigin.X == rect.X) continue;
+            _actionAnimations[token] = new ActionAnimation
             {
-                return action.Token;
-            }
+                StartOrigin = anim.CurrentOrigin(now), TargetOrigin = new CGPoint(rect.X, rect.Y),
+                StartedAt = now, Sliding = true
+            };
         }
+    }
 
-        return null;
+    public void CancelActionPress()
+    {
+        if (_queuePress == null) return;
+        _queuePress = null;
+        SlideActions();
+    }
+
+    public (string? Cancel, int? Sequence, int? Destination) EndActionPress(CGPoint point, CGSize canvas)
+    {
+        if (_queuePress is not { } press) return default;
+        DragAction(point, canvas);
+        var action = _queued[press.Source].Action;
+        _queuePress = null;
+        if (press.Dragging)
+        {
+            var slot = OriginalGameplayLayout.Action(press.Target);
+            _actionAnimations[action.Token] = new ActionAnimation
+            {
+                StartOrigin = new CGPoint(press.X, slot.Y - 4),
+                TargetOrigin = new CGPoint(slot.X, slot.Y),
+                StartedAt = MonotonicNowSeconds(), Sliding = true
+            };
+            if (press.Target != press.Source)
+                return (null, action.QueueSequence, _queued[press.Target].Action.QueueSequence);
+        }
+        if (!press.Moved && !IsActionCancelRequested(action) && action.Cancellable)
+            return (action.Token, null, null);
+        return default;
     }
 
     public bool HasUncancellableAction(CGPoint point, CGSize canvas)

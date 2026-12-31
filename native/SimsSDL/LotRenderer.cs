@@ -97,7 +97,7 @@ public sealed partial class LotRenderer : IDisposable
         Vector2 Pan,
         long Revision,
         long Sequence,
-        LotScene.WallSide? Result);
+        LotScene.WallSide? Result, int? WallCenter);
 
     private struct PendingMeshBatch
     {
@@ -140,6 +140,11 @@ public sealed partial class LotRenderer : IDisposable
 
         return Vector3.Normalize(new Vector3(0.75f, 0.55f, -0.35f));
     }
+
+    internal static ulong PreLightingSignature(ulong host, uint grass, uint roof) =>
+        (((host ^ grass) * 1099511628211UL) ^ roof) * 1099511628211UL;
+
+    internal static uint RoofColorKey(Vector3 roofSun) => (uint)roofSun.GetHashCode() | 1u;
 
     private enum SpritePassMode
     {

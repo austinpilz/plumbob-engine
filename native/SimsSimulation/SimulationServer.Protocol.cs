@@ -78,6 +78,14 @@ internal sealed partial class SimulationServer
                 result = State();
                 break;
             }
+            case "tutorialCancel":
+                if (world is not null && TutorialEvents.Cancel(world))
+                {
+                    ResumeAfterDialog();
+                    RefreshDynamicOrExport();
+                }
+                result = State();
+                break;
             case "uiButton":
                 lastButtonImage = request.TryGetProperty("image", out var imageValue) && imageValue.TryGetInt32(out var image) ? image : null;
                 lastButtonPerson = request.TryGetProperty("objectID", out var buttonSimValue) && buttonSimValue.TryGetInt16(out var buttonSim) ? buttonSim : (short)0;
@@ -160,9 +168,13 @@ internal sealed partial class SimulationServer
                 if (world is not null && world[SimulationGlobal.SimlessBuildMode] != 0 && viewerMode == 0)
                     viewerMode = 2;
                 if (world is not null) world[SimulationGlobal.Mode] = viewerMode;
-                var leavingPoolTool = viewerMode != 1 && poolPreview is not null;
-                if (leavingPoolTool) poolPreview = null;
-                if (viewerMode != 1) roofSelection = null;
+                var leavingPreview = viewerMode != 1 && (poolPreview is not null || roofPreview is not null || roofSelection is not null);
+                if (viewerMode != 1)
+                {
+                    poolPreview = null;
+                    roofPreview = null;
+                    roofSelection = null;
+                }
                 if (viewerMode != 2) RemoveTileCursor();
                 var nextStoriesAfterMode = Stories;
                 if (!LevelExists(viewLevel, nextStoriesAfterMode))
@@ -170,7 +182,7 @@ internal sealed partial class SimulationServer
                     viewLevel = FallbackViewLevel(nextStoriesAfterMode);
                     ClearCutaway();
                 }
-                if (leavingPoolTool || streaming && revision > 0 && (nextStoriesAfterMode != prevStoriesBeforeMode ||
+                if (leavingPreview || streaming && revision > 0 && (nextStoriesAfterMode != prevStoriesBeforeMode ||
                     wasEditing != (viewerMode is 1 or 2) && world?.WalkOrder.Any(item => SceneLighting.PreviewStrength(item) > 0) == true))
                     Export();
                 result = new { mode = viewerMode };
@@ -312,6 +324,11 @@ internal sealed partial class SimulationServer
                 else if (!IsExplicitNativeEnv)
                     roofsVisible = false;
                 if (previousLevelRoofs && !roofsVisible) RestoreWallModeAfterRoofs();
+                if (!roofsVisible || viewLevel != previousViewLevel)
+                {
+                    roofPreview = null;
+                    roofSelection = null;
+                }
                 if (request.TryGetProperty("doorWindowTool", out var levelDwValue) && levelDwValue.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     doorWindowBuildToolActive = editingView && levelDwValue.GetBoolean();
                 if (request.TryGetProperty("wallpaperTool", out var levelWtValue) && levelWtValue.ValueKind is JsonValueKind.True or JsonValueKind.False)
@@ -367,6 +384,7 @@ internal sealed partial class SimulationServer
             case "walls":
                 var previousWallMode = wallMode;
                 var previousWallsRoofs = roofsVisible;
+                var previousWallsLevel = viewLevel;
                 var previousWallsDw = doorWindowBuildToolActive;
                 if (request.TryGetProperty("mode", out var wallModeValue) && wallModeValue.ValueKind == JsonValueKind.String)
                     wallMode = wallModeValue.GetString() is { } requestedMode && requestedMode is "up" or "down" or "cutaway"
@@ -375,7 +393,10 @@ internal sealed partial class SimulationServer
                     wallMode = wallsUpValue.GetBoolean() ? "up" : "down";
                 else throw new ArgumentException("Wall mode is required.");
                 roofsVisible = false;
+                roofPreview = null;
+                roofSelection = null;
                 wallModeBeforeRoofs = null;
+                ReturnToLevel(request);
                 if (wallMode != "cutaway")
                 {
                     ClearCutaway();
@@ -388,7 +409,7 @@ internal sealed partial class SimulationServer
                     doorWindowBuildToolActive = editingView && wallsDwValue.GetBoolean();
                 if (request.TryGetProperty("wallpaperTool", out var wallsWtValue) && wallsWtValue.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     wallpaperBuildToolActive = editingView && wallsWtValue.GetBoolean();
-                var wallsChanged = wallMode != previousWallMode || roofsVisible != previousWallsRoofs || doorWindowBuildToolActive != previousWallsDw;
+                var wallsChanged = wallMode != previousWallMode || roofsVisible != previousWallsRoofs || viewLevel != previousWallsLevel || doorWindowBuildToolActive != previousWallsDw;
                 if (!streaming || revision == 0 || wallsChanged ||
                     (wallMode == "cutaway" && world is not null && lot is not null && !SceneExporter.CutawayMaskMatches(world, animationState, revision, viewLevel, wallMode, cameraOrientation,
                         cutawayTile, cutawayRooms, CutawaySimTile(), cutawayZoom, raiseHoveredWalls: wallpaperBuildToolActive)))
@@ -403,7 +424,6 @@ internal sealed partial class SimulationServer
                 if (!request.TryGetProperty("visible", out var roofsValue) || roofsValue.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     throw new ArgumentException("Roof visibility (visible) is required.");
                 roofsVisible = roofsValue.GetBoolean();
-                if (!roofsVisible) roofSelection = null;
                 if (previousRoofsVisible && !roofsVisible) RestoreWallModeAfterRoofs();
                 if (roofsVisible)
                 {
@@ -414,6 +434,15 @@ internal sealed partial class SimulationServer
                     else if (!IsExplicitNativeEnv)
                         viewLevel = BuiltStories;
                     ClearCutaway();
+                }
+                else
+                {
+                    ReturnToLevel(request);
+                }
+                if (!roofsVisible || viewLevel != previousRoofsLevel)
+                {
+                    roofPreview = null;
+                    roofSelection = null;
                 }
                 if (request.TryGetProperty("doorWindowTool", out var roofsDwValue) && roofsDwValue.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     doorWindowBuildToolActive = editingView && roofsDwValue.GetBoolean();
@@ -652,6 +681,14 @@ internal sealed partial class SimulationServer
                 var param0 = request.TryGetProperty("param0", out var parameterValue) && parameterValue.TryGetInt16(out var parsedParameter) ? parsedParameter : (short)0;
                 var global = request.TryGetProperty("global", out var globalValue) && globalValue.ValueKind == JsonValueKind.True;
                 if (global) throw new NotSupportedException("Global interaction choices are not yet represented by the native menu engine.");
+                if (param0 == SimulationWorld.WalkToShift && target == actor)
+                {
+                    if (world.WalkAfterMissedRide(actor) is not { } walk || MenuIndex(walk) != interactionId ||
+                        !world.EnqueueInteractionAction(actor, walk))
+                        throw new ArgumentException("This Sim can no longer walk to work or school.");
+                    result = State();
+                    break;
+                }
                 if (request.TryGetProperty("conversation", out var conversation))
                 {
                     if (ConversationChoice(actor, target) is not { } chat || chat.Sequence != conversation.GetInt32() ||
@@ -929,9 +966,15 @@ internal sealed partial class SimulationServer
             case "architectureBatch":
             {
                 EnsureLotEditingAllowed();
+                var before = lot;
                 result = ArchitectureBatch(request, out var terrainChanges);
                 MarkSaveDirtyIfChanged(result);
-                if (!streaming || terrainChanges != 0) Export();
+                if (!streaming || terrainChanges != 0)
+                {
+                    var stroke = streaming && before is not null && undoStack.TryPeek(out var edit) &&
+                        edit is ArchitectureEdit { StrokeId: { } terrainId } ? new SceneExporter.TerrainStroke(before, terrainId) : null;
+                    Export(terrainStroke: stroke);
+                }
                 break;
             }
             case "poolPreview":
@@ -970,10 +1013,10 @@ internal sealed partial class SimulationServer
                 result = RoofSettings(request);
                 MarkSaveDirtyIfChanged(result);
                 var roofResultType = result.GetType();
-                if (roofResultType.GetProperty("changed")?.GetValue(result) is true ||
-                    roofResultType.GetProperty("previewChanged")?.GetValue(result) is true ||
-                    !request.TryGetProperty("preview", out _))
+                if (roofResultType.GetProperty("changed")?.GetValue(result) is true || !request.TryGetProperty("preview", out _))
                     Export();
+                else if (roofResultType.GetProperty("previewChanged")?.GetValue(result) is true)
+                    Export(includeState: false);
                 break;
             }
             case "undo":
@@ -981,9 +1024,20 @@ internal sealed partial class SimulationServer
             {
                 EnsureLotEditingAllowed();
                 poolPreview = null;
+                roofPreview = null;
                 result = ArchitectureHistory(request.GetProperty("op").GetString() == "undo");
                 MarkSaveDirtyIfChanged(result);
                 Export();
+                break;
+            }
+            case "moveAction":
+            {
+                var actor = SelectedPerson();
+                if (!ReferenceEquals(actor, RequestObject(request, "objectID")))
+                    throw new ArgumentException("Action belongs to another Sim");
+                if (world!.MoveQueuedAction(actor, request.GetProperty("sequence").GetInt32(), request.GetProperty("destination").GetInt32()))
+                    saveDirty = true;
+                result = State();
                 break;
             }
             case "cancelAction":
@@ -1067,15 +1121,7 @@ internal sealed partial class SimulationServer
                     : null;
                 if (token is null) throw new ArgumentException("Dialog response token is required.");
                 world.RespondMessageDialog(token, code, responseText);
-                if (HasBlockingDialog(world))
-                {
-                    SetSimulationSpeed(0, blockingDialog: true);
-                }
-                else
-                {
-                    if (dialogResumeSpeed > 0) SetSimulationSpeed(dialogResumeSpeed);
-                    dialogResumeSpeed = 0;
-                }
+                ResumeAfterDialog();
                 result = State();
                 RefreshDynamicOrExport();
                 break;
@@ -1338,7 +1384,7 @@ internal sealed partial class SimulationServer
             {
                 if (!request.TryGetProperty("percent", out var value) || value.ValueKind != JsonValueKind.Number ||
                     !value.TryGetInt32(out var percent) || !NeedsDecay.IsValid(percent))
-                    throw new ArgumentException("Needs decay must be 25, 50, 75 or 100 percent.");
+                    throw new ArgumentException("Needs decay must be 0, 25, 50, 75 or 100 percent.");
                 needsDecayPercent = percent;
                 result = new { percent };
                 break;
@@ -1353,6 +1399,16 @@ internal sealed partial class SimulationServer
                 if (world?.AutonomyForced == false && simulationError?.Contains("opcode 0x3", StringComparison.Ordinal) == true)
                     simulationError = null;
                 result = State();
+                break;
+            }
+            case "dayLength":
+            {
+                if (!request.TryGetProperty("percent", out var value) || !value.TryGetInt32(out var percent) ||
+                    !SimulationClock.DayLengths.Contains(percent))
+                    throw new ArgumentException("Unsupported day length.");
+                dayLengthPercent = percent;
+                if (world is not null) world.Clock.DayLengthPercent = percent;
+                result = new { percent };
                 break;
             }
             case "weekendHolidays":

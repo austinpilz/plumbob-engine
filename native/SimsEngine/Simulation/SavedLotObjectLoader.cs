@@ -108,7 +108,9 @@ public static class SavedLotObjectLoader
         world.BuildCursorFactory = guid => CreateInstance(world, unchecked((uint)guid), registry, library, language, registerSavedType: false, toolObject: true);
         world.PlacementPreviewGroupFactory = guid => CreateObjectGroup(world, unchecked((uint)guid), registry, library, language, registerSavedType: false);
         world.ReadRecolours(lot);
+        world.ReadWallHeights(lot);
         world.ReadProductArt(lot);
+        world.ReadLeftovers(lot);
         world.OffLotTransit.CaptureBaseline(world);
         return world;
     }

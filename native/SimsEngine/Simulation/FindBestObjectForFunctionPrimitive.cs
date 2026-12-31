@@ -44,7 +44,8 @@ public static class FindBestObjectForFunctionPrimitive
         // or remove objects on the lot.
         foreach (var candidate in world.WalkOrder.ToArray())
         {
-            if (candidate[ObjectData.LockoutCount] >= 1 ||
+            if (RunFunctionalTreePrimitive.BrokenDishWasher(selector, candidate) ||
+                candidate[ObjectData.LockoutCount] >= 1 ||
                 (candidate[ObjectData.Flags] & 0x200) != 0 ||
                 !PassesRooms(world, candidate, flags, matchRoom))
                 continue;

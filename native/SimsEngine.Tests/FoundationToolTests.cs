@@ -51,6 +51,57 @@ public sealed class FoundationPorchTests
         Assert.Contains(objects, o => (o[ObjectData.FlagField2] & 0x4000) != 0);
     }
 
+    [InstalledTheory]
+    [InlineData(0x92c87dc0u, 16, true)]
+    [InlineData(0x8dab571fu, 16, true)]
+    [InlineData(0x88417facu, 16, true)]
+    [InlineData(0x22dd513cu, 16, true)]
+    [InlineData(0x84e0774cu, 16, false)]
+    [InlineData(0xd5ca5425u, 1, false)]
+    public void OutsideObjectsHangFromTheRaisedWallAndOthersStayOnTheGround(uint guid, int direction, bool hangs)
+    {
+        float[] Drops(int height)
+        {
+            using var profile = E2EHarness.CreateIsolatedProfile(E2EHarness.RequireGameDir(5), 5);
+            InMemorySessionAssets.EnableRoot(profile.Session);
+            try
+            {
+                using var session = new ServerSession(profile, 5);
+                Command(session, "mode", new { mode = "build" });
+                Command(session, "view", new { editing = true });
+                Command(session, "walls", new { mode = "up" });
+                session.World!.FamilyBudget!.AlterFamilyBudget(0, -50000);
+                Command(session, "architecture", new { command = "WALL_RECT", x = 19, y = 33, x2 = 4, y2 = 4, level = 1, style = 1 });
+                if (height > 0)
+                    Command(session, "architecture", new { command = "FOUNDATION_HOUSE", x = 21, y = 35, x2 = 0, y2 = 0, level = 1, height, pattern = 21 });
+                var spots = from y in Enumerable.Range(37, 4)
+                            from x in Enumerable.Range(20, 3)
+                            select new { guid, x = x * 16 + 8, y = y * 16 + 8, direction, level = 1 };
+                var at = spots.First(spot => Command(session, "previewObject", spot).GetProperty("valid").GetBoolean());
+                var id = Command(session, "buyObject", at).GetProperty("objectID").GetInt16();
+                var parts = session.World.MultiTileMembers(session.World.ObjectById(id)!).Select(part => part.Id).ToHashSet();
+                Assert.True(InMemorySessionAssets.TryGetPayload<SceneExporter.ExportedLotScene>(session.LatestScenePath(), out var scene));
+                var wall = scene!.Sprites.First(s => s.Wall is { X: 20, Y: 37, Direction: 1, Level: 1 });
+                var drops = scene.Sprites.Where(s => parts.Contains(s.ObjectID)).Select(s => s.Y - wall.Y).Order().ToArray();
+                Assert.NotEmpty(drops);
+                return drops;
+            }
+            finally
+            {
+                InMemorySessionAssets.DisableAndClearRoot(profile.Session);
+            }
+        }
+
+        var level = Drops(0);
+        foreach (var height in LotFoundation.HeightChoices)
+        {
+            var raised = Drops(height);
+            Assert.Equal(level.Length, raised.Length);
+            Assert.All(level.Zip(raised), pair => Assert.InRange(pair.Second - pair.First,
+                hangs ? -1f : height * 5f, hangs ? 1f : height * LotFoundation.UnitHeight + 1f));
+        }
+    }
+
     [InstalledFact]
     public void DiagonalFoundationLeavesGrassOnTheOutsideHalfBesideTheFlowers()
     {
@@ -649,6 +700,32 @@ public sealed class FoundationToolTests
         Assert.Equal(2, foundation.StepsDirection(10, 10));
         Assert.True(foundation.EdgeBlocked(10, 10, 10, 9));
         Assert.False(foundation.EdgeBlocked(10, 10, 11, 10));
+    }
+
+    [Fact]
+    public void AdjacentStepsShareAFlightOnlyWhenTheirTreadsLineUp()
+    {
+        var slab = LotFoundation.Empty();
+        for (int y = 21; y <= 24; y++)
+        {
+            slab.SetFoundation(11, y, true, 4);
+            slab.SetSteps(10, y, 2);
+        }
+        Assert.True(slab.EdgeBlocked(10, 21, 10, 20, walking: true));
+        Assert.True(slab.EdgeBlocked(10, 21, 10, 22));
+        for (int y = 21; y < 24; y++)
+        {
+            Assert.False(slab.EdgeBlocked(10, y, 10, y + 1, walking: true));
+            Assert.False(slab.EdgeBlocked(10, y + 1, 10, y, walking: true));
+        }
+        slab.SetFoundation(11, 22, true, 6);
+        Assert.True(slab.EdgeBlocked(10, 21, 10, 22, walking: true));
+        slab.SetFoundation(10, 22, true, 2);
+        slab.SetSteps(10, 22, 2);
+        Assert.True(slab.EdgeBlocked(10, 21, 10, 22, walking: true));
+        slab.SetFoundation(9, 24, true, 4);
+        slab.SetSteps(10, 24, 0);
+        Assert.True(slab.EdgeBlocked(10, 23, 10, 24, walking: true));
     }
 
     [Fact]

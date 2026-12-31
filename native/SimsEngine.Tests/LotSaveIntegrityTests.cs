@@ -101,6 +101,51 @@ public sealed class LotSaveIntegrityTests
             e.TryGetProperty("type", out var t) && t.GetString() == "response" &&
             e.TryGetProperty("id", out var respId) && respId.GetString() == id);
 
+    [InstalledTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CancellingTheTutorialRemovesItForGoodAndLeavesBothNewbies(bool dismissWelcome)
+    {
+        var gameDir = SimsEngine.Tests.E2E.E2EHarness.RequireGameDir();
+        var previousNeighborhood = Neighborhoods.Current;
+        var (tempRoot, profile, _, session) = CreateIsolatedProfile(gameDir, 7);
+        try
+        {
+            Neighborhoods.Current = 1;
+            using var outputStream = new MemoryStream();
+            using var writer = new StreamWriter(outputStream, new UTF8Encoding(false)) { AutoFlush = true };
+            var world = SimulationServer.Load(gameDir, session, profile, 7, writer).World!;
+            void Tick() => world.AdvanceSimulationTick(new SimulationClockControl(1, 1, 1), 0, world.Clock.Ticks);
+
+            for (var tick = 0; tick < 600 && !world.DialogRecords.Any(record => record.Visible); tick++) Tick();
+            Assert.True(TutorialEvents.IsRunning(world));
+            var welcome = world.DialogRecords.First(record => record.Visible);
+            Assert.Same(world.TutorialOwner, welcome.Owner);
+            if (dismissWelcome)
+            {
+                world.RespondMessageDialog(welcome.Token, 0, null);
+                for (var tick = 0; tick < 600; tick++) Tick();
+            }
+
+            Assert.True(TutorialEvents.Cancel(world));
+            for (var tick = 0; tick < 600; tick++) Tick();
+
+            Assert.False(TutorialEvents.IsRunning(world));
+            Assert.Null(world.TutorialOwner);
+            Assert.DoesNotContain(world.WalkOrder, item => item.TypeRecord?.Key == TutorialEvents.ControllerGuid);
+            Assert.DoesNotContain(world.DialogRecords, record => record.Visible && ReferenceEquals(record.Owner, welcome.Owner));
+            Assert.Equal(0, world[SimulationGlobal.IsTutorialHouseNoYes]);
+            Assert.Null(TutorialEvents.EnsureController(world));
+            Assert.Equal(2, world.WalkOrder.OfType<XPerson>().Count(person => person[PersonData.FamilyNumber] == world[SimulationGlobal.CurrentFamily]));
+            Assert.False(TutorialEvents.Cancel(world));
+        }
+        finally
+        {
+            Neighborhoods.Current = previousNeighborhood;
+            try { Directory.Delete(tempRoot, true); } catch { }
+        }
+    }
+
     [InstalledFact]
     public void HomeLot_ExitWithoutSaving_RevertsAllMidLotNeighborhoodCharacterAndHouseMutations_WithoutWarmDaemonBleed()
     {

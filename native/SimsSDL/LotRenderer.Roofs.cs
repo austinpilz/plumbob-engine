@@ -4,56 +4,37 @@ namespace SimsSDL;
 
 public sealed partial class LotRenderer
 {
-    public const float StoryUnits = 2.95f;
-    private const float RoofBaseLiftPixels = StoryUnits * 40f;
-
-    public SimsSDL.Core.GroundTile? TileAtAltitude(Vector2 point, Vector2 canvas, float unitsAboveViewFloor) =>
-        Viewport(canvas) is { } viewport
-            ? GroundTileAt(point + new Vector2(0f, unitsAboveViewFloor * RoofBaseLiftPixels / StoryUnits * viewport.Scale), canvas)
-            : null;
-
     private LotScene? _foundationLiftScene;
     private float[]? _foundationLifts;
+    private float[] _roofPlanes = [];
 
-    private float[]? FoundationLifts()
+    public (GroundTile Tile, int Level)? RoofAt(Vector2 point, Vector2 canvas) =>
+        PickScenePoint(point, canvas) is { } location ? _groundPicker?.RoofAt(location) : null;
+
+    public float FoundationLiftAt(GroundTile tile)
     {
         if (!ReferenceEquals(_foundationLiftScene, Scene))
         {
             _foundationLiftScene = Scene;
             _foundationLifts = Scene is null ? null : FoundationBrush.Lifts(Scene);
+            _roofPlanes = _foundationLifts?.Append(0f).Distinct().OrderDescending().ToArray() ?? [];
         }
 
-        return _foundationLifts;
+        return _foundationLifts is { } lifts && Scene?.LotWidth is { } width && tile.X >= 0 && tile.Y >= 0 &&
+            tile.X < width && tile.Y * width + tile.X < lifts.Length ? lifts[tile.Y * width + tile.X] : 0f;
     }
 
-    public float FoundationLiftAt(SimsSDL.Core.GroundTile tile) =>
-        FoundationLifts() is { } lifts && Scene?.LotWidth is { } width && tile.X >= 0 && tile.Y >= 0 && tile.X < width &&
-        tile.Y * width + tile.X < lifts.Length
-            ? lifts[tile.Y * width + tile.X]
-            : 0f;
-
-    public SimsSDL.Core.GroundTile? RoofBaseTileAt(Vector2 point, Vector2 canvas, int storiesBelowView = 0, float? planeLift = null)
+    public GroundTile? RoofBaseTileAt(Vector2 point, Vector2 canvas, int level, GroundTile anchor)
     {
-        if (Viewport(canvas) is not { } viewport)
+        if (PickScenePoint(point, canvas) is not { } location || _groundPicker is null) return null;
+        float plane = (1 + level - ViewLevel) * PlacementPreview.StoryLiftPerLevel + FoundationLiftAt(anchor);
+        foreach (float lift in _roofPlanes)
         {
-            return null;
-        }
-
-        float story = RoofBaseLiftPixels * (1 - storiesBelowView);
-        if (planeLift is not { } plane || FoundationLifts() is not { } lifts)
-        {
-            return GroundTileAt(point + new Vector2(0f, story * viewport.Scale), canvas);
-        }
-
-        foreach (float lift in lifts.Append(0f).Distinct().OrderDescending())
-        {
-            if (GroundTileAt(point + new Vector2(0f, (story + plane - lift) * viewport.Scale), canvas) is { } tile &&
+            if (_groundPicker.Tile(location + new Vector2(0, plane - lift)) is { } tile &&
                 MathF.Abs(FoundationLiftAt(tile) - lift) < 0.5f)
-            {
                 return tile;
-            }
         }
 
-        return GroundTileAt(point + new Vector2(0f, (story + plane) * viewport.Scale), canvas);
+        return _groundPicker.Tile(location + new Vector2(0, plane));
     }
 }

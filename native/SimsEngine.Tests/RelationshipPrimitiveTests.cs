@@ -39,6 +39,26 @@ public sealed class RelationshipPrimitiveTests
     private static SimulationError Fails(Action action) => Assert.Throws<SimulationException>(action).Error;
 
     [Fact]
+    public void ReusingAPunchTrackerIdDoesNotShareDrinksBetweenGuests()
+    {
+        var (_, world, first, second) = PersonWorld();
+        var tracker = world.Add(new XObject(3, Definition()));
+        first.Relationships.Resize(tracker.Id, 1);
+        first.Relationships.Set(tracker.Id, 0, 1);
+        var saved = world.Neighbors[first[PersonData.NeighborId]].Relationships;
+        saved.Resize(tracker.Id, 1);
+        saved.Set(tracker.Id, 0, 87);
+        Assert.True(world.Remove(tracker.Id));
+        var refill = world.Add(new XObject(tracker.Id, Definition()));
+        second.Relationships.Resize(refill.Id, 1);
+        second.Relationships.Set(refill.Id, 0, 1);
+
+        Assert.Equal(0, first.Relationships.Count(refill.Id));
+        Assert.Equal(1, second.Relationships.Get(refill.Id, 0));
+        Assert.Equal(87, saved.Get(refill.Id, 0));
+    }
+
+    [Fact]
     public void ReadsTheObjectRelationToTheStackObject()
     {
         var (context, _, me, _) = ObjectWorld();

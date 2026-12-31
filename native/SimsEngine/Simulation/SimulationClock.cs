@@ -7,6 +7,15 @@ public readonly record struct SimulationDate(short Year, short Month, short Day)
 
 public sealed class SimulationClock
 {
+    public static ReadOnlySpan<int> DayLengths => [100, 150, 200, 300, 400];
+    private int _sixths;
+    private int _sixthsPerTick = 12;
+
+    public int DayLengthPercent
+    {
+        get => 1200 / _sixthsPerTick;
+        set => _sixthsPerTick = DayLengths.Contains(value) ? 1200 / value : 12;
+    }
     public int Ticks { get; private set; }
     public int Day { get; private set; }
     public int Hour { get; private set; }
@@ -16,6 +25,7 @@ public sealed class SimulationClock
 
     public void Restore(int hour, int minute, int second)
     {
+        _sixths = 0;
         Hour = Math.Clamp(hour, 0, 23);
         Minute = Math.Clamp(minute, 0, 59);
         Second = Math.Clamp(second, 0, 59);
@@ -33,7 +43,9 @@ public sealed class SimulationClock
     {
         if (simulationTickCompleted) Ticks++;
         if (!advanceGameTime) return default;
-        Second += 2;
+        _sixths += _sixthsPerTick;
+        Second += _sixths / 6;
+        _sixths %= 6;
         var minuteChanged = Second > 59;
         if (!minuteChanged) return default;
 

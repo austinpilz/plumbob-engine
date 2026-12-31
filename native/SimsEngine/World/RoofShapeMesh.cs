@@ -333,7 +333,7 @@ public static class RoofShapeMesh
         return result;
     }
 
-    private static List<RoofMeshVertex> ClipLinear(List<RoofMeshVertex> polygon, float a, float b, float c)
+    private static List<RoofMeshVertex> ClipLinear(IReadOnlyList<RoofMeshVertex> polygon, float a, float b, float c)
     {
         var result = new List<RoofMeshVertex>(polygon.Count + 2);
         float Side(RoofMeshVertex v) => a * v.X + b * v.Y + c;
@@ -639,10 +639,11 @@ public static class RoofShapeMesh
     }
 
     public static RoofShapeGeometry Without(RoofShapeGeometry geometry, Func<int, int, bool> hidden,
-        Func<int, int, bool>? wallsHidden = null, Func<RoofWallFace, int, int, bool>? faceWallsHidden = null) => new(
-        Clip(geometry.Surface, hidden),
-        [.. geometry.Walls.Select(face => face with { Vertices = ClipWallFace(face, wallsHidden ?? hidden, faceWallsHidden) })],
-        Clip(geometry.Trim, hidden));
+        Func<int, int, bool>? wallsHidden = null, Func<RoofWallFace, int, int, bool>? faceWallsHidden = null,
+        IReadOnlyDictionary<(int, int), RoofCut>? cuts = null) => new(
+        Clip(geometry.Surface, hidden, cuts),
+        [.. geometry.Walls.Select(face => face with { Vertices = ClipWallFace(face, wallsHidden ?? hidden, faceWallsHidden, cuts) })],
+        Clip(geometry.Trim, hidden, cuts));
 
     public static RoofMeshVertex[] ExposedCutTrim(IReadOnlyList<RoofMeshVertex> surface, Func<int, int, bool> hidden,
         Func<int, int, bool> solidWall, float depth, Func<float, float, float, bool>? trimHidden = null)
@@ -730,7 +731,7 @@ public static class RoofShapeMesh
     }
 
     private static RoofMeshVertex[] ClipWallFace(RoofWallFace face, Func<int, int, bool> hidden,
-        Func<RoofWallFace, int, int, bool>? faceHidden = null)
+        Func<RoofWallFace, int, int, bool>? faceHidden, IReadOnlyDictionary<(int, int), RoofCut>? cuts)
     {
         if (face.Vertices.Length == 0) return face.Vertices;
         if (face.To <= face.From) return [];
@@ -738,18 +739,19 @@ public static class RoofShapeMesh
         {
             var insideX = face.OutwardX > 0 ? face.Line - 1 : face.Line;
             return Clip(face.Vertices, (_, ty) =>
-                hidden(insideX, Math.Clamp(ty, face.From, face.To - 1)) || faceHidden?.Invoke(face, insideX, ty) == true);
+                hidden(insideX, Math.Clamp(ty, face.From, face.To - 1)) || faceHidden?.Invoke(face, insideX, ty) == true, cuts);
         }
         if (face.OutwardY != 0)
         {
             var insideY = face.OutwardY > 0 ? face.Line - 1 : face.Line;
             return Clip(face.Vertices, (tx, _) =>
-                hidden(Math.Clamp(tx, face.From, face.To - 1), insideY) || faceHidden?.Invoke(face, tx, insideY) == true);
+                hidden(Math.Clamp(tx, face.From, face.To - 1), insideY) || faceHidden?.Invoke(face, tx, insideY) == true, cuts);
         }
-        return Clip(face.Vertices, hidden);
+        return Clip(face.Vertices, hidden, cuts);
     }
 
-    public static RoofMeshVertex[] Clip(RoofMeshVertex[] triangles, Func<int, int, bool> hidden)
+    public static RoofMeshVertex[] Clip(RoofMeshVertex[] triangles, Func<int, int, bool> hidden,
+        IReadOnlyDictionary<(int, int), RoofCut>? cuts = null)
     {
         const float Eps = 1e-4f;
         var output = new List<RoofMeshVertex>(triangles.Length);
@@ -767,7 +769,7 @@ public static class RoofShapeMesh
             var anyHidden = false;
             for (var ty = y0; ty <= y1 && !anyHidden; ty++)
             for (var tx = x0; tx <= x1 && !anyHidden; tx++)
-                anyHidden = hidden(tx, ty);
+                anyHidden = hidden(tx, ty) || cuts?.ContainsKey((tx, ty)) == true;
             if (!anyHidden)
             {
                 output.AddRange(corners);
@@ -789,6 +791,13 @@ public static class RoofShapeMesh
                 {
                     piece = ClipAxis(piece, false, ty, true);
                     piece = ClipAxis(piece, false, ty + 1, false);
+                }
+                if (cuts is not null)
+                {
+                    for (int y = flatY ? y0 : ty; y <= (flatY ? y1 : ty); y++)
+                    for (int x = flatX ? x0 : tx; x <= (flatX ? x1 : tx); x++)
+                        if (cuts.TryGetValue((x, y), out var cut))
+                            piece = ClipLinear(piece, -cut.A, -cut.B, -cut.C);
                 }
                 for (var k = 1; k + 1 < piece.Count; k++)
                 {

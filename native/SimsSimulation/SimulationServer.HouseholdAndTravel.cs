@@ -952,7 +952,9 @@ internal sealed partial class SimulationServer
                 person.AnimatorRootDirection, person.AnimatorDisplacementX, person.AnimatorDisplacementY,
                 person.AnimatorDisplacementDirection, person.AnimatorRouteTransitionState,
                 person.AnimatorStateTailField198, person.AnimatorCurrentSkill,
-                person.AnimatorPracticeScaleEnabled, person.Conversation?.Capture(person), currentWorld.CapturePregnancy(person));
+                person.AnimatorPracticeScaleEnabled, person.Conversation?.Capture(person), currentWorld.CapturePregnancy(person),
+                currentWorld.SavedLotObjects is { Version: < 0x47 } ? person[PersonData.IsPersonAtWorkSchool] : null,
+                person.BeachSwim);
         }).ToArray();
         var savedDialogs = currentWorld.DialogRecords.Select(record => new SavedDialogSnapshot(
             record.Token, record.Owner.Id, record.Icon?.Id, record.Kind, record.Title, record.Message,
@@ -1543,6 +1545,7 @@ internal sealed partial class SimulationServer
 
         foreach (var person in sourceWorld.WalkOrder.OfType<XPerson>())
         {
+            person.BeachSwim?.Finish(sourceWorld, person);
             if (person[PersonData.NeighborId] > 0) sourceWorld.SavePersonRecord(person);
         }
         SyncNeighborhoodStateInMemory(commitVacationField: false);
@@ -1837,6 +1840,7 @@ internal sealed partial class SimulationServer
             person.AnimatorGaitEntryState = state.AnimatorGaitEntryState ?? 0;
             person.AnimatorMilliseconds = state.AnimatorMilliseconds ?? 0;
             person.AnimatorPoolTile = state.AnimatorPoolTile ?? false;
+            person.BeachSwim = state.BeachSwim;
             person.AnimatorRootX = state.AnimatorRootX ?? state.Route?.Current?.MotionX ?? state.Route?.Parents.LastOrDefault()?.MotionX;
             person.AnimatorRootY = state.AnimatorRootY ?? state.Route?.Current?.MotionY ?? state.Route?.Parents.LastOrDefault()?.MotionY;
             person.AnimatorRootDirection = state.AnimatorRootDirection ?? person[ObjectData.Direction];
@@ -1845,6 +1849,8 @@ internal sealed partial class SimulationServer
             person.InteractionAttachments.Clear();
             person.InteractionAttachments.UnionWith(state.InteractionAttachments ?? []);
             if (state.Pregnancy is { } saved) world.SavedPregnancyPlayback[person.Id] = saved;
+            if (state.AtWorkOrSchool is { } away && world.SavedLotObjects is { Version: < 0x47 })
+                person[PersonData.IsPersonAtWorkSchool] = away;
             RoutePersistence.Restore(person, world.SavedExecutionStacks.GetValueOrDefault(person.Id), state.Route);
         }
         foreach (var state in states)

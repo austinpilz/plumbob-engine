@@ -301,6 +301,8 @@ internal static partial class RouteExecutor
     internal readonly record struct RouteLookahead(RouteState Route, int ActiveSegmentIndex, float TargetX,
         float TargetY, bool AdvancedCursor);
 
+    private static bool ReachedWaypoint(float dx, float dy) => dx * dx + dy * dy <= 1e-6f;
+
     internal static RouteLookahead ResolveRouteLookahead(SimulationWorld world, XPerson person, RouteState route,
         float rootX, float rootY)
     {
@@ -331,8 +333,7 @@ internal static partial class RouteExecutor
             var portalApproach = person.NativeRouteParents.Count != 0 ||
                 world.ObjectById(route.AnchorObjectId)?.RuntimeClass == ObjectClass.Portal;
             var exactWaypoints = !route.LookTowardsFollow && (!portalApproach || PersonAgeCategory.IsPet(person));
-            if (exactWaypoints &&
-                (MathF.Abs(targetX - rootX) > 0.0001f || MathF.Abs(targetY - rootY) > 0.0001f))
+            if (exactWaypoints && !ReachedWaypoint(targetX - rootX, targetY - rootY))
                 return new RouteLookahead(route, activeSegmentIndex, targetX, targetY, false);
             var strideSkill = ResolveWalkAnimation(world, person, person.RouteWalkStyle == 1 ? 21 : 20);
             var halfStride = (strideSkill?.StandardDistance ?? 0f) * (8f / 3f);
@@ -448,7 +449,7 @@ internal static partial class RouteExecutor
         {
             var deltaX = targetX - rootX;
             var deltaY = targetY - rootY;
-            if (MathF.Abs(deltaX * deltaX + deltaY * deltaY) <= 1e-6f)
+            if (ReachedWaypoint(deltaX, deltaY))
             {
                 person.NativeRoute = route;
                 return;
@@ -484,12 +485,12 @@ internal static partial class RouteExecutor
         if (!stepAccepted)
         {
             var blocker = world.LastPlacementBlockingObjectId;
-            if (blocker > 0 && route.PersonCollisionReplans < 4 && !route.LookTowardsFollow &&
-                (world.ObjectTableEntry(blocker) ?? world.WalkOrder.FirstOrDefault(item => item.ClockManagerIndex == blocker)) is XPerson obstruction &&
-                anchor is not null &&
+            if (blocker > 0 && route.PersonCollisionReplans < 10 && !route.LookTowardsFollow && anchor is not null &&
+                (world.ObjectTableEntry(blocker) ?? world.WalkOrder.FirstOrDefault(item => item.ClockManagerIndex == blocker)) is XPerson hit &&
+                (route.PersonCollisionReplans < 4 || HasMoveAsideAction(hit)) &&
                 (route.DirectPositionRequest || anchor.TypeRecord?.Key == 0x7c4 ||
-                 (anchor.MultiTileMasterId == 0 ? anchor : world.ObjectById(anchor.MultiTileMasterId)) is { } vehicle &&
-                 OffLotTransitManager.IsCarGlobalsLead(world, vehicle)))
+                    (anchor.MultiTileMasterId == 0 ? anchor : world.ObjectById(anchor.MultiTileMasterId)) is { } vehicle &&
+                    OffLotTransitManager.IsCarGlobalsLead(world, vehicle)))
             {
                 Trace(world, person, anchor.Id, route.Destination, anchor.TypeRecord?.Key == 0x7c4 ? "walk-replan" : "boarding-replan", null);
                 if (route.DirectPositionRequest)
@@ -505,9 +506,9 @@ internal static partial class RouteExecutor
                 person.NativeRoute = route with
                 {
                     PersonCollisionReplans = route.PersonCollisionReplans + 1,
-                    PassageWaitTicks = obstruction != anchor && obstruction[PersonData.Sitting] == 0 &&
-                        obstruction.ToddlerCarry is null && !HasMoveAsideAction(person) &&
-                        YieldPassage(world, person, obstruction) ? 1 : 0,
+                    PassageWaitTicks = hit != anchor && hit[PersonData.Sitting] == 0 &&
+                        hit.ToddlerCarry is null && !HasMoveAsideAction(person) &&
+                        YieldPassage(world, person, hit) ? 1 : 0,
                     MotionPath = null, MotionTargetPathIndex = -1,
                     MotionTargetX = int.MinValue, MotionTargetY = int.MinValue,
                     MotionAnimationIndex = route.DirectPositionRequest ? (short)-1 : route.MotionAnimationIndex,
@@ -566,6 +567,7 @@ internal static partial class RouteExecutor
     internal static bool IsRoutePreferenceArrival(XPerson person, RouteState route, float rootX, float rootY)
     {
         if (person[ObjectData.RoutePreference] == 0 || person.Crawls) return false;
+        if (route.LocomotionFadeEndMils > 0 && person.AnimationPlayback is { BlendArrivalStride: true }) return false;
         if (route.MotionPath is { Count: > 1 } && !route.MotionTargetIsDestination) return false;
         if (person.AnimatorRouteTransitionState != 0) return true;
         var remaining = MathF.Sqrt(MathF.Pow(route.MotionTargetX - rootX, 2) + MathF.Pow(route.MotionTargetY - rootY, 2));

@@ -51,10 +51,10 @@ public sealed class OriginalBuildOverlay
     [
         ("Automatic Hip Roof", "Every room is covered by a roof that slopes down on all sides, the way roofs have always been built here."),
         ("Automatic Gable Roof", "Covers every room with gable roofs in one go. Click any piece afterwards to change its pitch or trim, press , or . to turn it, or Delete to remove it."),
-        ("No Automatic Roof", "Rooms are left open to the sky, so you can cover the house with roofs you draw yourself."),
-        ("Gable Roof", "Drag across the house to draw a roof with two slopes and a peaked wall at each end. Press , or . to turn the ridge. Hold Ctrl and drag to remove drawn roofs."),
-        ("Hip Roof", "Drag across the house to draw a roof that slopes down on all four sides. Hold Ctrl and drag to remove drawn roofs."),
-        ("Shed Roof", "Drag to draw a roof with a single slope, good for porches and lean-tos. Press , or . to turn the slope. Hold Ctrl and drag to remove drawn roofs."),
+        ("No Automatic Roof", "Start on top of a room or on the exposed grid beside it. Click for one tile, or drag to cover an area on that story. Press Esc to cancel the drag."),
+        ("Gable Roof", "Drag to draw a roof with a peak at each end. Press , or . to turn the ridge. Click a roof to adjust its pitch or trim. Ctrl-click to remove it."),
+        ("Hip Roof", "Drag from corner to corner for a roof that slopes on all four sides. Click a roof to change its pitch or trim. Ctrl-click to remove one piece, or hold Ctrl and drag to remove several."),
+        ("Shed Roof", "Drag to cover a porch or lean-to with a single slope. Press , or . to turn the slope. Click a roof to adjust its pitch or trim. Ctrl-click to remove it."),
         ("Dormer", "Point at a sloped roof and click to raise a dormer facing down the slope. Pick a window on the right to set it in the dormer's front, or click a dormer you already built to change its window. Hold Ctrl and drag to remove drawn roofs."),
     ];
 
@@ -82,6 +82,7 @@ public sealed class OriginalBuildOverlay
     private readonly OriginalGameplayOverlay.Image _waterToolIcon;
     private readonly OriginalGameplayOverlay.Image _poolPopupPreview;
     private readonly OriginalGameplayOverlay.Image _waterPopupPreview;
+    private readonly OriginalGameplayOverlay.Image _roofDivider;
     private readonly OriginalGameplayOverlay.Image[] _roofPitchButtons;
     private readonly OriginalGameplayOverlay.Image _roofPatternTemplate;
     private readonly OriginalGameplayOverlay.Image _roofPitchPreview;
@@ -119,7 +120,7 @@ public sealed class OriginalBuildOverlay
     public uint? SelectedObjectGUID { get; private set; }
     public float SelectedRoofPitch { get; set; } = 0.66f;
     public int SelectedRoofAuto { get; set; }
-    public (float Pitch, int? Edge)? SelectedRoofPiece { get; set; }
+    public (float Pitch, int? Edge, SimsEngine.World.RoofShape Shape)? SelectedRoofPiece { get; set; }
     public int SelectedRoofTrim { get; set; } = (int)SimsEngine.World.LotRoofPlan.DefaultTrim;
     public int SelectedRoofTrimColor { get; set; }
     public int RoofDrawShape { get; set; }
@@ -205,6 +206,7 @@ public sealed class OriginalBuildOverlay
         _poolPopupPreview = LoadBitmap("Build/PopupPool.BMP");
         _waterPopupPreview = LoadBitmap("HDBuild/PopupWaterTool.bmp");
 
+        _roofDivider = LoadBitmap("Backgrounds/BuildToothpkRight.bmp");
         _roofPitchButtons =
         [
             _panel.LoadIcon(device, "Build/roofflat.bmp"),
@@ -1105,6 +1107,8 @@ public sealed class OriginalBuildOverlay
 
         if (ShowsRoofPanel)
         {
+            var divider = new CGPoint(RoofShapeStartX - 17, RoofShapeTile(AutoRoofCount, canvas).MinY);
+            result.Add(new(_roofDivider, new CGRect(divider, _roofDivider.Size)) { Opacity = 0.5f });
             for (int index = 0; index < 4; index++)
             {
                 var rect = RoofPitchControl(index, canvas);

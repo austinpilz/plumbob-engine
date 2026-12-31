@@ -6,6 +6,7 @@ namespace SimsEngine.Tests;
 public sealed class PersonMotiveDecayTests
 {
     [Theory]
+    [InlineData(0f)]
     [InlineData(0.25f)]
     [InlineData(0.5f)]
     [InlineData(0.75f)]

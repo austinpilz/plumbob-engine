@@ -244,6 +244,25 @@ public class DrawnRoofTests
     }
 
     [Fact]
+    public void AutomaticRoofCoversBothWingsEvenWhenTheUpperRoomIsWider()
+    {
+        const int size = 16;
+        var mask = new bool[size * size];
+        var blocked = new bool[size * size];
+        for (var y = 2; y < 9; y++)
+        for (var x = 2; x < 12; x++)
+        {
+            blocked[y * size + x] = x is >= 4 and < 10;
+            mask[y * size + x] = !blocked[y * size + x];
+        }
+
+        var cover = RoofFootprint.Cover(mask, size, blocked);
+        Assert.Equal(2, cover.Count);
+        Assert.Contains((2, 2, 2, 7, 1), cover);
+        Assert.Contains((10, 2, 2, 7, 1), cover);
+    }
+
+    [Fact]
     public void WideFrontBayCrossesIntoMainRoofAndUpperFloorNotchDoesNotSpawnAStub()
     {
         const int size = 16;

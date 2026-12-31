@@ -308,7 +308,12 @@ public static class InteractionMenus
         world.InteractionMenu = context;
         try
         {
+            if (target.ColdTicks != 0) return [];
             AppendForTarget(world, person, target, context);
+            if (target.TypeRecord?.Key == BeachSwim.Destination && BeachRoute.Find(world, person, target.Position) is { } routes)
+                return BeachSwim.Choices(world, person, context.Choices, routes);
+            WeddingArch.Append(world, person, target, context.Choices);
+            Leftovers.Append(world, person, target, context.Choices);
 
             if (context.Choices.Count == 0)
             {
@@ -330,6 +335,9 @@ public static class InteractionMenus
         }
         finally { world.InteractionMenu = savedContext; }
     }
+
+    public static XObject? MenuOwner(XObject clicked, ActionQueueSlot choice) =>
+        WeddingArch.IsPost(clicked) && Weddings.Special(choice) ? clicked : choice.Owner;
 
     internal static bool IsPetFoodBowl(XObject target) =>
         target.TypeRecord?.Key is unchecked((int)0x8eec19f7) or 0x165cd872;
@@ -354,6 +362,7 @@ public static class InteractionMenus
                 Threshold = 50, ActionTree = entry.ActionTree, Flags = (entry.Flags & 0x100) != 0 ? 1 : 0,
             }).ToArray();
         InteractionTestEvaluator.Evaluate(world, person, candidates, false);
+        if (target is XPerson partner) Weddings.Append(world, person, partner, candidates, context.Choices);
 
         if (target is XPerson && person.CurrentActionRecord is { Owner: not null } active)
         {

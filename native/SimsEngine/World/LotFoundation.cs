@@ -505,12 +505,12 @@ public sealed class LotFoundation
         _ => -1,
     };
 
-    public bool EdgeBlocked(int ax, int ay, int bx, int by)
+    public bool EdgeBlocked(int ax, int ay, int bx, int by, bool walking = false)
     {
         var direction = DirectionBetween(ax, ay, bx, by);
         var raisedA = direction < 0 ? IsFoundation(ax, ay) : RaisedAtEdge(ax, ay, direction);
         var raisedB = direction < 0 ? IsFoundation(bx, by) : RaisedAtEdge(bx, by, (direction + 2) & 3);
-        if (StepsSideBlocked(ax, ay, bx, by) || StepsSideBlocked(bx, by, ax, ay)) return true;
+        if (StepsSideBlocked(ax, ay, bx, by, walking) || StepsSideBlocked(bx, by, ax, ay, walking)) return true;
         var a = raisedA ? Units(ax, ay) : 0;
         var b = raisedB ? Units(bx, by) : 0;
         if (a == b) return false;
@@ -523,12 +523,16 @@ public sealed class LotFoundation
         return direction >= 0 && sx + Directions[direction].Dx == fx && sy + Directions[direction].Dy == fy;
     }
 
-    private bool StepsSideBlocked(int sx, int sy, int ox, int oy)
+    private bool StepsSideBlocked(int sx, int sy, int ox, int oy, bool walking)
     {
         var direction = StepsDirection(sx, sy);
         if (direction < 0) return false;
         var (dx, dy) = Directions[direction];
-        return !(ox == sx + dx && oy == sy + dy) && !(ox == sx - dx && oy == sy - dy);
+        if (ox == sx + dx && oy == sy + dy || ox == sx - dx && oy == sy - dy) return false;
+        if (!walking || Math.Abs(ox - sx) + Math.Abs(oy - sy) != 1 || StepsDirection(ox, oy) != direction ||
+            StepBaseUnits(sx, sy) != StepBaseUnits(ox, oy)) return true;
+        int rise = StepRiseUnits(sx, sy, direction);
+        return rise == 0 || StepRiseUnits(ox, oy, direction) != rise;
     }
 
     private static bool InBounds(int x, int y) => x is >= 0 and < LotWalls.Size && y is >= 0 and < LotWalls.Size;

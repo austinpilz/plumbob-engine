@@ -161,6 +161,9 @@ public sealed class ClientPluginSdkTests
             Assert.NotNull(hit);
             Assert.Equal("local.seasons", hit!.PackId);
             Assert.Equal("long", hit.Action);
+            panel.UpdatePluginPageValues(hit.PackId, hit.PanelId, new Dictionary<string, string> { ["seasons"] = "off" });
+            Assert.Equal("long", panel.PluginOptionAt(new CGPoint(nextSeasonLen.Rect.MidX, nextSeasonLen.Rect.MidY), canvas)?.Action);
+            panel.UpdatePluginPageValues(hit.PackId, hit.PanelId, new Dictionary<string, string> { ["seasons"] = "on" });
             var shorter = Assert.Single(panel.Controls(canvas), c => c.Label == "Previous Season Length");
             Assert.Equal("short", panel.PluginOptionAt(new CGPoint(shorter.Rect.MidX, shorter.Rect.MidY), canvas)?.Action);
             Assert.Contains(panel.Controls(canvas), c => c.Label == "Autumn Leaves, on");

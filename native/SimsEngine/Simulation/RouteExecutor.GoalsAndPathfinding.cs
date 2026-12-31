@@ -54,9 +54,11 @@ internal static partial class RouteExecutor
         }
 
         var routeCandidates = SampleRouteCandidates(world, placeable, capacity);
+        var scoreDistance = placeable.Any(candidate => candidate.ChairObjectId != 0) ? GoalScoreDistance : 0d;
+        var bestScore = placeable.Count == 0 ? 0d : placeable.Max(candidate => candidate.Score);
         RouteGoalCandidate? bestGoal = null;
         RouteGoalCandidate? bestCrossFloorGoal = null;
-        var bestPathCost = double.PositiveInfinity;
+        var bestGoalCost = double.PositiveInfinity;
         var bestCrossFloorRouteCost = double.PositiveInfinity;
         Dictionary<(ushort CurrentRoom, ushort DestinationRoom), (XObject? Portal, float Cost)>? portalCache = null;
         FloorPartition? floorPartition = null;
@@ -80,7 +82,7 @@ internal static partial class RouteExecutor
                 if (selectedPortal is null) continue;
                 if (portalRouteCost < bestCrossFloorRouteCost ||
                     (portalRouteCost == bestCrossFloorRouteCost &&
-                     (bestCrossFloorGoal is null || candidate.Cost > bestCrossFloorGoal.Value.Cost)))
+                     (bestCrossFloorGoal is null || candidate.Score > bestCrossFloorGoal.Value.Score)))
                 {
                     bestCrossFloorGoal = candidate;
                     bestCrossFloorRouteCost = portalRouteCost;
@@ -95,11 +97,12 @@ internal static partial class RouteExecutor
             if (floorPartition is not null &&
                 TryPathWithPartition(floorPartition, candidate.Position, out _, out var pathCost, costOnly: true))
             {
-                if (pathCost < bestPathCost ||
-                    (pathCost == bestPathCost && (bestGoal is null || candidate.Cost > bestGoal.Value.Cost)))
+                var goalCost = pathCost + (bestScore - candidate.Score) * scoreDistance;
+                if (goalCost < bestGoalCost ||
+                    (goalCost == bestGoalCost && (bestGoal is null || candidate.Score > bestGoal.Value.Score)))
                 {
                     bestGoal = candidate;
-                    bestPathCost = pathCost;
+                    bestGoalCost = goalCost;
                 }
             }
         }
@@ -152,6 +155,8 @@ internal static partial class RouteExecutor
         }
     }
 
+    private const double GoalScoreDistance = 16d;
+
     private static IReadOnlyList<RouteGoalCandidate> SampleRouteCandidates(
         SimulationWorld world, IReadOnlyList<RouteGoalCandidate> candidates, int capacity)
     {
@@ -159,7 +164,13 @@ internal static partial class RouteExecutor
 
         var selected = new List<RouteGoalCandidate>(capacity);
         var consumed = new bool[candidates.Count];
-        for (var attempt = 0; attempt < capacity; attempt++)
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            if (candidates[i].ChairObjectId == 0) continue;
+            consumed[i] = true;
+            selected.Add(candidates[i]);
+        }
+        for (var remaining = capacity - selected.Count; remaining > 0; remaining--)
         {
             var index = (int)(world.NextRandom() % (uint)candidates.Count);
             while (index < candidates.Count && consumed[index]) index++;
@@ -566,7 +577,7 @@ internal static partial class RouteExecutor
             try
             {
                 intersectsWall = world.FootprintIntersectsWall(
-                    person.FootprintBoundsAt(position), position.Height);
+                    person.FootprintBoundsAt(position), position.Height, walking: true);
             }
             finally
             {
@@ -710,12 +721,16 @@ internal static partial class RouteExecutor
         }
     }
 
+    private static bool CrossingDoor(XPerson person, XObject anchor) =>
+        person.NativeRoute?.OpenedPortalId == anchor.Id &&
+        person.NativeRouteParents.Count != 0 && SimulationWorld.IsDoorPart(anchor) && person.Position == anchor.Position;
+
     private static bool RequestPassage(SimulationWorld world, XPerson person, XObject anchor, RouteState route,
         TreeStack? stack, bool allowCrossRoom)
     {
         var blockingId = world.LastPlacementBlockingObjectId;
         var atDoor = blockingId > 0 && world.LotRoomMaps.TryGetValue(person.Position.Height, out var map) &&
-                     map.DiagonalKind(person.Position.X >> 4, person.Position.Y >> 4) != 0;
+                     (map.DiagonalKind(person.Position.X >> 4, person.Position.Y >> 4) != 0 || CrossingDoor(person, anchor));
         if (HasMoveAsideAction(person, currentOnly: atDoor) || person[PersonData.Sitting] != 0) return false;
         foreach (var other in world.WalkOrder.OfType<XPerson>().ToArray())
         {
@@ -1106,12 +1121,18 @@ internal static partial class RouteExecutor
         for (var tileY = 0; tileY < map.Height; tileY++)
         for (var tileX = 0; tileX < map.Width; tileX++)
         {
-            if (tileX > 0 && foundation.EdgeBlocked(tileX - 1, tileY, tileX, tileY))
-                AddRouteCostRect(tileX * 16, tileY * 16, tileX * 16, (tileY + 1) * 16,
-                    10_000, SimsEngine.World.RoomMap.NoRoom, roomWallClearanceInflate, roomWallClearanceInflate);
-            if (tileY > 0 && foundation.EdgeBlocked(tileX, tileY - 1, tileX, tileY))
-                AddRouteCostRect(tileX * 16, tileY * 16, (tileX + 1) * 16, tileY * 16,
-                    10_000, SimsEngine.World.RoomMap.NoRoom, roomWallClearanceInflate, roomWallClearanceInflate);
+            if (tileX > 0 && foundation.EdgeBlocked(tileX - 1, tileY, tileX, tileY, walking: true))
+                Riser(tileX * 16, tileY * 16, tileX * 16, (tileY + 1) * 16);
+            if (tileY > 0 && foundation.EdgeBlocked(tileX, tileY - 1, tileX, tileY, walking: true))
+                Riser(tileX * 16, tileY * 16, (tileX + 1) * 16, tileY * 16);
+        }
+
+        void Riser(int x, int y, int endX, int endY)
+        {
+            AddRouteCostRect(x, y, endX, endY, 10_000, SimsEngine.World.RoomMap.NoRoom,
+                roomWallClearanceInflate, roomWallClearanceInflate);
+            AddRouteCostRect(x + 1, y + 1, endX, endY, int.MaxValue, SimsEngine.World.RoomMap.NoRoom,
+                XPerson.FootprintRadius, XPerson.FootprintRadius);
         }
 
         var built = rects.ToArray();
@@ -1154,7 +1175,7 @@ internal static partial class RouteExecutor
         var startLookupX = startCellCenterOverride?.X ?? startPointX;
         var startLookupY = startCellCenterOverride?.Y ?? startPointY;
         var personIsGhost = (person.FootprintFlags614 & 1) != 0 || (person.FootprintFlags634 & 1) != 0;
-        var personHalfSpan = personIsGhost ? 0 : 3;
+        var personHalfSpan = personIsGhost ? 0 : XPerson.FootprintRadius;
         var actorBounds = person.FootprintBoundsAt(new ObjectPosition(startLookupX, startLookupY, person.Position.Height));
         HashSet<short>? startOverlappingObjectKeys = null;
         List<FootprintBounds>? startOverlappingBounds = null;
@@ -1210,7 +1231,8 @@ internal static partial class RouteExecutor
                     ? personHalfSpan
                     : 0;
                 // Touching either face is legal. The partition stores integer centers in half-open ranges.
-                AddRouteCostRect(bounds.MinX + 1, bounds.MinY + 1, bounds.MaxX, bounds.MaxY, routeCost, itemRoom,
+                AddRouteCostRect(bounds.MinX + 1, bounds.MinY + 1, bounds.MaxX, bounds.MaxY, routeCost,
+                    routeCost == int.MaxValue ? SimsEngine.World.RoomMap.NoRoom : itemRoom,
                     obstacleInflate, obstacleInflate);
             }
             else if (item.ClockManagerIndex > 0)
@@ -1618,6 +1640,10 @@ internal static partial class RouteExecutor
         if (destination.Height != person.Position.Height ||
             !world.LotRoomMaps.TryGetValue(person.Position.Height, out var map))
             return false;
+        if (CrossingDoor(person, anchor) &&
+            Math.Abs(destination.X - anchor.Position.X) + Math.Abs(destination.Y - anchor.Position.Y) == 16 &&
+            map.RoomAtPosition(person.Position.X, person.Position.Y) != map.RoomAtPosition(destination.X, destination.Y))
+            return DoorPath(world, person, stack, anchor.Position, destination, path, out pathCost);
         if (person.NativeRoute?.OpenedPortalId == anchor.Id && person.NativeRouteParents.Count != 0 &&
             world.DiagonalDoorSide(anchor, anchor.Position, -16) == destination)
         {
@@ -1733,7 +1759,7 @@ internal static partial class RouteExecutor
             var anchorRawBounds = anchor is XPerson anchorPerson
                 ? anchorPerson.FootprintBoundsAt(anchor.Position)
                 : SimulationWorld.PlacementFootprintBounds(anchor, anchor.Position);
-            var anchorInflate = (person.FootprintFlags614 & 1) != 0 || (person.FootprintFlags634 & 1) != 0 ? 0 : 3;
+            var anchorInflate = (person.FootprintFlags614 & 1) != 0 || (person.FootprintFlags634 & 1) != 0 ? 0 : XPerson.FootprintRadius;
             var ghostIgnoresWalls = (person[PersonData.IsGhost] & 1) != 0;
             var anchorInfMinX = anchorRawBounds.MinX - anchorInflate + 1;
             var anchorInfMinY = anchorRawBounds.MinY - anchorInflate + 1;
@@ -1790,7 +1816,7 @@ internal static partial class RouteExecutor
                 {
                     allowed = ghostIgnoresWalls ||
                               (unchecked((ushort)person[ObjectData.PlacementFlags]) & 0x0400) != 0 ||
-                              !world.FootprintIntersectsWall(person.FootprintBoundsAt(candidate), candidate.Height);
+                              !world.FootprintIntersectsWall(person.FootprintBoundsAt(candidate), candidate.Height, walking: true);
                 }
                 placementCache[id] = allowed ? (sbyte)1 : (sbyte)-1;
                 if (!allowed) rejectedPlacements++;
@@ -2086,8 +2112,9 @@ internal static partial class RouteExecutor
                    toRoom != SimsEngine.World.RoomMap.NoRoom &&
                    HasPortalForStep(world, map.Level, fromRoom, toRoom, from, to);
         }
-        if (world.BlocksRouteDirectionAt(map, from.X, from.Y, direction) ||
-            world.BlocksRouteDirectionAt(map, to.X, to.Y, (direction + 4) & 7)) return false;
+        var opening = map.HasOpeningBetween(from, to);
+        if (world.BlocksRouteDirectionAt(map, from.X, from.Y, direction, opening) ||
+            world.BlocksRouteDirectionAt(map, to.X, to.Y, (direction + 4) & 7, opening)) return false;
 
         // Avoids one-sided cardinal corner gating to prevent valid diagonal entries from becoming one-way
         // when the reverse side has a blocked orthogonal edge.

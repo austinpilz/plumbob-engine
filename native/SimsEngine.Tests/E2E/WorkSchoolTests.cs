@@ -44,6 +44,32 @@ public sealed class WorkSchoolTests
     }
 
     [InstalledFact]
+    public void LongerDaysChangesOnlyTheClockRateAcrossLotReloads()
+    {
+        var game = E2EHarness.RequireGameDir(5);
+        using var profile = E2EHarness.CreateIsolatedProfile(game, 5);
+        using var server = E2EHarness.StartServer(profile, house: 5);
+        void CheckRate(int seconds)
+        {
+            var clock = server.World!.Clock;
+            int ticks = clock.Ticks;
+            int start = clock.Second;
+            Assert.Equal(20, server.BatchRun(20));
+            Assert.Equal(ticks + 20, clock.Ticks);
+            Assert.Equal((start + seconds) % 60, clock.Second);
+        }
+
+        CheckRate(40);
+        Assert.True(server.HandleJson("dayLength", new { percent = 200 }).GetProperty("ok").GetBoolean());
+        CheckRate(20);
+        Assert.True(server.HandleJson("save", new { slot = "days", lot = true }).GetProperty("ok").GetBoolean());
+        Assert.True(server.HandleJson("load", new { slot = "days" }).GetProperty("ok").GetBoolean());
+        CheckRate(20);
+        Assert.True(server.HandleJson("dayLength", new { percent = 100 }).GetProperty("ok").GetBoolean());
+        CheckRate(40);
+    }
+
+    [InstalledFact]
     public void HouseholdDecaySettingChangesImmediatelyAndSurvivesReload()
     {
         var game = E2EHarness.RequireGameDir(5);
@@ -65,13 +91,119 @@ public sealed class WorkSchoolTests
         CheckRate(1f);
         Assert.True(server.HandleJson("needsDecay", new { percent = 50 }).GetProperty("ok").GetBoolean());
         CheckRate(0.5f);
-        Assert.False(server.HandleJson("needsDecay", new { percent = 0 }).GetProperty("ok").GetBoolean());
-        CheckRate(0.5f);
+        Assert.True(server.HandleJson("needsDecay", new { percent = 0 }).GetProperty("ok").GetBoolean());
+        CheckRate(0f);
+        Assert.False(server.HandleJson("needsDecay", new { percent = -25 }).GetProperty("ok").GetBoolean());
+        CheckRate(0f);
         Assert.True(server.HandleJson("save", new { slot = "decay", lot = true }).GetProperty("ok").GetBoolean());
         Assert.True(server.HandleJson("load", new { slot = "decay" }).GetProperty("ok").GetBoolean());
-        CheckRate(0.5f);
+        CheckRate(0f);
         Assert.True(server.HandleJson("needsDecay", new { percent = 100 }).GetProperty("ok").GetBoolean());
         CheckRate(1f);
+    }
+
+    [InstalledFact]
+    public void MissedRidesPedestrianDepartureKeepsCassandraAtSchool()
+    {
+        var game = E2EHarness.RequireGameDir(5);
+        using var profile = E2EHarness.CreateIsolatedProfile(game, 5);
+        using var server = E2EHarness.StartServer(profile, house: 5);
+        var world = server.World!;
+        var pupil = world.WalkOrder.OfType<XPerson>().First(PersonAgeCategory.IsChild);
+        server.HandleJson("freeWill", new { enabled = false });
+        world.Clock.Restore(7, 55, 0);
+        bool ordered = false;
+        for (int i = 0; i < 1000 && world.Clock.Hour < 11; i++)
+        {
+            server.BatchRun(10);
+            if (!ordered && world.Clock.Hour == 9 && world.Clock.Minute >= 6 && world.WalkAfterMissedRide(pupil) is { } walk)
+            {
+                Assert.True(world.EnqueueInteractionAction(pupil, walk));
+                ordered = true;
+            }
+            foreach (var dialog in world.DialogRecords.Where(d => d.Visible && d.State < 2).ToArray())
+                server.HandleJson("dialogResponse", new { token = dialog.Token, code = 0 });
+        }
+        Assert.True(ordered);
+        Assert.Equal(11, world.Clock.Hour);
+        Assert.NotEqual(0, pupil[PersonData.IsPersonAtWorkSchool]);
+        Assert.NotEqual(0, pupil[ObjectData.Hidden]);
+    }
+
+    [InstalledTheory]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    public void MissedRidesWalkToSchoolAndWork(bool freeWill, bool chooseWalk, bool cancel)
+    {
+        var game = E2EHarness.RequireGameDir(63);
+        using var profile = E2EHarness.CreateIsolatedProfile(game, 63);
+        var copy = Path.Combine(profile.TempRoot, "Burb_11.FAM");
+        File.Copy(Path.Combine(game, "TemplateFamilyUnleashed", "Burb_11.FAM"), copy);
+        NeighborhoodEdits.ImportFile(copy, profile.UserData, game);
+        using var server = E2EHarness.StartServer(profile, house: 63);
+        var world = server.World!;
+        var family = world.WalkOrder.OfType<XPerson>().Where(p => p[PersonData.FamilyNumber] > 0 && !PersonAgeCategory.IsPet(p)).ToArray();
+        var worker = family.Single(p => p[PersonData.JobType] == 17);
+        var pupil = family.Single(p => PersonAgeCategory.IsChild(p));
+        server.HandleJson("freeWill", new { enabled = freeWill });
+        var offered = new HashSet<XPerson>();
+        var commuters = new[] { pupil, worker };
+        var walked = new HashSet<XPerson>();
+        var attended = new HashSet<XPerson>();
+        var end = chooseWalk && !cancel ? 16 : 11;
+        for (int i = 0; i < 20000 && world.Clock.Hour < end; i++)
+        {
+            server.BatchRun(world.Clock.Hour < 11 ? 1 : 10);
+            foreach (var sim in commuters)
+            {
+                if (!offered.Contains(sim) && world.WalkAfterMissedRide(sim) is not null)
+                {
+                    Assert.True(server.HandleJson("selectSim", new { objectID = sim.Id }).GetProperty("ok").GetBoolean());
+                    var menu = server.HandleJson("menu", new { objectID = sim.Id }).GetProperty("result");
+                    var label = sim == pupil ? "Walk to School" : "Walk to Work";
+                    var item = menu.EnumerateArray().Single(e => e.GetProperty("name").GetString() == label);
+                    offered.Add(sim);
+                    if (chooseWalk)
+                    {
+                        Assert.True(server.HandleJson("interact", new
+                        {
+                            objectID = sim.Id, interaction = item.GetProperty("interaction").GetInt32(),
+                            param0 = item.GetProperty("param0").GetInt32()
+                        }).GetProperty("ok").GetBoolean());
+                        Assert.Null(world.WalkAfterMissedRide(sim));
+                    }
+                }
+                if (sim[PersonData.IsPersonAtWorkSchool] != 0) attended.Add(sim);
+                if (sim.CurrentActionRecord is { Owner.TypeRecord.Key: YouthInteractions.CarPortal, Parameters: [_, _, _, SimulationWorld.WalkToShift] } action &&
+                    sim.NativeRoute != null && walked.Add(sim))
+                {
+                    Assert.Equal(sim == pupil ? "Walk to School" : "Walk to Work", action.ActionText);
+                    if (cancel) Assert.True(world.CancelInteractionAction(sim, action.Sequence));
+                }
+                if (world.Clock.Hour >= 10) continue;
+                for (int index = sim.ActionQueueCurrent; index < sim.ActionQueueEnd; index++)
+                {
+                    var slot = sim.ActionQueue[index & 7];
+                    if (slot.ActionTree is 4098 or 8195 && slot.Owner != null && OffLotTransitManager.IsCarGlobalsLead(world, slot.Owner) ||
+                        !offered.Contains(sim) && slot.ActionTree is 4102 or 4116 && slot.Owner?.TypeRecord?.Key == YouthInteractions.CarPortal)
+                        world.CancelInteractionAction(sim, slot.Sequence);
+                }
+            }
+            foreach (var dialog in world.DialogRecords.Where(d => d.Visible && d.State < 2).ToArray())
+                server.HandleJson("dialogResponse", new { token = dialog.Token, code = 0 });
+        }
+        Assert.Equal(end, world.Clock.Hour);
+        foreach (var sim in commuters)
+        {
+            Assert.Contains(sim, offered);
+            Assert.Null(world.WalkAfterMissedRide(sim));
+            Assert.Equal(chooseWalk, walked.Contains(sim));
+            Assert.Equal(chooseWalk && !cancel, attended.Contains(sim));
+            Assert.Equal(0, sim[PersonData.IsPersonAtWorkSchool]);
+            Assert.Equal(0, sim[ObjectData.Hidden]);
+        }
     }
 
     [InstalledFact]

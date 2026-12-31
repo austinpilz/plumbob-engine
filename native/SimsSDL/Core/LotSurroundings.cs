@@ -430,6 +430,9 @@ public sealed class LotSurroundings
             _ => bottomElev[Math.Clamp(along, 1, width - 1)],
         };
 
+        static bool CrossesExit(int edge, LotScene.Mesh mesh) =>
+            mesh.Floor?.Pattern == (edge < 2 ? 11 : 10);
+
         bool IsRoadAt(int edge, int along, int inward) =>
             tiles.TryGetValue(TileForEdge(edge, along, inward), out LotScene.Mesh? m) && IsRoadSurface(m.Floor!.Pattern);
 
@@ -578,7 +581,8 @@ public sealed class LotSurroundings
                         int peak = 0;
                         for (int i = 0; i < run.Count; i++)
                             peak = Math.Max(peak, AsphaltDepth(run[i]));
-                        bool touchesCorner = run[0] <= 2 || run[^1] >= maxAlong - 1;
+                        bool touchesCorner = (run[0] == lo && lo <= 2) ||
+                                             (run[^1] == hi && hi >= maxAlong - 1);
                         bool hasCrosswalk = false;
                         if (touchesCorner && customRoadPattern is null)
                         {
@@ -889,12 +893,13 @@ public sealed class LotSurroundings
                             int sliceDashes = 0;
                             for (int a = lo; a <= hi; a++)
                             {
-                                if (!IsRoadAt(edge, a, d))
+                                if (!tiles.TryGetValue(TileForEdge(edge, a, d), out var tile) ||
+                                    !IsRoadSurface(tile.Floor!.Pattern) || CrossesExit(edge, tile))
                                 {
                                     clean = false;
                                     break;
                                 }
-                                if (customRoadPattern is null && tiles[TileForEdge(edge, a, d)].Floor!.Pattern is 10 or 11)
+                                if (customRoadPattern is null && tile.Floor.Pattern is 10 or 11)
                                     sliceDashes++;
                             }
                             if (!clean)
@@ -932,6 +937,7 @@ public sealed class LotSurroundings
                         plainRoad = m;
                     }
                 }
+                plainRoad ??= tiles.Values.FirstOrDefault(m => m.Floor!.Pattern == 9);
                 if (plainRoad is null && tiles.TryGetValue(TileForEdge(edge, lo, 0), out var fallbackRoad))
                     plainRoad = fallbackRoad;
 
@@ -1061,7 +1067,7 @@ public sealed class LotSurroundings
                             if (boundary.Floor!.Pattern is 10 or 11 && plainRoad is not null)
                             {
                                 int phase = (step - 1) % 6;
-                                LotScene.Mesh chosen = phase is 0 or 1 or 5 ? boundary : plainRoad;
+                                LotScene.Mesh chosen = !CrossesExit(edge, boundary) && phase is 0 or 1 or 5 ? boundary : plainRoad;
                                 PlaceAt(chosen, (chosen.Floor!.X, chosen.Floor.Y), TileForEdge(edge, along, -step), mirrorEdge: null);
                             }
                             else
@@ -1123,6 +1129,8 @@ public sealed class LotSurroundings
                             else
                             {
                                 LotScene.Mesh? srcMesh = tiles.TryGetValue(from, out var rm) ? rm : (plainRoad ?? SidewalkAt(from));
+                                if (srcMesh is not null && CrossesExit(exitEdge, srcMesh))
+                                    srcMesh = plainRoad;
                                 if (srcMesh is not null)
                                     PlaceAt(srcMesh, (srcMesh.Floor!.X, srcMesh.Floor.Y), TileForEdge(exitEdge, mirroredAlong, -step), mirrorEdge: lwEdge);
                             }

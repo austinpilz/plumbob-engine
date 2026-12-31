@@ -217,16 +217,14 @@ float lampWallVis(vec3 here, vec3 lampLot, float onFlatFloor, vec2 horizN) {
         int toCode0 = toData.g;
         if (t > 0.03 && ((cellData.a | toData.a) & HAS_ROOM) != 0 && (cellCode0 | toCode0) != 0) {
             float zCross = here.z + t * rise;
-            float base0 = cellCode0 != 0
-                ? ambient.contact.w + float(cellCode0 - 1) / 8.0
-                : ambient.contact.w + float(toCode0 - 1) / 8.0;
+            float base0 = wallBase(cellCode0, toCode0);
             int row = clamp(int(floor((zCross - base0 + 0.05) / STORY_HEIGHT)), 0, stories - 1);
             vec2 crossing = start + direction * t;
             vec2 edgeStep = alongX ? vec2(float(stepDir.x), 0.0) : vec2(0.0, float(stepDir.y));
             int roomA = rayRoom(cell, cellData, row, crossing - vec2(cell) - edgeStep * 0.01);
             int roomB = rayRoom(to, toData, row, crossing - vec2(to) + edgeStep * 0.01);
             if (roomA != roomB && (roomA > 0 || roomB > 0)) {
-                float floorH = row == 0 ? base0 : floorAt(cell, row, floorAt(to, row, base0 + float(row) * STORY_HEIGHT));
+                float floorH = wallFloorAt(cell, to, row, base0);
                 if (min(here.z, lampLot.z) < floorH + STORY_HEIGHT - topGuard) {
                     float relH = zCross - floorH;
                     float pen = 0.05 + 0.03 * t;

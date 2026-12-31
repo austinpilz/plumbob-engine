@@ -87,6 +87,7 @@ public sealed partial class SimulationWorld
                     TreeRunner.RunRestoredObjectStack(this, item);
                 if (item is XPerson scalingPerson) UpdateAnimatorBodyScale(scalingPerson, tickCounter);
                 if (completed) FinishObjectSimulation(item);
+                if (item.ColdTicks > 0 && !Leftovers.Fresh(item)) KillObject(item.Id);
                 if (completed && item is XPerson animatingPerson)
                 {
                     TickAvatarAnimations(animatingPerson);
@@ -725,6 +726,8 @@ public sealed partial class SimulationWorld
         if (person.AnimatorControlState is not (3 or 9 or 10)) return;
         if (person[ObjectData.RoutePreference] != 0 && !person.Crawls) return;
 
+        var easeToStop = route.MotionTargetIsDestination && person.BeachSwim != null;
+        playback.BlendArrivalStride = easeToStop && route.LocomotionFadeEndMils > 0;
         if (route.LocomotionFadeEndMils > 0)
         {
             var expiryRootX = person.AnimatorRootX ?? route.MotionX;
@@ -732,7 +735,7 @@ public sealed partial class SimulationWorld
             var dx = route.MotionTargetX - expiryRootX;
             var dy = route.MotionTargetY - expiryRootY;
             var careful = route.MotionTargetIsDestination &&
-                (route.DirectPositionRequest || person.MaternityStage >= 2 && !person.AnimatorPoolTile);
+                (route.DirectPositionRequest || person.MaternityStage >= 2 && !person.AnimatorPoolTile || easeToStop);
             var atDestination = route.MotionTargetIsDestination && dx * dx + dy * dy < (careful ? 1e-6f : 4f);
             if (person.RouteWalkStyle != 1 && !atDestination &&
                 (careful || person.AnimatorMilliseconds < route.LocomotionFadeEndMils)) return;
@@ -804,11 +807,20 @@ public sealed partial class SimulationWorld
             fade = (0.2f, 100);
         }
 
+        if (easeToStop && clip.Name is "a2o-walking-loop" or "a2o-walking-female-loop" or "c2o-walking-loop")
+        {
+            if (distance > (PersonAgeCategory.IsChild(person) ? 8.5f : 10.5f)) return;
+            fade = (0.05f, 300);
+        }
+        else if (easeToStop && distance <= 6f)
+            fade = (0.18f, StopPracticeFadeDurationMilliseconds);
+        else if (easeToStop) return;
         if (fade is not { } schedule) return;
 
         person.AnimatorRouteTransitionState = 1;
         person.AnimatorPoolTransitionState = 1;
         var endMils = unchecked(person.AnimatorMilliseconds + schedule.DurationMilliseconds);
+        playback.BlendArrivalStride = easeToStop;
         playback.FadePracticeWeight(person.AnimatorMilliseconds, endMils, playback.PracticeWeight, schedule.TargetWeight);
         person.NativeRoute = route with { LocomotionFadeEndMils = endMils };
         person.AnimatorLocomotionFadeGate = 1;
@@ -1091,6 +1103,8 @@ public sealed partial class SimulationWorld
     public bool EnqueueInteractionAction(XPerson person, XObject owner, Interaction interaction, byte interactionId,
         int priority, XObject? secondary, bool secondarySpecified, int recordFlags)
     {
+        if (interaction.ActionTree == Weddings.Guest && WeddingSocial.Controller(owner) &&
+            !Weddings.CanWatch(this, person)) return false;
         if (person.Youth == YouthStage.Toddler && owner.TypeRecord?.Key == 0x7c4) priority = Math.Max(1, priority);
         var action = new ActionQueueSlot
         {
@@ -1103,6 +1117,8 @@ public sealed partial class SimulationWorld
             Attenuation = InteractionAttenuation(person, interaction),
             Flags = (interaction.Flags & 0x100) != 0 ? 1 : 0,
         };
+        if (interaction.ActionTree is Weddings.Proposer or Weddings.Partner && ActiveImmediateAction is { } source)
+            Weddings.Inherit(source, action, Language);
         action.Flags |= recordFlags;
         return EnqueueInteractionAction(person, action, (recordFlags & 2) != 0);
     }

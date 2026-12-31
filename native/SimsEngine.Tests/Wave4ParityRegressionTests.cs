@@ -141,6 +141,18 @@ public sealed class Wave4ParityRegressionTests
             Assert.Equal(2, roofScene.RootElement.GetProperty("viewLevel").GetInt32());
             Assert.Contains(roofScene.RootElement.GetProperty("meshes").EnumerateArray(),
                 m => m.TryGetProperty("roof", out var r) && r.ValueKind == JsonValueKind.Object && m.GetProperty("level").GetInt32() == 2);
+
+            foreach (var leave in new[] { "\"op\":\"walls\",\"mode\":\"down\"", "\"op\":\"walls\",\"mode\":\"cutaway\"", "\"op\":\"walls\",\"mode\":\"up\"", "\"op\":\"roofs\",\"visible\":false" })
+            {
+                Assert.True(server.Handle("""{"id":"10","op":"roofs","visible":true,"level":2}"""));
+                _ = DrainEvents();
+                Assert.True(server.Handle($$"""{"id":"11",{{leave}},"level":1}"""));
+                var leaveEvents = DrainEvents();
+                Assert.Equal(1, leaveEvents.Count(e => e.TryGetProperty("scene", out _)));
+                using var leftScene = LoadLatestScene(leaveEvents);
+                Assert.False(leftScene.RootElement.GetProperty("roofsVisible").GetBoolean());
+                Assert.Equal(1, leftScene.RootElement.GetProperty("viewLevel").GetInt32());
+            }
         }
         finally
         {

@@ -1312,6 +1312,48 @@ public sealed class CasTravelE2ETests
         Assert.True(reloadedFame.GetProperty("level").GetInt32() >= 1);
     }
 
+    [Theory]
+    [Trait("Tier", "Tier1")]
+    [Trait("Feature", "F15")]
+    [InlineData(1, "Rock Song")]
+    [InlineData(1, "Jingle")]
+    [InlineData(10, "Rock Song")]
+    [InlineData(10, "Jingle")]
+    public void T1_F15_06_RecordingBoothSingerWalksThroughTheStudioDoorIntoTheBooth(short room, string song)
+    {
+        var gameDir = E2EHarness.RequireGameDir(5, 84);
+
+        using var profile = E2EHarness.CreateIsolatedProfile(gameDir, 5, 84);
+        using var server = E2EHarness.StartServer(profile, house: 5);
+
+        var bella = server.World!.WalkOrder.OfType<XPerson>().First(p => IsHousehold(p) && !IsChild(p));
+        var key = bella.TypeRecord!.Key;
+        server.World!.PendingLotSwitch = new SimulationWorld.LotSwitchRequest(84, key, bella[PersonData.FamilyNumber]);
+        server.BatchRun(1);
+        Assert.Equal(84, server.State().GetProperty("house").GetInt32());
+
+        var world = server.World!;
+        server.BatchRun(300);
+        var singer = world.WalkOrder.OfType<XPerson>().First(p => p.TypeRecord?.Key == key);
+        var booth = world.WalkOrder.Where(o => o.RoomWord84 == room &&
+            o.TypeRecord?.Name?.StartsWith("Music Recording Studio", StringComparison.Ordinal) == true).ToList();
+        var console = booth.First(o => world.EffectiveInteractions(o)?.Interactions.Count > 0);
+        for (var i = 0; i < singer.Motives.Length; i++) singer.Motives[i] = 90;
+        world.SetObjectPosition(singer, new ObjectPosition(console.Position.X, console.Position.Y - 80, 1));
+
+        var choice = InteractionMenus.Read(world, singer, console)
+            .First(c => c.ActionText?.Contains(song, StringComparison.OrdinalIgnoreCase) == true);
+        Assert.True(world.EnqueueInteractionAction(singer, choice));
+
+        var inBooth = false;
+        for (var tick = 0; tick < 1200 && !inBooth; tick++)
+        {
+            server.BatchRun(1);
+            inBooth = booth.Any(part => part.Id == singer[ObjectData.ContainerId]);
+        }
+        Assert.True(inBooth, $"{song} in room {room} ended at {singer.Position}.");
+    }
+
     [Fact]
     [Trait("Tier", "Tier1")]
     [Trait("Feature", "F15")]

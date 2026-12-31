@@ -160,9 +160,58 @@ public sealed class LotRoofGridTests
     }
 
     [Fact]
-    public void RoomsMostlyUnderAHandDrawnRoofGetNoAutomaticRoof()
+    public void HandDrawnUpperRoofStillKeepsAutomaticShinglesOutOfUnflooredRoom()
     {
         var lot = Lot();
+        var plan = LotRoofPlan.Read(lot);
+        plan.Add(new DrawnRoof(2, 4, 4, 5, 5, RoofShape.Hip, 0));
+        lot = plan.WriteTo(lot);
+        var upper = LotRoofGrid.Build(lot, 2, []);
+        var lower = LotRoofGrid.Build(lot, 1, [], upper);
+        Tile(upper, 6, 6, false);
+        Tile(lower, 6, 6, false);
+        Tile(lower, 4, 4, false);
+        Assert.False(lower.Has(12, 7));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LowerRoofFollowsTheExposedHalfOfAnUpstairsDiagonal(bool floored)
+    {
+        var lot = Lot(diagonal: true, upperFloor: (x, y) => floored && x == 4 && y == 4 ? (ushort)255 : (ushort)0);
+        if (floored)
+        {
+            var walls = LotWalls.Read(lot, 2);
+            walls.SetStyle(4, 4, 0, 0);
+            walls.SetPattern(4, 4, 4, 31);
+            lot = walls.WriteTo(lot);
+        }
+        var plan = LotRoofPlan.Read(lot);
+        plan.SetAuto(AutoRoofStyle.None);
+        var hip = new DrawnRoof(1, 3, 3, 7, 7, RoofShape.Hip, 0);
+        plan.Add(hip);
+        var coverage = LotRoofCoverage.Build(plan.WriteTo(lot), 2, [])[1];
+        Assert.NotNull(coverage.SurfaceHeight(hip, 4.2f, 4.2f, 0.6f));
+        Assert.Null(coverage.SurfaceHeight(hip, 4.8f, 4.8f, 0.6f));
+        Assert.True(coverage.TouchesUpperFloor(4.5f, 4.5f));
+        Assert.False(coverage.TouchesUpperFloor(4.2f, 4.2f));
+    }
+
+    [Fact]
+    public void AutomaticGablesDoNotGenerateHiddenPiecesInUnflooredUpperRooms()
+    {
+        var lot = Lot();
+        Assert.Empty(RoofFootprint.AutoRoofs(lot, 1, [], AutoRoofStyle.Gable));
+        Assert.NotEmpty(RoofFootprint.AutoRoofs(lot, 2, [], AutoRoofStyle.Gable));
+    }
+
+    [Fact]
+    public void RoomsMostlyUnderAHandDrawnRoofGetNoAutomaticRoof()
+    {
+        var chunks = Lot().Chunks.Where(chunk => chunk.Id != 102)
+            .Select(chunk => (chunk.Type.ToString(), chunk.Id, chunk.Data.ToArray())).ToArray();
+        var lot = new IffFile(ChunkBuilder.File(chunks), "single-story.iff");
         var corner = LotRoofPlan.Read(lot);
         corner.Add(new DrawnRoof(1, 4, 4, 2, 2, RoofShape.Gable, 0));
         Tile(LotRoofGrid.Seed(corner.WriteTo(lot), 1, []), 6, 6, true);

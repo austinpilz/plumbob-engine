@@ -33,6 +33,17 @@ public sealed partial class LotRenderer
         };
     }
 
+    // Red marks an indoor object that rises past its ceiling, green its story. Read by roomPoint in lotSurface.glsl.
+    internal static Vector4? TallIndoorTint(LotScene.Sprite sprite, SimsSDL.Core.SceneLighting? lighting, Vector2 frame, float indoorBase)
+    {
+        if (sprite.DepthNear is not float near || sprite.Room is not int room || lighting is null
+            || (uint)room >= (uint)lighting.Rooms.Count || lighting.Rooms[room].Outside)
+            return null;
+        int story = Math.Max(0, LotScene.Elevation(sprite.Level ?? 1));
+        float top = (16f * (0.62f - near) / 0.003f - (sprite.Y - frame.Y)) / 52.8f;
+        return top > indoorBase + (story + 1) * 2.95f - 0.15f ? new Vector4(1f, story / 255f, 0f, 0f) : null;
+    }
+
     private static float? MeshSurfaceKind(LotScene.Mesh mesh)
     {
         if (mesh.Indicator == true)
@@ -134,6 +145,7 @@ public sealed partial class LotRenderer
         nint spritePipeline = GPU.Pipeline(GPUContext.Program.SurfaceInfoSprite, GPUContext.DepthMode.Mesh);
         nint meshPipeline = GPU.Pipeline(GPUContext.Program.SurfaceInfoMesh, GPUContext.DepthMode.Mesh);
         SDL_GPUTextureSamplerBinding* bindings = stackalloc SDL_GPUTextureSamplerBinding[2];
+        Vector2? lotFrame = LotFrame(scene);
         nint bound = 0;
         nint boundBuffer = 0;
 
@@ -170,7 +182,8 @@ public sealed partial class LotRenderer
                 if (scene.RoofsVisible == true && sprite.Junction is { Down: false, Roofed: true }) continue;
                 var surface = material.WallSection
                     ? SurfaceInfoTint(Vector3.UnitZ, SurfaceWallSection)
-                    : WallSurfaceTint(sprite, material.DiagonalOpening);
+                    : WallSurfaceTint(sprite, material.DiagonalOpening)
+                        ?? (sprite.Wall is null && lotFrame is { } frame ? TallIndoorTint(sprite, scene.Lighting, frame, _indoorBase) : null);
                 if (surface is not { } tint) continue;
                 var screenRect = new Vector4(origin.X + rect.X * scale, origin.Y + rect.Y * scale, rect.Z * scale, rect.W * scale);
                 if (screenRect.X + screenRect.Z < 0f || screenRect.Y + screenRect.W < 0f || screenRect.X >= canvas.X || screenRect.Y >= canvas.Y)
@@ -195,7 +208,7 @@ public sealed partial class LotRenderer
                     quad.UvRect = new Vector4(screenRect.X, screenRect.Y, (sprite.Flip ? -1f : 1f) / screenRect.Z, 1f / screenRect.W);
                 SDL_PushGPUVertexUniformData(command, 0, (nint)(&quad), (uint)sizeof(Quad));
                 SDL_DrawGPUPrimitives(pass, 6, 1, 0, 0);
-                if ((material.DiagonalOpening || material.WallSection) && scale >= 0.14f)
+                if ((material.DiagonalOpening || material.WallSection || tint.W == 0f) && scale >= 0.14f)
                 {
                     quad.DepthInterval = quad.DepthInterval with { Z = -0.985f, W = SpriteFringeModeFlag };
                     SDL_PushGPUVertexUniformData(command, 0, (nint)(&quad), (uint)sizeof(Quad));

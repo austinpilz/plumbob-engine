@@ -491,7 +491,7 @@ public sealed partial class LotRenderer
         return (columns, rows * 5 * stories, mask);
     }
 
-    private static Vector2? LotFrame(LotScene scene)
+    internal static Vector2? LotFrame(LotScene scene)
     {
         if (scene.OriginX is float x && scene.OriginY is float y)
             return new Vector2(34f - x, 158f - y);
@@ -2616,6 +2616,105 @@ public sealed partial class LotRenderer
         return (packed, bounds, new Vector2(loZ, hiZ));
     }
 
+    internal static List<PluginPointLight> SelectPointLights(IReadOnlyList<SimsSDL.Core.SceneLighting.Light>? sources,
+        int level, SimsSDL.Core.SceneViewport viewport, Vector2 canvas)
+    {
+        List<PluginPointLight> lights = [];
+        if (sources is { } sceneLights)
+        {
+            const float cullReachPx = 360f;
+            const float cullGridPx = 512f;
+            float invScale = 1f / MathF.Max(viewport.Scale, 0.1f);
+            float viewMinX = MathF.Floor((-viewport.Origin.X * invScale - cullReachPx * 1.25f) / cullGridPx) * cullGridPx;
+            float viewMinY = MathF.Floor((-viewport.Origin.Y * invScale - cullReachPx * 1.25f) / cullGridPx) * cullGridPx;
+            float viewMaxX = MathF.Ceiling(((canvas.X - viewport.Origin.X) * invScale + cullReachPx * 1.25f) / cullGridPx) * cullGridPx;
+            float viewMaxY = MathF.Ceiling(((canvas.Y - viewport.Origin.Y) * invScale + cullReachPx * 1.25f) / cullGridPx) * cullGridPx;
+            var fireCandidates = new List<SimsSDL.Core.SceneLighting.Light>();
+            var lampCandidates = new List<SimsSDL.Core.SceneLighting.Light>();
+            foreach (var light in sceneLights)
+            {
+                if (light.Level > level)
+                    continue;
+                if (light.X < viewMinX || light.Y < viewMinY || light.X > viewMaxX || light.Y > viewMaxY)
+                    continue;
+                if (light.Fire)
+                    fireCandidates.Add(light);
+                else
+                    lampCandidates.Add(light);
+            }
+            int Priority(SimsSDL.Core.SceneLighting.Light l) => l.Strength + (l.Level == level ? 25 : 0);
+            fireCandidates.Sort((a, b) =>
+            {
+                int cmp = Priority(b).CompareTo(Priority(a));
+                if (cmp != 0) return cmp;
+                cmp = a.X.CompareTo(b.X);
+                return cmp != 0 ? cmp : a.Y.CompareTo(b.Y);
+            });
+            var fireClusters = new List<(int Level, float X, float Y, float Toward, float Weight, float Intensity)>();
+            const float fireMergeDistSq = 36f * 36f;
+            foreach (var fire in fireCandidates)
+            {
+                float baseIntensity = MathF.Min(1.5f, MathF.Max(0.4f, fire.Strength / 40f));
+                int mergedIndex = -1;
+                float bestDistSq = fireMergeDistSq;
+                for (int c = 0; c < fireClusters.Count; c++)
+                {
+                    var cluster = fireClusters[c];
+                    if (cluster.Level != fire.Level)
+                        continue;
+                    float dx = fire.X - cluster.X;
+                    float dy = fire.Y - cluster.Y;
+                    float distSq = dx * dx + dy * dy;
+                    if (distSq <= bestDistSq)
+                    {
+                        bestDistSq = distSq;
+                        mergedIndex = c;
+                    }
+                }
+                if (mergedIndex >= 0)
+                {
+                    var cluster = fireClusters[mergedIndex];
+                    float newWeight = cluster.Weight + baseIntensity;
+                    float t = baseIntensity / newWeight;
+                    fireClusters[mergedIndex] = (
+                        cluster.Level,
+                        cluster.X + (fire.X - cluster.X) * t,
+                        cluster.Y + (fire.Y - cluster.Y) * t,
+                        cluster.Toward + (fire.Toward - cluster.Toward) * t,
+                        newWeight,
+                        MathF.Min(1.75f, cluster.Intensity + 0.55f * baseIntensity));
+                }
+                else
+                {
+                    fireClusters.Add((fire.Level, fire.X, fire.Y, fire.Toward, baseIntensity, baseIntensity));
+                }
+            }
+            fireClusters.Sort((a, b) => b.Intensity.CompareTo(a.Intensity));
+            const int reservedFireSlots = 10;
+            int fireTake = Math.Min(fireClusters.Count, Math.Max(reservedFireSlots, MaxLamps - lampCandidates.Count));
+            for (int i = 0; i < fireTake; i++)
+            {
+                var fc = fireClusters[i];
+                lights.Add(new PluginPointLight(fc.X, fc.Y, fc.Toward, -fc.Intensity));
+            }
+            lampCandidates.Sort((a, b) =>
+            {
+                var order = Priority(b).CompareTo(Priority(a));
+                if (order != 0) return order;
+                order = a.X.CompareTo(b.X);
+                return order != 0 ? order : a.Y.CompareTo(b.Y);
+            });
+            int lampTake = Math.Min(MaxLamps - lights.Count, lampCandidates.Count);
+            for (int i = 0; i < lampTake; i++)
+            {
+                var lamp = lampCandidates[i];
+                float intensity = MathF.Min(1.5f, MathF.Max(0.4f, lamp.Strength / 40f));
+                lights.Add(new PluginPointLight(lamp.X, lamp.Y, lamp.Toward, intensity));
+            }
+        }
+        return lights;
+    }
+
     private HighlightSurface EncodePluginRenderStages(
         nint command,
         GPUTexture color,
@@ -2705,99 +2804,7 @@ public sealed partial class LotRenderer
             }
         }
 
-        List<PluginPointLight> lights = [];
-        if (ActiveLighting(scene)?.Lights is { } sceneLights)
-        {
-            int level = scene.ViewLevel ?? 1;
-            const float cullReachPx = 360f;
-            const float cullGridPx = 512f;
-            float invScale = 1f / MathF.Max(viewport.Scale, 0.1f);
-            float viewMinX = MathF.Floor((-viewport.Origin.X * invScale - cullReachPx * 1.25f) / cullGridPx) * cullGridPx;
-            float viewMinY = MathF.Floor((-viewport.Origin.Y * invScale - cullReachPx * 1.25f) / cullGridPx) * cullGridPx;
-            float viewMaxX = MathF.Ceiling(((canvas.X - viewport.Origin.X) * invScale + cullReachPx * 1.25f) / cullGridPx) * cullGridPx;
-            float viewMaxY = MathF.Ceiling(((canvas.Y - viewport.Origin.Y) * invScale + cullReachPx * 1.25f) / cullGridPx) * cullGridPx;
-            var fireCandidates = new List<SimsSDL.Core.SceneLighting.Light>();
-            var lampCandidates = new List<SimsSDL.Core.SceneLighting.Light>();
-            foreach (var light in sceneLights)
-            {
-                if (light.Level > level)
-                    continue;
-                if (light.X < viewMinX || light.Y < viewMinY || light.X > viewMaxX || light.Y > viewMaxY)
-                    continue;
-                if (light.Fire)
-                    fireCandidates.Add(light);
-                else
-                    lampCandidates.Add(light);
-            }
-            int Priority(SimsSDL.Core.SceneLighting.Light l) => l.Strength + (l.Level == level ? 25 : 0);
-            fireCandidates.Sort((a, b) =>
-            {
-                int cmp = Priority(b).CompareTo(Priority(a));
-                if (cmp != 0) return cmp;
-                cmp = a.X.CompareTo(b.X);
-                return cmp != 0 ? cmp : a.Y.CompareTo(b.Y);
-            });
-            var fireClusters = new List<(int Level, float X, float Y, float Toward, float Weight, float Intensity)>();
-            const float fireMergeDistSq = 36f * 36f;
-            foreach (var fire in fireCandidates)
-            {
-                float baseIntensity = MathF.Min(1.5f, MathF.Max(0.4f, fire.Strength / 40f));
-                int mergedIndex = -1;
-                float bestDistSq = fireMergeDistSq;
-                for (int c = 0; c < fireClusters.Count; c++)
-                {
-                    var cluster = fireClusters[c];
-                    if (cluster.Level != fire.Level)
-                        continue;
-                    float dx = fire.X - cluster.X;
-                    float dy = fire.Y - cluster.Y;
-                    float distSq = dx * dx + dy * dy;
-                    if (distSq <= bestDistSq)
-                    {
-                        bestDistSq = distSq;
-                        mergedIndex = c;
-                    }
-                }
-                if (mergedIndex >= 0)
-                {
-                    var cluster = fireClusters[mergedIndex];
-                    float newWeight = cluster.Weight + baseIntensity;
-                    float t = baseIntensity / newWeight;
-                    fireClusters[mergedIndex] = (
-                        cluster.Level,
-                        cluster.X + (fire.X - cluster.X) * t,
-                        cluster.Y + (fire.Y - cluster.Y) * t,
-                        cluster.Toward + (fire.Toward - cluster.Toward) * t,
-                        newWeight,
-                        MathF.Min(1.75f, cluster.Intensity + 0.55f * baseIntensity));
-                }
-                else
-                {
-                    fireClusters.Add((fire.Level, fire.X, fire.Y, fire.Toward, baseIntensity, baseIntensity));
-                }
-            }
-            fireClusters.Sort((a, b) => b.Intensity.CompareTo(a.Intensity));
-            int fireTake = Math.Min(10, fireClusters.Count);
-            for (int i = 0; i < fireTake; i++)
-            {
-                var fc = fireClusters[i];
-                lights.Add(new PluginPointLight(fc.X, fc.Y, fc.Toward, -fc.Intensity));
-            }
-            lampCandidates.Sort((a, b) =>
-            {
-                var order = Priority(b).CompareTo(Priority(a));
-                if (order != 0) return order;
-                order = a.X.CompareTo(b.X);
-                return order != 0 ? order : a.Y.CompareTo(b.Y);
-            });
-            int lampTake = Math.Min(MaxLamps - lights.Count, lampCandidates.Count);
-            for (int i = 0; i < lampTake; i++)
-            {
-                var lamp = lampCandidates[i];
-                float intensity = MathF.Min(1.5f, MathF.Max(0.4f, lamp.Strength / 40f));
-                lights.Add(new PluginPointLight(lamp.X, lamp.Y, lamp.Toward, intensity));
-            }
-        }
+        var lights = SelectPointLights(ActiveLighting(scene)?.Lights, scene.ViewLevel ?? 1, viewport, canvas);
 
         int camOrient = ((scene.CameraOrientation ?? 0) % 4 + 4) % 4;
         if (!ReferenceEquals(_voxelBoundsSource, _voxelMap))
@@ -3208,8 +3215,8 @@ public sealed partial class LotRenderer
             if (!LightingEnabled && stage == PluginRenderStage.Lighting)
                 continue;
             frame.Stage = stage;
-            frame.Scene = stage == PluginRenderStage.PreLighting && _grassColorKey != 0
-                ? state with { HostRenderSignature = (hostSig ^ _grassColorKey) * 1099511628211UL }
+            frame.Scene = stage == PluginRenderStage.PreLighting && (_grassColorKey | _roofColorKey) != 0
+                ? state with { HostRenderSignature = PreLightingSignature(hostSig, _grassColorKey, _roofColorKey) }
                 : state;
             EventProfiler.Measure($"plugin:{stage}", () =>
             {

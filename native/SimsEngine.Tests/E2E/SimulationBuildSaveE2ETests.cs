@@ -86,6 +86,51 @@ public sealed class SimulationBuildSaveE2ETests
     }
 
     [InstalledFact]
+    public void OccupiedCandelabra()
+    {
+        var gameDir = E2EHarness.RequireGameDir(5);
+
+        using var profile = E2EHarness.CreateIsolatedProfile(gameDir, 5);
+        using var server = E2EHarness.StartServer(profile, house: 5);
+        Assert.NotNull(server.World);
+        var world = server.World!;
+        var houseIff = IffFile.Open(Path.Combine(profile.UserData, "Houses", "House05.iff"));
+        var (tx, ty) = FindFlatClearTileBlock(houseIff, world, 8, 8);
+        var wall = server.HandleJson("architecture", new { command = "WALL_RECT", level = 1, x = tx, y = ty, x2 = 6, y2 = 6, style = 1, pattern = 0 });
+        Assert.True(wall.GetProperty("ok").GetBoolean(), wall.ToString());
+        var x = tx + 2;
+        var y = ty + 2;
+        var room = world.RoomAtTile(x, y, 1);
+        Assert.False(world.RoomIsOutside(room));
+        var placement = new { guid = 0xDA6132FFu, x = x * 16 + 8, y = y * 16 + 8, direction = 1, level = 1 };
+        server.HandleJson("cheat", new { code = "set_hour 23" });
+        var sim = FirstHouseholdSim(world);
+        var originalPosition = sim.Position;
+        world.SetObjectPosition(sim, new ObjectPosition(x * 16 + 24, y * 16 + 8, 1));
+        var buy = server.HandleJson("buyObject", placement);
+        Assert.True(buy.GetProperty("ok").GetBoolean(), buy.ToString());
+        var lamp = world.ObjectById(buy.GetProperty("result").GetProperty("objectID").GetInt16())!;
+        server.HandleJson("mode", new { mode = "live" });
+        server.Step(300);
+        server.HandleJson("scene");
+        var lighting = SimsSDL.Core.LotScene.Load(server.LatestScenePath()).Item1.Lighting!;
+        Assert.InRange(lamp[ObjectData.Graphic], (short)1, (short)5);
+        Assert.Contains(lighting.Lights!, l => l.Fire && l.Strength == 40);
+        Assert.True(lighting.Rooms[room].R > lighting.Outside.R);
+        world.SetObjectPosition(sim, originalPosition);
+        for (var i = 0; i < 8 && lamp[ObjectData.LightingContribution0100] != 0; i++)
+        {
+            DismissBlockingDialogs(server);
+            server.Step(150);
+        }
+        Assert.NotEqual(room, sim.RoomWord84);
+        server.HandleJson("scene");
+        var empty = SimsSDL.Core.LotScene.Load(server.LatestScenePath()).Item1.Lighting!;
+        Assert.Equal(0, lamp[ObjectData.LightingContribution0100]);
+        Assert.Equal(empty.Outside.R, empty.Rooms[room].R);
+    }
+
+    [InstalledFact]
     public void IndoorLampPlacement()
     {
         var gameDir = E2EHarness.RequireGameDir(5);
