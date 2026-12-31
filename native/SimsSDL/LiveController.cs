@@ -1472,9 +1472,9 @@ internal sealed partial class LiveController
         PlayModeMusic("buy");
         PauseForNonLiveMode();
         Ui.Buy.ExitPluginView();
-        Ui.Buy.ClearCategory(0);
+        Ui.Buy.ShowCategories();
         RequestBuyCatalogViews();
-        if (requestPage) RequestCatalog(category: 0, offset: 0);
+        if (requestPage) RequestCurrentCatalog();
     }
 
     private void ActivateBuildMode(bool allowDuringDialog = false, bool requestPage = true)
@@ -1670,6 +1670,12 @@ internal sealed partial class LiveController
         _pendingCatalog = Send("catalogPage", request);
     }
 
+    private void RequestCurrentCatalog(int offset = 0) => RequestCatalog(
+        category: Ui.Buy.Category,
+        room: Ui.Buy.RoomMode ? Ui.Buy.Room : null,
+        subsort: Ui.Buy.FunctionSubSorting ? Ui.Buy.FunctionSubsort : null,
+        offset: offset);
+
     private void RequestBuyCatalogViews()
     {
         _pendingBuyCatalogViews = Send("buyCatalogViews", new Dictionary<string, object?>());
@@ -1863,14 +1869,7 @@ internal sealed partial class LiveController
                 {
                     Ui.Buy.ToggleMode();
                     _pendingCatalog = null;
-                    if (Ui.Buy.RoomMode)
-                    {
-                        RequestCatalog(category: -1, room: Ui.Buy.Room, offset: 0);
-                    }
-                    else
-                    {
-                        RequestCatalog(category: Ui.Buy.Category, offset: 0);
-                    }
+                    RequestCurrentCatalog();
                 }
                 break;
 

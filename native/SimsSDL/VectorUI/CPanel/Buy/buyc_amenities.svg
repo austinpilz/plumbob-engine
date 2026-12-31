@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 340">
+  <path data-role="fg-shade" fill="#CED6DE" fill-rule="evenodd" d="M 41.0 90.0 L 200.0 90.0 L 200.0 142.0 L 41.0 142.0 Z"/>
+  <path data-role="fg-shade" fill="#CED6DE" fill-rule="evenodd" d="M 41.0 245.0 L 200.0 245.0 L 200.0 274.0 L 41.0 274.0 Z"/>
+  <path data-role="fg-shade" fill="#CED6DE" fill-rule="evenodd" d="M 150.0 68.0 C 150.0 84.6 136.6 98.0 120.0 98.0 C 103.4 98.0 90.0 84.6 90.0 68.0 C 90.0 51.4 103.4 38.0 120.0 38.0 C 136.6 38.0 150.0 51.4 150.0 68.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 10.0 320.0 L 10.0 100.0 C 10.0 36.0 60.0 4.0 120.0 4.0 C 180.0 4.0 230.0 36.0 230.0 100.0 L 230.0 320.0 L 210.0 320.0 L 210.0 100.0 C 210.0 48.0 170.0 20.0 120.0 20.0 C 70.0 20.0 30.0 48.0 30.0 100.0 L 30.0 320.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 2.0 306.0 L 36.0 306.0 L 36.0 320.0 L 2.0 320.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 202.0 306.0 L 236.0 306.0 L 236.0 320.0 L 202.0 320.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 41.0 99.0 C 44.0 54.0 76.0 30.0 120.0 30.0 C 164.0 30.0 196.0 54.0 200.0 99.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 150.0 68.0 C 150.0 84.6 136.6 98.0 120.0 98.0 C 103.4 98.0 90.0 84.6 90.0 68.0 C 90.0 51.4 103.4 38.0 120.0 38.0 C 136.6 38.0 150.0 51.4 150.0 68.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 41.0 138.0 L 200.0 138.0 L 200.0 250.0 L 41.0 250.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 41.0 269.0 L 200.0 269.0 L 200.0 283.0 L 41.0 283.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 172.0 0.0 L 240.0 0.0 L 240.0 44.0 L 226.0 50.0 L 226.0 76.0 L 206.0 38.0 Z"/>
+</svg>

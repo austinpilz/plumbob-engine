@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360">
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 108.0 50.0 L 252.0 50.0 L 250.0 120.0 L 110.0 120.0 Z"/>
+  <path data-role="fg-cut" fill="#CED6DE" fill-rule="evenodd" d="M 180.0 51.0 L 188.8 75.9 L 215.2 76.6 L 194.3 92.6 L 201.7 117.9 L 180.0 103.0 L 158.3 117.9 L 165.7 92.6 L 144.8 76.6 L 171.2 75.9 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 80.7 33.3 L 92.7 81.3 L 103.3 78.7 L 91.3 30.7 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 92.5 80.2 L 94.5 140.2 L 105.5 139.8 L 103.5 79.8 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 103.5 80.0 C 103.5 83.0 101.0 85.5 98.0 85.5 C 95.0 85.5 92.5 83.0 92.5 80.0 C 92.5 77.0 95.0 74.5 98.0 74.5 C 101.0 74.5 103.5 77.0 103.5 80.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 268.7 30.7 L 256.7 78.7 L 267.3 81.3 L 279.3 33.3 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 256.5 79.8 L 254.5 139.8 L 265.5 140.2 L 267.5 80.2 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 267.5 80.0 C 267.5 83.0 265.0 85.5 262.0 85.5 C 259.0 85.5 256.5 83.0 256.5 80.0 C 256.5 77.0 259.0 74.5 262.0 74.5 C 265.0 74.5 267.5 77.0 267.5 80.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 81.0 130.0 L 114.0 130.0 L 114.0 147.0 L 81.0 147.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 246.0 130.0 L 279.0 130.0 L 279.0 147.0 L 246.0 147.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 102.4 146.4 L 113.4 176.4 L 126.6 171.6 L 115.6 141.6 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 114.2 177.9 L 138.2 213.9 L 149.8 206.1 L 125.8 170.1 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 138.5 214.3 L 174.5 260.3 L 185.5 251.7 L 149.5 205.7 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 174.1 259.7 L 198.1 297.7 L 209.9 290.3 L 185.9 252.3 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 198.7 298.6 L 238.7 344.6 L 249.3 335.4 L 209.3 289.4 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 127.0 174.0 C 127.0 177.9 123.9 181.0 120.0 181.0 C 116.1 181.0 113.0 177.9 113.0 174.0 C 113.0 170.1 116.1 167.0 120.0 167.0 C 123.9 167.0 127.0 170.1 127.0 174.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 151.0 210.0 C 151.0 213.9 147.9 217.0 144.0 217.0 C 140.1 217.0 137.0 213.9 137.0 210.0 C 137.0 206.1 140.1 203.0 144.0 203.0 C 147.9 203.0 151.0 206.1 151.0 210.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 187.0 256.0 C 187.0 259.9 183.9 263.0 180.0 263.0 C 176.1 263.0 173.0 259.9 173.0 256.0 C 173.0 252.1 176.1 249.0 180.0 249.0 C 183.9 249.0 187.0 252.1 187.0 256.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 211.0 294.0 C 211.0 297.9 207.9 301.0 204.0 301.0 C 200.1 301.0 197.0 297.9 197.0 294.0 C 197.0 290.1 200.1 287.0 204.0 287.0 C 207.9 287.0 211.0 290.1 211.0 294.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 244.4 141.6 L 233.4 171.6 L 246.6 176.4 L 257.6 146.4 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 234.2 170.1 L 210.2 206.1 L 221.8 213.9 L 245.8 177.9 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 210.5 205.7 L 174.5 251.7 L 185.5 260.3 L 221.5 214.3 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 174.1 252.3 L 150.1 290.3 L 161.9 297.7 L 185.9 259.7 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 150.7 289.4 L 110.7 335.4 L 121.3 344.6 L 161.3 298.6 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 247.0 174.0 C 247.0 177.9 243.9 181.0 240.0 181.0 C 236.1 181.0 233.0 177.9 233.0 174.0 C 233.0 170.1 236.1 167.0 240.0 167.0 C 243.9 167.0 247.0 170.1 247.0 174.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 223.0 210.0 C 223.0 213.9 219.9 217.0 216.0 217.0 C 212.1 217.0 209.0 213.9 209.0 210.0 C 209.0 206.1 212.1 203.0 216.0 203.0 C 219.9 203.0 223.0 206.1 223.0 210.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 187.0 256.0 C 187.0 259.9 183.9 263.0 180.0 263.0 C 176.1 263.0 173.0 259.9 173.0 256.0 C 173.0 252.1 176.1 249.0 180.0 249.0 C 183.9 249.0 187.0 252.1 187.0 256.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 163.0 294.0 C 163.0 297.9 159.9 301.0 156.0 301.0 C 152.1 301.0 149.0 297.9 149.0 294.0 C 149.0 290.1 152.1 287.0 156.0 287.0 C 159.9 287.0 163.0 290.1 163.0 294.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 124.0 170.0 C 160.0 182.0 200.0 182.0 236.0 170.0 L 230.0 187.0 C 200.0 195.0 160.0 195.0 130.0 187.0 Z"/>
+  <path data-role="fg" fill="#CED6DE" fill-rule="evenodd" d="M 108.0 280.0 L 254.0 280.0 L 254.0 298.0 L 108.0 298.0 Z"/>
+</svg>

@@ -770,6 +770,7 @@ internal sealed partial class SimulationServer
         roofTrimColor = lot is null ? null : (int?)LotRoofPlan.Read(lot).TrimColor,
         roofSelected = SelectedRoofState(),
         simlessBuildMode = world is not null && world[SimulationGlobal.SimlessBuildMode] != 0,
+        catalogLot = (int)CurrentCatalogLotType(),
         mapEdit = world?.MapEdit == true,
         canUndo = undoStack.Count > 0,
         canRedo = redoStack.Count > 0,

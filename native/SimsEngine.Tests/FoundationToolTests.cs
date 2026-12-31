@@ -430,6 +430,42 @@ public sealed class FoundationToolTests
     }
 
     [Fact]
+    public void ARaisedHouseLeavesTheUpstairsWallsOfItsNeighbourAlone()
+    {
+        var walls = new byte[64 * 64 * 8];
+        void Wall(int x, int y, int side)
+        {
+            walls[(x * 64 + y) * 8] |= (byte)(1 << side);
+            walls[(x * 64 + y) * 8 + 2 + side] = 1;
+            walls[(side == 0 ? (x - 1) * 64 + y : x * 64 + y - 1) * 8] |= (byte)(4 << side);
+        }
+        for (var i = 0; i < 3; i++)
+        {
+            Wall(12, 10 + i, 0);
+            Wall(15, 10 + i, 0);
+            Wall(12 + i, 10, 1);
+            Wall(12 + i, 13, 1);
+        }
+        byte[] Arry(int elementSize, byte[] raw) => new ChunkBuilder()
+            .S16(0).S16(0).S32(64).S32(64).S32(elementSize).S32(0).Raw(raw).ToArray();
+        var lot = new IffFile(ChunkBuilder.File(("Arry", 0, Arry(4, new byte[64 * 64 * 4])), ("Arry", 2, Arry(8, walls)),
+            ("Arry", 11, Arry(2, new byte[64 * 64 * 2]))), "lot.iff");
+        var rooms = RoomMap.Build(lot, 1, 64, 64);
+        Assert.True(FoundationTool.Indoor(rooms, 12, 11));
+        Assert.False(FoundationTool.Indoor(rooms, 11, 11));
+        var foundation = LotFoundation.Empty();
+        for (var y = 8; y < 15; y++) foundation.SetFoundation(10, y, true, 4, 7);
+
+        var upper = foundation.WithOverhangs(rooms);
+        for (var y = 10; y < 13; y++) Assert.Equal(0f, upper.EdgeLift(11, y, 12, y));
+        Assert.Equal(4 * LotFoundation.UnitHeight, upper.EdgeLift(10, 11, 11, 11));
+        Assert.Equal(4 * LotFoundation.UnitHeight, upper.TileTopLift(9, 11));
+
+        var balcony = foundation.WithOverhangs(rooms, (x, y) => (x, y) == (11, 11), (x, y) => (x, y) == (11, 11));
+        Assert.Equal(4 * LotFoundation.UnitHeight, balcony.TileTopLift(11, 11));
+    }
+
+    [Fact]
     public void SlopedGroundIsLevelledToTheStartingCornerAndBlockedWhereItCannotBe()
     {
         var lot = CreateLot();

@@ -55,6 +55,7 @@ public readonly record struct MaternityMotion(float Walk, float Stride, float Tu
 
 public sealed partial class SimulationWorld
 {
+    internal const int NewbornCrib = unchecked((int)0xc5f45aa3);
     public bool PlannedBirths { get; set; }
     public List<(XPerson Mother, XPerson Father)> CompletedVisits { get; } = [];
     public Dictionary<uint, short> NewbornCribs { get; } = [];
@@ -102,7 +103,7 @@ public sealed partial class SimulationWorld
             if (CreateObjectInstancePrimitive.Execute(context, [0xc5, 0x56, 0xf2, 0x76, 6, 0, 0, 0]) != PrimitiveResult.True ||
                 ObjectByStackObject(mother, frame.StackObject) is not { } member) return false;
             created = member;
-            var baby = MultiTileMembers(member).FirstOrDefault(part => part.TypeRecord?.Key == unchecked((int)0xc5f45aa3));
+            var baby = MultiTileMembers(member).FirstOrDefault(part => part.TypeRecord?.Key == NewbornCrib);
             if (baby?.TypeRecord?.BehaviorScope is not BehaviorScope scope ||
                 FindLocationForPrimitive.Execute(context, [0, 0, 5, 0, 0, 0, 0, 0]) != PrimitiveResult.True) return false;
             var father = WalkOrder.OfType<XPerson>().FirstOrDefault(p => p.TypeRecord?.Key == unchecked((int)fatherGuid));

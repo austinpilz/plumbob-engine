@@ -22,9 +22,12 @@ All notable changes to **Plumbob Engine** are documented in this file.
 
 ### Fixes
 
+- **Buy mode sorts by the right categories away from home.** Community lots, Downtown, Vacation Island, Studio Town and Magic Town now show their own buttons, such as Food, Shops, Outdoors and Street, as in the original game.
+- When a baby arrives, the butler tends the crib from the correct side, and family visits to the baby no longer fill the action queue.
 - Sims find a seat facing the TV before they settle for standing.
 - Fixed Sims getting stuck in stairwells and in the Studio Town recording booth.
 - Sims skip broken sinks when they wash dishes.
+- Upstairs walls stay in line when a raised building stands close to another house.
 - Swimmers no longer show through the edge of the pool.
 - Pajamas no longer poke through the covers while Sims sleep.
 - Every candle in a room gives off light, even with many lamps nearby.
