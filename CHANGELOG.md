@@ -10,6 +10,7 @@ All notable changes to **Plumbob Engine** are documented in this file.
 - **No more upside-down face on the phone.** Friends without a saved portrait, such as some Sims you meet Downtown, now show their own face when you call or invite them.
 - Star awards stay visible while a Sim carries them home, and the award message shows the whole trophy.
 - Long item descriptions in the inventory wrap into a tidy box instead of running across the screen.
+- On Windows, the updater keeps trying when a file is briefly in use. If an update still can't be installed, the game reopens on your current version and tells you why.
 
 ## [0.12.1] - 2026-12-31
 
