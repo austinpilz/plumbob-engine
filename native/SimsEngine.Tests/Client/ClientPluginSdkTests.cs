@@ -123,7 +123,7 @@ public sealed class ClientPluginSdkTests
             var canvas = new CGSize(800, 600);
 
             Assert.Equal(4, panel.TotalSubpages(OriginalOptionsPanelOverlay.Page.Graphics));
-            Assert.Equal(5, panel.TotalSubpages(OriginalOptionsPanelOverlay.Page.Play));
+            Assert.Equal(DiscordPresence.Available ? 6 : 5, panel.TotalSubpages(OriginalOptionsPanelOverlay.Page.Play));
 
             static bool Intersects(CGRect a, CGRect b) =>
                 a.MinX < b.MaxX && b.MinX < a.MaxX && a.MinY < b.MaxY && b.MinY < a.MaxY;

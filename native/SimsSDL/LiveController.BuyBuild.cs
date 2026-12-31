@@ -1959,6 +1959,7 @@ internal sealed partial class LiveController
     {
         ProcessFileDrops();
         RecordGameContext();
+        UpdateDiscordPresence();
         if ((_buildingWarning is not null || AppLog.Diagnostics?.HasNotice == true) && _hasCompletedInitialLoad && !IsBusyCursor
             && (Ui.Neighborhood is not null || Ui.ShowsLot && Renderer.Scene is not null)
             && Ui.GameDialog is null && Ui.FamilyPicker is null && Ui.HouseholdCreation is null
