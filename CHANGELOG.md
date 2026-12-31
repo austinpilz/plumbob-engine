@@ -2,6 +2,18 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.12.1] - 2026-12-31
+
+### Performance
+
+- **Enhanced Lighting runs faster.** Shadows from the house and its furniture are kept between frames, and only moving Sims are redrawn. Large lots, houses with many lamps and older Macs should benefit most.
+- Zooming and switching lamps cause less stutter with Enhanced Lighting on.
+- Carrying, placing and moving furniture relights only the area around it.
+
+### Fixes
+
+- Fixed the Mac download being reported as damaged by macOS. You still need to choose **Open Anyway** the first time you open it.
+
 ## [0.12.0] - 2026-12-31
 
 ### Living
