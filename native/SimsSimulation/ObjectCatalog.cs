@@ -234,9 +234,13 @@ internal static class ObjectCatalog
         bool IsVisible(ObjectCatalogEntry item) =>
             hiddenGuids is null || category > 7 || !hiddenGuids.Contains(item.Guid);
 
-        var items = registry.ByGuid.Values
+        var all = registry.ByGuid.Values
             .Select(entry => TryGetEntry(entry, language, lotType, out var item) ? item : null)
-            .Where(item => item is not null && IsVisible(item) && (room is null
+            .Where(item => item is not null && IsVisible(item))
+            .Cast<ObjectCatalogEntry>()
+            .ToArray();
+        var items = all
+            .Where(item => (room is null
                 ? (category == -1 || (item.Categories & (1 << category)) != 0) &&
                   (subsort is null || MatchesSubsort(item, subsortMask))
                 : (item.GroupSort(lotType) & roomMask) != 0 && (category == -1 || (item.Categories & (1 << category)) != 0)))
@@ -249,19 +253,15 @@ internal static class ObjectCatalog
         var functionSubsortCounts = room is not null || category is < 0 or > 7 ? null : new int[8];
         if (functionCounts is not null)
         {
-            var inRoom = registry.ByGuid.Values
-                .Select(entry => TryGetEntry(entry, language, lotType, out var item) ? item : null)
-                .Where(item => item is not null && IsVisible(item) && (item.GroupSort(lotType) & roomMask) != 0);
+            var inRoom = all.Where(item => (item.GroupSort(lotType) & roomMask) != 0);
             foreach (var item in inRoom)
                 for (var function = 0; function < 8; function++)
-                    if ((item!.Categories & (1 << function)) != 0) functionCounts[function]++;
+                    if ((item.Categories & (1 << function)) != 0) functionCounts[function]++;
         }
         if (functionSubsortCounts is not null)
         {
-            var inFunction = registry.ByGuid.Values
-                .Select(entry => TryGetEntry(entry, language, lotType, out var item) ? item : null)
-                .Where(item => item is not null && IsVisible(item) && (item.Categories & (1 << category)) != 0)
-                .Cast<ObjectCatalogEntry>()
+            var inFunction = all
+                .Where(item => (item.Categories & (1 << category)) != 0)
                 .ToArray();
             for (var index = 0; index < FunctionSubsortMasks.Length; index++)
                 functionSubsortCounts[index] = inFunction.Count(item => MatchesSubsort(item, FunctionSubsortMasks[index]));
