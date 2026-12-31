@@ -1325,6 +1325,67 @@ public sealed class ClientPluginSdkTests
         }
     }
 
+    [Theory]
+    [InlineData(-12, 0)]
+    [InlineData(12, 0)]
+    [InlineData(0, 12)]
+    [InlineData(1, 0)]
+    [InlineData(12, 12)]
+    public void PanningPastManyMovingSimsRelightsEachOfThem(int panX, int panY)
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            var content = new GameContent(CreateMinimalGameRoot(temp.FullName), [Path.Combine(RepoRoot, "packs", "lighting")]);
+            ModManager.TrustAllPlugins(content, temp.FullName);
+            using var host = new ClientPluginHost(content, temp.FullName);
+            var lighting = JsonSerializer.SerializeToUtf8Bytes(new { enabled = true, shadows = true, ao = true, cycle = true });
+            host.ApplyServerStates(JsonSerializer.SerializeToElement(new
+            {
+                states = new[] { new { packId = "local.lighting", data = Convert.ToBase64String(lighting) } }
+            }));
+            var ids = new RefInt();
+            var targets = new Dictionary<string, PluginTextureHandle>(StringComparer.Ordinal);
+            var scene = new PluginLotRenderState(
+                House: 5, SceneRevision: 1, CameraOrientation: 0, ViewLevel: 1, RoofsVisible: false,
+                LotWidth: 64, LotHeight: 64, ViewportOrigin: Vector2.Zero, ViewportScale: 2f,
+                CanvasSize: new(2560, 1916), LotHeightFrame: new(0, 0, 8, 4), IndoorBaseAltitude: 0,
+                WorldShadowViewport: new(0, 0, 1, 1), Speed: 1, DeltaSeconds: 0, DebugViewMode: 0,
+                ShadowsEnabled: true, SunDirectionOverride: null, TimeOverrideSeconds: 0,
+                Lights: [.. Enumerable.Range(0, 6).Select(i => new PluginPointLight(400 + 20 * i, 400, 0, 1))]);
+            Vector4[] sims = [.. Enumerable.Range(0, 8).Select(i => new Vector4(150 + 280 * (i % 4), 250 + 400 * (i / 4), 180 + 280 * (i % 4), 310 + 400 * (i / 4)))];
+
+            RecordingPluginRenderContext Draw(PluginLotRenderState view)
+            {
+                var context = new RecordingPluginRenderContext(PluginRenderStage.Lighting, view, targets, ids);
+                host.RenderStage(PluginRenderStage.Lighting, _ => context);
+                return context;
+            }
+
+            Draw(scene);
+            var panned = Draw(scene with
+            {
+                ViewportOrigin = new(panX, panY),
+                AnimationSequence = 1,
+                PreviousAnimationSequence = 0,
+                AnimationDirtySceneBoxes = sims,
+            });
+
+            Assert.Contains(panned.Passes, p => p.Shader.EndsWith("ambientApply.frag", StringComparison.Ordinal));
+            var lamps = Assert.Single(panned.PassScissors, p => p.Shader.EndsWith("lampStatic.frag", StringComparison.Ordinal)).Scissors;
+            Assert.InRange(lamps.Length, 1, 8);
+            Assert.All(sims, sim =>
+            {
+                var at = (new Vector2(sim.X + sim.Z, sim.Y + sim.W) + new Vector2(panX, panY)) / 4f;
+                Assert.Contains(lamps, r => at.X >= r.X && at.X < r.X + r.Width && at.Y >= r.Y && at.Y < r.Y + r.Height);
+            });
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void InsetViewKeepsMainViewLightingCached()
     {

@@ -16,6 +16,8 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
     private const int LampGridSize = 32;
     private const int CacheSlots = 2;
     private const int MaxDirtyBoxes = 6;
+    private const int MaxPassAreas = 8;
+    private const int ViewEdges = 4;
     private const float DirtyBoxSlack = 1600f;
     private const int SunBands = 12;
     private const int LampBands = 4;
@@ -2170,7 +2172,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 }
             }
 
-            Span<PluginPixelRect> redraw = stackalloc PluginPixelRect[8];
+            Span<PluginPixelRect> redraw = stackalloc PluginPixelRect[ViewEdges + MaxDirtyBoxes];
             int count = 0;
             bool moved = furnitureMoved && movedLampSlot >= 0 && target < 0;
             if (moved)
@@ -2190,7 +2192,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             }
             else if (scene.HasBuildOverlay)
             {
-                full = changed.IsEmpty || changed.Length > redraw.Length;
+                full = changed.IsEmpty || changed.Length > MaxPassAreas;
                 if (!full)
                 {
                     changed.CopyTo(redraw);
@@ -2216,6 +2218,8 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 }
                 for (int i = 0; i < source.DirtyCount; i++)
                     AddBodyRedraw(redraw, ref count, source.GetDirty(i));
+                if (count > MaxPassAreas)
+                    count = FitRects(redraw[..count], MaxPassAreas, (long)termW * termH / 64);
             }
 
             if (full || count > 0)
