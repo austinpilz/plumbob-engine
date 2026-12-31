@@ -2,6 +2,12 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.12.5] - 2026-12-31
+
+### Fixes
+
+- **Dogs no longer pee over and over.** Stray and family dogs could mistake an object they can’t reach for a favorite spot, so they kept trying without ever finishing. Homes you have already saved are fixed when you open them.
+
 ## [0.12.4] - 2026-12-31
 
 ### Fixes

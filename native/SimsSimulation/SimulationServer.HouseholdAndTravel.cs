@@ -1329,20 +1329,6 @@ internal sealed partial class SimulationServer
         {
             person.Name = neighbor.Name;
         }
-
-        var neighborRelationships = neighbor.Relationships.Snapshot();
-        foreach (var existingTarget in person.Relationships.Snapshot().Keys.ToArray())
-        {
-            if (!neighborRelationships.ContainsKey(existingTarget))
-                person.Relationships.RemoveTarget(checked((short)existingTarget));
-        }
-        foreach (var (otherId, values) in neighborRelationships)
-        {
-            var targetId = checked((short)otherId);
-            person.Relationships.Resize(targetId, values.Count);
-            for (var index = 0; index < values.Count; index++)
-                person.Relationships.Set(targetId, index, values[index]);
-        }
     }
 
     private static bool ApplyTransferredScopeState(SimulationWorld targetWorld, XPerson person)
