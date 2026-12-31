@@ -19,6 +19,7 @@
     <ProjectReference Include="../SimsEngine/SimsEngine.csproj" />
     <ProjectReference Include="../SimsSimulation/SimsSimulation.csproj" />
     <ProjectReference Include="../SimsSDL/SimsSDL.csproj" />
+    <ProjectReference Include="../SimsTownServer/SimsTownServer.csproj" />
   </ItemGroup>
 </Project>
 

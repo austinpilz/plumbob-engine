@@ -1507,6 +1507,11 @@ internal sealed partial class SimulationServer
             ? (suspendedHomeLot?.HomeHouse ?? checked((short)(travellingFamily?.HouseNumber ?? 0)))
             : request.RawTargetHouse;
         if (targetHouse <= 0) return false;
+        if (!isReturnHome && Town?.AllowsTravelTo(targetHouse) == false)
+        {
+            Write(new { type = "townTravelRefused", house = targetHouse });
+            return false;
+        }
 
         var destPath = Path.Combine(userData, "Houses", $"House{targetHouse:D2}.iff");
         var returningHome = isReturnHome && suspendedHomeLot is { } suspended && suspended.HomeHouse == targetHouse

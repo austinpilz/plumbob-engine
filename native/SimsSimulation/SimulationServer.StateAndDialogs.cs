@@ -345,7 +345,7 @@ internal sealed partial class SimulationServer
             {
                 var familyId = (int)chunk.Id;
                 var family = Family.Read(neighborhood, chunk);
-                if (familyId == callerFamilyId || familyId == activeFamilyChunkId ||
+                if (familyId == callerFamilyId || familyId == activeFamilyChunkId || Town?.IsFamilyBusy(unchecked((short)familyId)) == true ||
                     !(familyId > 1999 || (familyId != 0 && family.HouseNumber > 0)))
                     continue;
 
@@ -383,7 +383,7 @@ internal sealed partial class SimulationServer
             if (relation is <= 0 or > short.MaxValue || relation == caller.Id || caller.Relationships.Count((short)relation) < 1 ||
                 !current.Neighbors.TryGetValue((short)relation, out var contact)) continue;
             var family = contact.PersonData[(int)PersonData.FamilyNumber];
-            if (family <= 0 || family == caller.PersonData[(int)PersonData.FamilyNumber] ||
+            if (family <= 0 || family == caller.PersonData[(int)PersonData.FamilyNumber] || Town?.IsFamilyBusy(family) == true ||
                 contact.PersonData[(int)PersonData.Gender] > 1) continue;
             var guid = unchecked((uint)contact.TypeRecordKey);
             var livePerson = current.WalkOrder.OfType<XPerson>().FirstOrDefault(person => person[PersonData.NeighborId] == relation);
@@ -635,6 +635,7 @@ internal sealed partial class SimulationServer
     private void InitializeWorldCallbacks(SimulationWorld targetWorld)
     {
         targetWorld.NeedsDecayRate = NeedsDecayRate;
+        targetWorld.FamilyInUseElsewhere = Town is { } town ? town.IsFamilyBusy : null;
         targetWorld.WeekendHolidays = weekendHolidays;
         if (freeWill is { } allowed) targetWorld.AutonomyForced = allowed;
         targetWorld.GenericSimsCallRecordCallbackTarget = HasSuperstarPack()

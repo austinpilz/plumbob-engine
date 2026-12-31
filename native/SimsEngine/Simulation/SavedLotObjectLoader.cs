@@ -75,7 +75,7 @@ public static class SavedLotObjectLoader
             }
         }
         var world = Restore(objects.Objects, types.Entries, guid => rawEntriesByGuid.GetValueOrDefault(guid) ?? registry.Find(guid), library.ScopeOf,
-            attributes, objects.Version, registry, neighbors, simulationState, language, familyNumbers);
+            attributes, objects.Version, registry, neighbors, simulationState, language, familyNumbers, TownSlots.Find(neighborhood ?? OpenAdjacentNeighborhoodFile(lot)));
         world.ObjectRegistry = registry;
         world.SavedLotObjects = objects;
         world.NewCharacterName = objects.Name ?? string.Empty;
@@ -401,7 +401,8 @@ public static class SavedLotObjectLoader
         Neighbors? savedNeighbors = null,
         SimulationState? savedSimulationState = null,
         byte language = 1,
-        IReadOnlyDictionary<uint, int>? familyNumbersByGuid = null)
+        IReadOnlyDictionary<uint, int>? familyNumbersByGuid = null,
+        TownSlots? townSlots = null)
     {
         ArgumentNullException.ThrowIfNull(savedObjects);
         ArgumentNullException.ThrowIfNull(savedTypes);
@@ -459,6 +460,7 @@ public static class SavedLotObjectLoader
                 person => catalog is not null && FanRainwear.Resolve(FanRainwear.WearerOf(person), catalog) is not null);
             world.FanSeasons.Update(world);
         }
+        world.TownSlots = townSlots;
         if (savedNeighbors is not null)
         {
             world.SavedNeighbors = savedNeighbors;
@@ -1065,7 +1067,9 @@ public static class SavedLotObjectLoader
     private static void RestoreCatalogNeighbors(SimulationWorld world, ObjectRegistry registry,
         IReadOnlyDictionary<uint, int>? familyNumbersByGuid)
     {
-        foreach (var entry in registry.Entries)
+        // Registry order follows the file system. A shared town needs the same order on every computer.
+        IEnumerable<ObjectEntry> entries = world.TownSlots is null ? registry.Entries : registry.Entries.OrderBy(entry => entry.Guid);
+        foreach (var entry in entries)
         {
             if (LotObjects.IsPlaceholder(entry.Guid) || entry.Scan == ObjectScan.NpcDate) continue;
             var objectType = unchecked((short)entry.Definition[ObjdField.Type]);
@@ -1076,7 +1080,8 @@ public static class SavedLotObjectLoader
             var key = unchecked((int)entry.Guid);
             if (world.NeighborWalkOrder.Any(existing => existing is not null && existing.TypeRecordKey == key)) continue;
 
-            var slot = world.AllocateNeighborSlot(preferLast: true);
+            var slot = world.AllocateCatalogSlot(entry.Guid);
+            if (slot < 0) continue;
             var neighborId = checked((short)(slot + 1));
             var definition = entry.Definition.Fields.Select(value => unchecked((short)value)).ToArray();
             var neighbor = new NeighborState(neighborId, definition)

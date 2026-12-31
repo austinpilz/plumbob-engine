@@ -223,7 +223,7 @@ internal sealed record WorldBootstrap(
         world.FamilyBudget = new FamilyBudget(world, activeFamily, active?.ChunkId);
         world.NeighborhoodFamilies = new NeighborhoodFamilies(world, neighborhood, active?.ChunkId);
         SyncFamilyBridgeState(world, activeFamily, active?.ChunkId);
-        WireNeighborhoodDelegates(world, () => neighborhood);
+        WireNeighborhoodDelegates(world, () => neighborhood, Path.GetDirectoryName(userData) is { } profileRoot ? TownRules.For(profileRoot) : null);
         world.LiveLotValuationProvider ??= () => world.SavedSimulationState is { } s ? (s.Field0xA0, s.Field0xA4) : (0, 0);
         if (activeFamily is not null)
             world.NeighborInteractionManagerTypeKeys.AddRange(activeFamily.Members.Select(guid => unchecked((int)guid)));
@@ -288,7 +288,7 @@ internal sealed record WorldBootstrap(
         world.GlobalPerson.LotUpkeepMatchWord22 = familyNumber ?? 0;
     }
 
-    internal static void WireNeighborhoodDelegates(SimulationWorld world, Func<IffFile?> getNeighborhood)
+    internal static void WireNeighborhoodDelegates(SimulationWorld world, Func<IffFile?> getNeighborhood, TownRules? townRules = null)
     {
         world.TryLookupFamilyValuation = (short familyNumber, out int houseNumber, out int budget, out int value) =>
         {
@@ -342,6 +342,7 @@ internal sealed record WorldBootstrap(
         world.OccupiedVacationHousesProvider = () =>
         {
             var occupied = new HashSet<int>();
+            if (townRules is not null) occupied.UnionWith(townRules.BusyVacationLots);
             var fb = world.FamilyBudget as FamilyBudget;
             var nf = world.NeighborhoodFamilies as NeighborhoodFamilies;
             if (fb?.ActiveFamily is { } active && active.Field0x13C is >= 40 and <= 48)
