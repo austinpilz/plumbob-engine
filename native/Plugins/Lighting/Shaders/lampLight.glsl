@@ -51,9 +51,16 @@ void addLamp(int index, vec2 pixel, vec3 hereSurf, vec3 snowOffset, vec3 pLamp, 
 #ifdef LAMP_KEPT_PASS
     float open = kept;
     if (kept > 0.004) {
-        float sims = lampSimVis(hereSurf, snowOffset, lampLot, onFlatFloor, isVertical, nUp, clearN, s.isFire, onDynamicSim);
+        float sims = lampSimVis(index, 1.0, hereSurf, snowOffset, lampLot, onFlatFloor, isVertical, nUp, clearN, s.isFire, onDynamicSim);
         if (sims < 1.0) open = min(kept, sims * side);
     }
+#elif defined(LAMP_ATLAS_PASS)
+    float power = contrib * ambient.lamp.z;
+    if (s.isFire) {
+        float gain = ambient.lamp.z * mix(2.35, 1.15, smoothstep(0.35, 1.35, ambient.lamp.z));
+        power = peakFirePower(s.distance, abs(s.lamp.w) * side, gain);
+    }
+    float open = side * lampSimVis(index, power, hereSurf, snowOffset, lampLot, onFlatFloor, isVertical, nUp, clearN, s.isFire, onDynamicSim);
 #else
     float open = side * lampMarch(hereSurf, snowOffset, lampLot, onFlatFloor, isVertical, nUp, clearN, s.isFire, onDynamicSim);
 #endif
@@ -83,7 +90,7 @@ void addRest(vec4 rest, int first, vec2 pixel, vec3 hereSurf, vec3 snowOffset, v
         maxNearBulb = max(maxNearBulb, s.nearBulb * clamp(abs(s.lamp.w) * s.falloff * fade, 0.0, 1.0));
         float weight = s.raw * fade;
         vec3 lampLot = ambient.sunLot.w > 0.0 ? lotPoint(s.lamp.xy, s.lamp.z, false, ambient.frame.xy) : vec3(0.0);
-        float sims = lampSimVis(hereSurf, snowOffset, lampLot, onFlatFloor, isVertical, nUp, clearN, s.isFire, onDynamicSim);
+        float sims = lampSimVis(index, 1.0, hereSurf, snowOffset, lampLot, onFlatFloor, isVertical, nUp, clearN, s.isFire, onDynamicSim);
         vec4 part = vec4(lampTint(s) * (weight * sims), weight);
         if (s.isFire) fireSum += part;
         else lampSum += part;

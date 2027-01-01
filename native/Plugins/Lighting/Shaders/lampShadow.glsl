@@ -245,7 +245,9 @@ int lampSampleMode(vec3 q, vec3 lampLot, bool isFire) {
     return q.z > lampLot.z - 0.50 ? 0 : 2;
 }
 
-#ifndef LAMP_KEPT_PASS
+#if defined(LAMP_ATLAS_PASS)
+#include "lampVisibility.glsl"
+#elif !defined(LAMP_KEPT_PASS)
 float lampMarch(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, float isVertical, float nUp, vec2 horizN, bool isFire, float onSim) {
     vec3 origin = here + vec3(horizN * (0.16 * isVertical), 0.0);
     vec3 toReceiver = origin - lampLot;
@@ -432,17 +434,12 @@ float lampMarch(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, flo
 }
 #endif
 
-#ifdef LAMP_LIGHT_PASS
-// The Sim half of lampMarch, for lamps whose walls and furniture are already known.
-float lampSimVis(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, float isVertical, float nUp, vec2 horizN, bool isFire, float onSim) {
-    if (ambient.shadowView.w <= 0.5 || ambient.dynShadowBounds.x > ambient.dynShadowBounds.z) return 1.0;
+#if defined(LAMP_KEPT_PASS) || defined(LAMP_ATLAS_PASS)
+float lampSimVis(int index, float power, vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, float isVertical, float nUp, vec2 horizN, bool isFire, float onSim) {
     vec3 origin = here + vec3(horizN * (0.16 * isVertical), 0.0);
     float wScale = max(ambient.shadowView.z, 0.5);
-    vec2 wpA = ambient.shadowView.xy + sceneOf(lampLot) * ambient.shadowView.z;
-    vec2 wpB = ambient.shadowView.xy + sceneOf(origin) * ambient.shadowView.z;
-    float padS = 2.6 * wScale + 4.0;
-    if (any(lessThan(max(wpA, wpB) + padS, ambient.dynShadowBounds.xy)) || any(greaterThan(min(wpA, wpB) - padS, ambient.dynShadowBounds.zw))) return 1.0;
-
+    vec2 wpA = ambient.shadowView.xy + ambient.lamps[index].xy * ambient.shadowView.z;
+    vec2 wpB = ambient.shadowView.xy + sceneOf(origin - snowOffset) * ambient.shadowView.z;
     vec3 toReceiver = origin - lampLot;
     float dist3D = length(toReceiver);
     float horizTop = smoothstep(0.75, 0.92, nUp) * step(origin.z + 0.20, lampLot.z);
@@ -455,12 +452,28 @@ float lampSimVis(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, fl
     vec3 outDir = toReceiver / dist3D;
     vec3 simRay = (toReceiver - snowOffset) / dist3D;
     vec2 wSize = vec2(textureSize(worldDepthMap, 0));
+    float lit = 1.0;
+#ifdef LAMP_ATLAS_PASS
+    lit = lampVisibility(ambient.lampSlots[index >> 2][index & 3], outDir, rEnd, isFire);
+    if (power * lit <= 0.001 || !crossesCaster(wpA, wpB, wSize)) return lit;
+#else
+    float padS = 2.6 * wScale + 4.0;
+    if (any(lessThan(max(wpA, wpB) + padS, ambient.dynShadowBounds.xy)) || any(greaterThan(min(wpA, wpB) - padS, ambient.dynShadowBounds.zw))) return lit;
+#endif
+    if (ambient.shadowView.w <= 0.5 || ambient.dynShadowBounds.x > ambient.dynShadowBounds.z) return lit;
     vec2 rayProj = vec2(32.0 * (outDir.x - outDir.y), 16.0 * (outDir.x + outDir.y) - 40.0 * outDir.z);
     float projLen = length(rayProj);
     vec2 rayDirPx = projLen > 1e-3 ? rayProj / projLen : vec2(1.0, 0.0);
     vec2 rayPerp = vec2(-rayDirPx.y, rayDirPx.x);
+#ifdef LAMP_ATLAS_PASS
+    float maxSteps = ambient.extent.w > 2.5 ? 18.0 : 24.0;
+    float steps = min(maxSteps, mix(8.0, 24.0, smoothstep(0.012, 0.105, power * lit)));
+    float drBase = (64.8 / steps) / max(projLen * wScale, 20.0);
+#else
+    float steps = float(LAMP_MARCH_STEPS);
     float drBase = clamp(1.50 / max(projLen, 20.0), 0.052, 0.072);
-    float farAccel = max(0.0, (rEnd - rStart - float(LAMP_MARCH_STEPS) * drBase) / (0.5 * float(LAMP_MARCH_STEPS * (LAMP_MARCH_STEPS - 1))));
+#endif
+    float farAccel = max(0.0, (rEnd - rStart - steps * drBase) / (0.5 * steps * (steps - 1.0)));
     vec2 gridSize = vec2(textureSize(heightMap, 0));
     vec2 lanes = vec2(1.0);
     float r = rStart;
@@ -484,6 +497,6 @@ float lampSimVis(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, fl
         stepSimCone2(lampLot + simRay * rMid, simRay * stepLen, 0.18, radius, rayPerp, fade * guard, wSize, lanes);
         if (max(lanes.x, lanes.y) <= 0.008) return 0.0;
     }
-    return 0.5 * (lanes.x + lanes.y);
+    return min(lit, 0.5 * (lanes.x + lanes.y));
 }
 #endif

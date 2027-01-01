@@ -23,12 +23,16 @@ LampShade shadeLamp(int index, vec3 pLamp, vec3 lampNormal, bool steady) {
     s.flicker01 = 0.5;
     if (s.isFire) {
         if (!steady) {
+#ifdef LAMP_ATLAS_PASS
+            s.flicker01 = ambient.flicker[index >> 2][index & 3];
+#else
             float tFire = ambient.weather.z;
             float phase = dot(s.lamp.xy, vec2(0.037, 0.053));
             float wave = 0.50 * sin(tFire * 5.7 + phase)
                        + 0.32 * sin(tFire * 11.3 + phase * 1.7 + 1.1)
                        + 0.18 * sin(tFire * 19.1 + phase * 2.3 + 2.4);
             s.flicker01 = clamp(0.5 + 0.5 * wave, 0.0, 1.0);
+#endif
         }
         s.strength *= 0.84 + 0.30 * s.flicker01;
     }

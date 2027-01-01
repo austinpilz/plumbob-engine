@@ -2948,11 +2948,10 @@ public sealed partial class LotRenderer
                 LotScene.Mesh m = allSceneMeshes[mi];
                 if (m.Indicator == true || IsTranslucentAvatarMesh(m))
                     continue;
-                int dynIdx = mi - _staticMeshCount;
-                ulong vh = (uint)dynIdx < (uint)_dynamicMeshHashes.Count ? _dynamicMeshHashes[dynIdx] : 1UL;
+                ulong revision = mi < _meshSlices.Count ? _meshSlices[mi]?.Revision ?? 0 : 0;
                 Vector4 mb = _meshBounds[mi];
                 if (mb.X <= mb.Z)
-                    _currPluginDynMeshes.Add(new RenderedDynMesh(m.ObjectID, vh, mb));
+                    _currPluginDynMeshes.Add(new RenderedDynMesh(m.ObjectID, revision, mb));
             }
         }
 
@@ -3035,7 +3034,7 @@ public sealed partial class LotRenderer
                     {
                         var om = _lastPluginDynMeshes[i];
                         var cm = _currPluginDynMeshes[i];
-                        if (om.VertHash != cm.VertHash || om.Bounds != cm.Bounds)
+                        if (om.Revision != cm.Revision || om.Bounds != cm.Bounds)
                         {
                             boxes.Add(new Vector4(
                                 MathF.Min(om.Bounds.X, cm.Bounds.X),
