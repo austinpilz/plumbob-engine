@@ -72,22 +72,29 @@ public sealed class DiscordPresenceTests : IDisposable
         Assert.Equal(expected, DiscordPresence.ParseApplicationId(text));
 
     [Fact]
-    public void SharingRequiresOptInAndRemembersBothChoices()
+    public void DefaultsToGameOnlyAndPreservesSavedChoices()
     {
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            Assert.False(PlayOptions.Read(root.FullName).DiscordPresence);
+            var fresh = PlayOptions.Read(root.FullName);
+            Assert.True(fresh.DiscordPresence);
+            Assert.False(fresh.DiscordGameplayDetails);
             var path = Path.Combine(root.CreateSubdirectory("Settings").FullName, "options.json");
             File.WriteAllText(path, """{"schemaVersion":2,"freeWill":false}""");
-            var option = OriginalOptionsPanelOverlay.PlayOption.DiscordPresence;
             var loaded = PlayOptions.Read(root.FullName);
-            Assert.False(option.Value(loaded));
-            File.WriteAllText(path, JsonSerializer.Serialize(option.Toggled(loaded)));
-            var enabled = PlayOptions.Read(root.FullName);
-            Assert.True(option.Value(enabled));
-            File.WriteAllText(path, JsonSerializer.Serialize(option.Toggled(enabled)));
-            Assert.False(option.Value(PlayOptions.Read(root.FullName)));
+            Assert.True(loaded.DiscordPresence);
+            Assert.False(loaded.DiscordGameplayDetails);
+
+            var details = OriginalOptionsPanelOverlay.PlayOption.DiscordGameplayDetails;
+            var master = OriginalOptionsPanelOverlay.PlayOption.DiscordPresence;
+            File.WriteAllText(path, JsonSerializer.Serialize(details.Toggled(loaded)));
+            var sharing = PlayOptions.Read(root.FullName);
+            Assert.True(sharing.DiscordGameplayDetails);
+            File.WriteAllText(path, JsonSerializer.Serialize(master.Toggled(sharing)));
+            var disabled = PlayOptions.Read(root.FullName);
+            Assert.False(disabled.DiscordPresence);
+            Assert.False(master.Toggled(disabled).DiscordGameplayDetails);
         }
         finally { root.Delete(true); }
     }
@@ -98,6 +105,15 @@ public sealed class DiscordPresenceTests : IDisposable
         var pipe = new FakeDiscord();
         using (var presence = new DiscordPresence("123456789012345678", pipe))
         {
+            void CheckGameOnly()
+            {
+                presence.Show(DiscordActivity.GameOnly);
+                var game = pipe.NextActivity();
+                foreach (var key in new[] { "details", "state", "timestamps" })
+                    Assert.False(game.TryGetProperty(key, out var value) && value.ValueKind != JsonValueKind.Null);
+            }
+
+            CheckGameOnly();
             presence.Show(DiscordActivity.Map("Pleasantville"));
             var map = pipe.NextActivity();
             Assert.Equal("Viewing Pleasantville", map.GetProperty("details").GetString());
@@ -110,6 +126,7 @@ public sealed class DiscordPresenceTests : IDisposable
             Assert.Equal("The Goth family", lot.GetProperty("details").GetString());
             Assert.Equal("Pleasantville", lot.GetProperty("state").GetString());
             Assert.Equal(2, lot.GetProperty("status_display_type").GetInt32());
+            CheckGameOnly();
         }
         Assert.True(pipe.Closed.Wait(TimeSpan.FromSeconds(10)));
         Assert.Contains("\"client_id\":\"123456789012345678\"", pipe.Handshake);

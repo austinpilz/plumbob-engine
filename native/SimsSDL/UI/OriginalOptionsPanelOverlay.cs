@@ -81,7 +81,10 @@ public sealed partial class OriginalOptionsPanelOverlay
         public bool ExportHTML { get; set; } = false;
 
         [JsonPropertyName("discordPresence")]
-        public bool DiscordPresence { get; set; }
+        public bool DiscordPresence { get; set; } = true;
+
+        [JsonPropertyName("discordGameplayDetails")]
+        public bool DiscordGameplayDetails { get; set; }
 
         [JsonPropertyName("sharpText")]
         public bool SharpText { get; set; } = true;
@@ -192,7 +195,8 @@ public sealed partial class OriginalOptionsPanelOverlay
         SmoothEdges,
         NeighborLots,
         WeekendHolidays,
-        DiscordPresence
+        DiscordPresence,
+        DiscordGameplayDetails
     }
 
     private abstract record PopupTopic
@@ -626,7 +630,7 @@ public sealed partial class OriginalOptionsPanelOverlay
             ? _strings.OptionString(option.StringIndex(), option.FallbackLabel())
             : option.FallbackLabel();
         static double PlayWidth(PlayOption option) =>
-            option == PlayOption.WeekendHolidays ? 145 : option == PlayOption.DiscordPresence ? 220 : (option.IsColumnA() ? ResetTutorialX - SecondPlayColumnX : SecondPlayColumnX - FirstPlayColumnX) - PlayLabelInset - 2;
+            option == PlayOption.WeekendHolidays ? 145 : option is PlayOption.DiscordPresence or PlayOption.DiscordGameplayDetails ? 220 : (option.IsColumnA() ? ResetTutorialX - SecondPlayColumnX : SecondPlayColumnX - FirstPlayColumnX) - PlayLabelInset - 2;
         var playFont = AllPlayOptions.Any(o => o.Page() == Page.Play && o != PlayOption.WeekendHolidays && _labelFont.TextWidth(UiText.T(Caption(o))) + 6 > PlayWidth(o))
             ? _levelFont : _labelFont;
         foreach (var option in AllPlayOptions)
@@ -652,9 +656,15 @@ public sealed partial class OriginalOptionsPanelOverlay
             }
             else if (option == PlayOption.DiscordPresence)
             {
-                const string discordBody = "Shows your neighborhood and family names on your Discord profile while you play. Other people can see them. Needs the Discord app on this computer.";
+                const string discordBody = "Shows that you’re playing Plumbob Engine on your Discord profile. Requires the Discord app on this computer.";
                 _playAbout[option] = discordBody;
                 _slidePopups[topic] = MakePopupText(topic, "About Discord", discordBody, option.PopupAsset());
+            }
+            else if (option == PlayOption.DiscordGameplayDetails)
+            {
+                const string body = "Anyone who can see your Discord activity can also see what you’re doing and the names of your neighborhood and family.";
+                _playAbout[option] = body;
+                _slidePopups[topic] = MakePopupText(topic, "Share Gameplay Details", body, option.PopupAsset());
             }
             else if (option == PlayOption.SharpText)
             {
@@ -1022,6 +1032,7 @@ public sealed partial class OriginalOptionsPanelOverlay
         {
             return false;
         }
+        if (option == PlayOption.DiscordGameplayDetails && !_playOptions.DiscordPresence) return false;
         if (option == PlayOption.SmoothEdges && !_playOptions.AntiAlias)
         {
             return false;
@@ -1616,7 +1627,7 @@ public sealed partial class OriginalOptionsPanelOverlay
             return option switch
             {
                 PlayOption.WeekendHolidays => HouseholdPage,
-                PlayOption.DiscordPresence => DiscordPage,
+                PlayOption.DiscordPresence or PlayOption.DiscordGameplayDetails => DiscordPage,
                 _ => PlaySubpage == 0,
             };
         return false;
@@ -1624,11 +1635,13 @@ public sealed partial class OriginalOptionsPanelOverlay
 
     private (double BoxX, double LabelX, double BoxY, double LabelY, double BoxSize) BuiltinOptionPlacement(PlayOption option)
     {
-        if (option is PlayOption.WeekendHolidays or PlayOption.DiscordPresence)
+        if (option is PlayOption.WeekendHolidays or PlayOption.DiscordPresence or PlayOption.DiscordGameplayDetails)
         {
             var size = _playLabels[option].Size;
-            var left = Math.Floor(405 - (size.Width + PlayLabelInset) / 2);
-            double top = option == PlayOption.WeekendHolidays ? 72 : 47;
+            double width = option == PlayOption.WeekendHolidays ? size.Width :
+                Math.Max(_playLabels[PlayOption.DiscordPresence].Size.Width, _playLabels[PlayOption.DiscordGameplayDetails].Size.Width);
+            var left = Math.Floor(405 - (width + PlayLabelInset) / 2);
+            double top = option switch { PlayOption.WeekendHolidays => 72, PlayOption.DiscordPresence => 35, _ => 59 };
             return (left, left + PlayLabelInset, top, top + Math.Floor((18 - size.Height) / 2), 18);
         }
         if (option.Page() == Page.Graphics)
@@ -2372,7 +2385,7 @@ public static class OriginalOptionsPanelOverlayExtensions
     public static bool IsImplemented(this OriginalOptionsPanelOverlay.DetailSetting _) => true;
 
     public static OriginalOptionsPanelOverlay.Page Page(this OriginalOptionsPanelOverlay.PlayOption option) =>
-        (int)option < 8 || option is OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays or OriginalOptionsPanelOverlay.PlayOption.DiscordPresence ? OriginalOptionsPanelOverlay.Page.Play : OriginalOptionsPanelOverlay.Page.Graphics;
+        (int)option < 8 || option is OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays or OriginalOptionsPanelOverlay.PlayOption.DiscordPresence or OriginalOptionsPanelOverlay.PlayOption.DiscordGameplayDetails ? OriginalOptionsPanelOverlay.Page.Play : OriginalOptionsPanelOverlay.Page.Graphics;
 
     public static int GraphicsBuiltinSubpage(this OriginalOptionsPanelOverlay.PlayOption option) => option switch
     {
@@ -2422,7 +2435,7 @@ public static class OriginalOptionsPanelOverlayExtensions
         14 => -1,
         16 => -1,
         15 => -1,
-        17 => -1,
+        17 or 18 => -1,
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, null)
     };
 
@@ -2446,6 +2459,7 @@ public static class OriginalOptionsPanelOverlayExtensions
         16 => "Weekend Holidays",
         15 => "Neighbor Lots",
         17 => "Show on Discord",
+        18 => "Share Gameplay Details",
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, null)
     };
 
@@ -2468,7 +2482,7 @@ public static class OriginalOptionsPanelOverlayExtensions
         OriginalOptionsPanelOverlay.PlayOption.SmoothEdges => "UIGraphics/CPanel/PopupOptAntiAlias.bmp",
         OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays => "UIGraphics/CPanel/PopupOptFreeWill.bmp",
         OriginalOptionsPanelOverlay.PlayOption.NeighborLots => "UIGraphics/CPanel/PopupOptTransUI.bmp",
-        OriginalOptionsPanelOverlay.PlayOption.DiscordPresence => "UIGraphics/CPanel/PopupOptTransUI.bmp",
+        OriginalOptionsPanelOverlay.PlayOption.DiscordPresence or OriginalOptionsPanelOverlay.PlayOption.DiscordGameplayDetails => "UIGraphics/CPanel/PopupOptTransUI.bmp",
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, null)
     };
 
@@ -2496,6 +2510,7 @@ public static class OriginalOptionsPanelOverlayExtensions
         OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays => options.WeekendHolidays == true,
         OriginalOptionsPanelOverlay.PlayOption.NeighborLots => options.NeighborLots,
         OriginalOptionsPanelOverlay.PlayOption.DiscordPresence => options.DiscordPresence,
+        OriginalOptionsPanelOverlay.PlayOption.DiscordGameplayDetails => options.DiscordPresence && options.DiscordGameplayDetails,
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, null)
     };
 
@@ -2559,6 +2574,10 @@ public static class OriginalOptionsPanelOverlayExtensions
                 break;
             case OriginalOptionsPanelOverlay.PlayOption.DiscordPresence:
                 copy.DiscordPresence = !copy.DiscordPresence;
+                copy.DiscordGameplayDetails = false;
+                break;
+            case OriginalOptionsPanelOverlay.PlayOption.DiscordGameplayDetails:
+                copy.DiscordGameplayDetails = copy.DiscordPresence && !copy.DiscordGameplayDetails;
                 break;
         }
         return copy;
