@@ -23,11 +23,14 @@ internal sealed partial class LiveController
 
     private (int Id, HashSet<int> Parts)? _finishTarget;
 
+    private EditableLotObject? RecolourTarget(int id) =>
+        !_simIDs.Contains(id) && HandToolObject(id) is { Movable: true, CatalogCategory: null or 8 or 9 } obj
+            ? obj : null;
+
     private void UpdateFinishPreview()
     {
         if (!Ui.Recolour.Active || Pointer is not { } point || !CanRecolour || !PointsAtLot(point) ||
-            Renderer.ObjectAt(Simd(point), SimdCanvas) is not { } id || _simIDs.Contains(id) ||
-            HandToolObject(id) is not { Movable: true, CatalogCategory: null } obj ||
+            Renderer.ObjectAt(Simd(point), SimdCanvas) is not { } id || RecolourTarget(id) is not { } obj ||
             Renderer.RecolourSample(Simd(point), SimdCanvas, id) is not { } sample ||
             Renderer.SampleMaterial(sample.File, sample.Pixel) is not { } slot)
         {
@@ -55,8 +58,7 @@ internal sealed partial class LiveController
         if (!Ui.Recolour.Active) return false;
         if (RecolourOverlay.Tray(LogicalCanvas).Contains(local)) return true;
         if (!PointsAtLot(point)) return false;
-        if (Renderer.ObjectAt(Simd(point), SimdCanvas) is { } id &&
-            !_simIDs.Contains(id) && HandToolObject(id) is { Movable: true, CatalogCategory: null })
+        if (Renderer.ObjectAt(Simd(point), SimdCanvas) is { } id && RecolourTarget(id) is not null)
         {
             _paintTarget = id;
             PrimaryGesture = true;

@@ -51,6 +51,7 @@ public sealed class OriginalOutfitPickerOverlay
     private readonly Dictionary<Control, OriginalGameplayOverlay.Image> _pressedLabels;
     private readonly Dictionary<Control, string> _labelStrings;
 
+    internal OriginalHouseholdCreationOverlay? Wardrobe { get; set; }
     public string Token { get; }
     public bool Pet { get; }
     public IReadOnlyList<string> Names { get; }

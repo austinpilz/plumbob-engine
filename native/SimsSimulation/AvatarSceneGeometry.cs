@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Globalization;
 using System.Numerics;
@@ -293,6 +294,9 @@ internal sealed partial class AvatarSceneGeometry
     private readonly CharacterSearchPath skins;
     private readonly CharacterSearchPath textures;
     private readonly Dictionary<string, AppearanceSource> appearances = new(StringComparer.OrdinalIgnoreCase);
+    private readonly string[] categoryAppearanceNames;
+    private readonly string[] categoryTextureStems;
+    private readonly ConcurrentDictionary<(char Category, string AvatarType, string Skin), string?> categorySuits = new();
     private readonly Dictionary<string, Mesh> meshes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(CharacterSearchPath Path, string Name), Mesh> meshesByName = [];
     private readonly Dictionary<string, TextureSource> textureCache = new(StringComparer.OrdinalIgnoreCase);
@@ -357,6 +361,11 @@ internal sealed partial class AvatarSceneGeometry
                 appearances.TryAdd(appearance.Name, new AppearanceSource(appearance, parsed.File, parsed.Data, parsed.Path));
             }
         }
+        categoryAppearanceNames = appearances.Keys
+            .Where(static name => name.Length >= 5 && char.IsDigit(name[1]) && char.IsDigit(name[2]) && char.IsDigit(name[3]))
+            .Select(static name => name.ToLowerInvariant()).ToArray();
+        categoryTextureStems = textures.Files
+            .Select(static file => Path.GetFileNameWithoutExtension(file.Name).ToLowerInvariant()).ToArray();
         var seenSignatures = new HashSet<string>(StringComparer.Ordinal);
         foreach (var skeleton in skeletons)
         {
@@ -1306,22 +1315,24 @@ internal sealed partial class AvatarSceneGeometry
         if (separator >= 0) avatarType = avatarType[..separator];
         var skin = StripComment(values[14]).ToLowerInvariant();
         if (avatarType.Length == 0 || skin.Length == 0) return null;
-        var texturesByPrefix = textures.Files.Select(file => Path.GetFileNameWithoutExtension(file.Name).ToLowerInvariant()).ToArray();
+        return categorySuits.GetOrAdd((category, avatarType, skin),
+            static (key, geometry) => geometry.FindCategorySuit(key.Category, key.AvatarType, key.Skin), this);
+    }
 
-        foreach (var name in appearances.Keys)
+    private string? FindCategorySuit(char category, string avatarType, string skin)
+    {
+        foreach (var candidate in categoryAppearanceNames)
         {
-            var candidate = name.ToLowerInvariant();
-            if (candidate.Length < 5 || candidate[0] != category ||
-                !char.IsDigit(candidate[1]) || !char.IsDigit(candidate[2]) || !char.IsDigit(candidate[3])) continue;
-            var underscore = candidate.IndexOf('_');
-            var candidateType = candidate[4..(underscore < 0 ? candidate.Length : underscore)];
+            if (candidate[0] != category) continue;
+            var idEnd = candidate.IndexOf('_');
+            if (idEnd is >= 0 and < 4) continue;
+            if (idEnd < 0) idEnd = candidate.Length;
+            var candidateType = candidate.AsSpan(4, idEnd - 4);
             if (candidateType.EndsWith("lgt", StringComparison.Ordinal) || candidateType.EndsWith("med", StringComparison.Ordinal) ||
                 candidateType.EndsWith("drk", StringComparison.Ordinal)) candidateType = candidateType[..^3];
-            if (!candidateType.Equals(avatarType, StringComparison.Ordinal)) continue;
-            var idEnd = candidate.IndexOf('_');
-            if (idEnd < 0) idEnd = candidate.Length;
+            if (!candidateType.SequenceEqual(avatarType)) continue;
             var prefix = candidate[..idEnd] + skin;
-            var texture = texturesByPrefix.FirstOrDefault(item => item.StartsWith(prefix, StringComparison.Ordinal));
+            var texture = Array.Find(categoryTextureStems, item => item.StartsWith(prefix, StringComparison.Ordinal));
             if (texture is not null) return $"{candidate},BODY={texture}";
         }
         return null;
@@ -1346,17 +1357,14 @@ internal sealed partial class AvatarSceneGeometry
         var prefix = child ? (female ? "fc" : "mc") : (female ? "fa" : "ma");
         var skin = values is { Count: > 14 } ? values[14].Split(';')[0].Trim().ToLowerInvariant() : "lgt";
         if (skin.Length == 0) skin = "lgt";
-        var texturesByPrefix = textures.Files.Select(file => Path.GetFileNameWithoutExtension(file.Name).ToLowerInvariant()).ToArray();
-        foreach (var name in appearances.Keys)
+        foreach (var candidate in categoryAppearanceNames)
         {
-            var candidate = name.ToLowerInvariant();
-            if (candidate.Length < 6 || candidate[0] != lowerCategory ||
-                !char.IsDigit(candidate[1]) || !char.IsDigit(candidate[2]) || !char.IsDigit(candidate[3])) continue;
-            if (!candidate[4..].StartsWith(prefix, StringComparison.Ordinal)) continue;
+            if (candidate[0] != lowerCategory || !candidate.AsSpan(4).StartsWith(prefix, StringComparison.Ordinal)) continue;
             var idEnd = candidate.IndexOf('_');
             var baseId = idEnd < 0 ? candidate : candidate[..idEnd];
-            var texture = texturesByPrefix.FirstOrDefault(item => item.StartsWith(baseId + skin, StringComparison.Ordinal))
-                ?? texturesByPrefix.FirstOrDefault(item => item.StartsWith(baseId, StringComparison.Ordinal));
+            var skinPrefix = baseId + skin;
+            var texture = Array.Find(categoryTextureStems, item => item.StartsWith(skinPrefix, StringComparison.Ordinal))
+                ?? Array.Find(categoryTextureStems, item => item.StartsWith(baseId, StringComparison.Ordinal));
             if (texture is not null) return $"{candidate},BODY={texture}";
         }
         return null;

@@ -283,13 +283,14 @@ internal sealed partial class SimulationServer
             throw new ArgumentException("Choose a colour.");
         if (!request.TryGetProperty("objectID", out var target) || !target.TryGetInt16(out short id) ||
             current.ObjectById(id) is not { } item || item is XPerson || !current.CanPickUpObject(item))
-            throw new ArgumentException("Choose a furnishing.");
+            throw new ArgumentException("Choose a movable object.");
         var members = MultiTileMembers(current, item);
         var lead = members[0];
+        const int recolourCategories = 0xff | (1 << 8) | (1 << 9);
         if (registry?.Find(ResolveCatalogSpawnGuid(lead)) is not { } entry ||
             !ObjectCatalog.TryGetEntry(entry, language, CurrentCatalogLotType(), out var product) ||
-            product is null || (product.Categories & 0xff) == 0)
-            throw new ArgumentException("Choose a Buy Mode object.");
+            product is null || (product.Categories & recolourCategories) == 0)
+            throw new ArgumentException("Choose a furnishing, door or window.");
         UInt128 colour;
         if (rgb != 0 && request.TryGetProperty("texture", out var texture) && texture.GetString() is { } file)
         {
@@ -1553,7 +1554,11 @@ internal sealed partial class SimulationServer
             lot = updated;
             lotValuationEdited = true;
             buildableLot = updated;
-            if (changed > grassChanged) current.LotTerrain = terrain;
+            if (changed > grassChanged)
+            {
+                current.LotTerrain = terrain;
+                current.LotTileFlags = EffectiveLotTiles(updated, current);
+            }
         }
         return new { applied = true, changed, charge = changed > 0 ? charge : 0, insufficientFunds = insufficient, refused, canUndo = undoStack.Count > 0, canRedo = redoStack.Count > 0, budget = budget.ReadFamilyBudget() };
     }

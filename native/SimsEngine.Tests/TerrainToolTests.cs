@@ -21,6 +21,50 @@ public sealed class TerrainToolTests
     }
 
     [Fact]
+    public void LevelingASlopeRestoresBuildingWithoutUnlockingFlatRestrictedTiles()
+    {
+        var terrainData = LotArray.CreateEmpty(64, 64, 4);
+        terrainData.Data[(10 * 64 + 10) * 4 + 1] = 1;
+        var flags = LotArray.CreateEmpty(64, 64, 1);
+        flags.Data[10 * 64 + 10] = 6;
+        flags.Data[10 * 64 + 11] = 6;
+        flags.Data[11 * 64 + 10] = 0x27;
+        var lot = new IffFile(ChunkBuilder.File(
+            ("Arry", 0, terrainData.ToChunkData(terrainData.Data)),
+            ("Arry", 8, flags.ToChunkData(flags.Data))), "lot.iff");
+        var terrain = LotTerrain.Read(lot);
+        terrain.SetHeight(10, 10, 0);
+
+        var tiles = LotTiles.Read(terrain.WriteTo(lot));
+        Assert.True(tiles.Buildable(10, 10, 1));
+        Assert.False(tiles.Buildable(10, 11, 1));
+        Assert.False(tiles.InsideLot(11, 10));
+    }
+
+    [InstalledFact]
+    public void ClearingAndLevelingTheHicksSlopeAllowsFlooring()
+    {
+        const short house = 76;
+        var game = E2E.E2EHarness.RequireGameDir(house);
+        var lot = IffFile.Open(E2E.E2EHarness.FindHouseSource(game, 1, house)!);
+        const int x = 30, y = 28;
+        var tiles = LotTiles.Read(lot);
+        var terrain = LotTerrain.Read(lot);
+        var world = new SimulationWorld();
+        var budget = new Budget(1000);
+        var catalog = FloorCatalog.Open(game);
+        Assert.True(tiles.InsideLot(x, y));
+        Assert.False(tiles.Buildable(x, y, 1));
+
+        var level = new TerrainTool(world, terrain, budget, 1, tiles);
+        Assert.True(level.Level(x, y, x + 1, y + 1, 0) > 0);
+        var leveled = terrain.WriteTo(lot);
+        var floor = new FloorTool(world, LotFloors.Read(leveled, 1), catalog, budget, terrain,
+            tiles: LotTiles.Read(leveled));
+        Assert.Equal(1, floor.Rectangle(x, y, x, y, 1));
+    }
+
+    [Fact]
     public void RaisingAVertexChargesPerUnitAndKeepsTheTilesCornersInAgreement()
     {
         var terrain = FlatTerrain();

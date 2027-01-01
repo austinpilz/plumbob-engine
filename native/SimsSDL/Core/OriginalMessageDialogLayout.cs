@@ -180,56 +180,11 @@ public static class OriginalMessageDialogLayout
             }
         }
 
-        if (text.Length > 8192)
-            throw new ContentError("Invalid bitmap font paragraph");
-
-        string normalized = text.Replace("\r\n", "\n").Replace("\r", "\n");
-        var lines = new List<WrappedLine>();
-        foreach (string paragraph in normalized.Split('\n'))
-        {
-            string line = string.Empty;
-            bool currentSide = lines.Count < sideLineLimit;
-            int currentWidth = currentSide ? clampedSide : clampedFull;
-
-            foreach (string word in paragraph.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries))
-            {
-                string candidate = line.Length == 0 ? word : $"{line} {word}";
-                if (font.TextWidth(candidate) <= currentWidth && candidate.Length <= 512)
-                {
-                    line = candidate;
-                    continue;
-                }
-
-                if (line.Length > 0)
-                {
-                    lines.Add(new WrappedLine(line, currentSide));
-                    line = string.Empty;
-                    currentSide = lines.Count < sideLineLimit;
-                    currentWidth = currentSide ? clampedSide : clampedFull;
-                }
-
-                foreach (Rune rune in word.EnumerateRunes())
-                {
-                    string ch = rune.ToString();
-                    string charCandidate = line + ch;
-                    if (line.Length > 0 && (font.TextWidth(charCandidate) > currentWidth || charCandidate.Length > 512))
-                    {
-                        lines.Add(new WrappedLine(line, currentSide));
-                        line = string.Empty;
-                        currentSide = lines.Count < sideLineLimit;
-                        currentWidth = currentSide ? clampedSide : clampedFull;
-                    }
-                    line += ch;
-                }
-            }
-
-            lines.Add(new WrappedLine(line, currentSide));
-        }
-
-        if (lines.Count > 512)
-            throw new ContentError("Bitmap font paragraph has too many lines");
-
-        return lines;
+        var lines = font.WrappedLines(text, clampedFull, clampedSide, sideLineLimit);
+        var result = new WrappedLine[lines.Count];
+        for (int i = 0; i < lines.Count; i++)
+            result[i] = new WrappedLine(lines[i], i < sideLineLimit);
+        return result;
     }
 
     public static Result Solve(Input input)

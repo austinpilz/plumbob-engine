@@ -555,6 +555,7 @@ public sealed class LiveUI
 
     public OriginalHouseholdCreationOverlay? HouseholdCreation { get; set; }
 
+    internal OriginalHouseholdCreationOverlay? AppearanceEditor => OutfitPicker?.Wardrobe ?? HouseholdCreation;
     public OriginalOutfitPickerOverlay? OutfitPicker { get; set; }
     public GenericSimsCallChooserOverlay? GenericSimsCallPicker { get; set; }
 
@@ -615,7 +616,7 @@ public sealed class LiveUI
 
     public UIDevice Device { get; }
 
-    public bool ShowsLot => !Loading && Neighborhood is null && HouseholdCreation is null;
+    public bool ShowsLot => !Loading && Neighborhood is null && AppearanceEditor is null;
     internal bool DrawsLot => ShowsLot || ReturningToNeighborhood;
 
     public static float AutomaticUIScale(int width, int height, float pixelDensity) =>
@@ -1439,16 +1440,16 @@ public sealed class LiveUI
                 return draws;
             }
 
-            if (HouseholdCreation is not null)
+            if (AppearanceEditor is { } editor)
             {
-                var hcItems = HouseholdCreation.DrawItems(size, scale, out int previewAfter);
+                var hcItems = editor.DrawItems(size, scale, out int previewAfter);
                 for (int i = 0; i < hcItems.Count; i++)
                 {
                     var item = hcItems[i];
                     draws.Add(new UIDraw(item.Image.Texture, PixelRect(item.Rect), item.UV));
                     if (i == previewAfter)
                     {
-                        var rects = HouseholdCreation.PreviewRects(size, scale);
+                        var rects = editor.PreviewRects(size, scale);
                         if (rects.Count > 0)
                         {
                             var mapped = new Dictionary<int, Vector4>(rects.Count);

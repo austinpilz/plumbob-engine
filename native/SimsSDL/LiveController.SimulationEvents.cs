@@ -44,10 +44,12 @@ internal sealed partial class LiveController
         Renderer.ClearAppearancePreview(key);
     }
 
+    private bool _queuedOutfitPreview;
+
     // Must serialize: the simulation host writes every appearancePreview to the shared cas-preview/preview.json file.
     private void SyncFamilyPortraits()
     {
-        var creation = Ui.HouseholdCreation;
+        var creation = Ui.AppearanceEditor;
         if (_wardrobePage != null && creation is not { Browsing: true })
         {
             _wardrobePage = null;
@@ -83,6 +85,15 @@ internal sealed partial class LiveController
             return;
         }
 
+        if (_queuedOutfitPreview && Ui.OutfitPicker is { } picker && creation.AppearancePreviewSelection() is { } current)
+        {
+            _queuedOutfitPreview = false;
+            _pendingHouseholdPreviewKey = 0;
+            _pendingHouseholdSelection = current;
+            _pendingHouseholdPreviewRequest = Send("outfitPreview", new Dictionary<string, object?> { ["index"] = picker.Index });
+            return;
+        }
+
         foreach (var (key, selection) in wanted)
         {
             if (_familyPortraits.TryGetValue(key, out var existing) && existing == selection)
@@ -92,8 +103,9 @@ internal sealed partial class LiveController
 
             try
             {
-                _pendingHouseholdPreviewRequest = bridge.Send(
-                    "appearancePreview",
+                _pendingHouseholdPreviewRequest = Ui.OutfitPicker != null
+                    ? bridge.Send("outfitPreview", new Dictionary<string, object?> { ["index"] = OriginalHouseholdCreationOverlay.OutfitIndex(key) })
+                    : bridge.Send("appearancePreview",
                     new Dictionary<string, object?>(StringComparer.Ordinal)
                     {
                         ["gender"] = selection.Gender,

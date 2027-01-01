@@ -67,7 +67,7 @@ The rules for visiting neighbors follow the `visit_lots` mod of [SimsModLoader](
 
 The .NET runtime includes components listed in its own [third-party notices](https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT).
 
-The Windows build of SDL is modified with `native/SDL3/d3d12-descriptor-heaps.patch`.
+The Windows build of SDL is modified with `native/SDL3/d3d12-descriptor-heaps.patch` and `native/SDL3/d3d12-present-error.patch`.
 
 ### MIT License
 

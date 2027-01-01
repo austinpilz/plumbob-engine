@@ -677,9 +677,16 @@ public sealed class RoomMap
     public bool HasOpeningBetween((int X, int Y) from, (int X, int Y) to)
     {
         if (Math.Abs(from.X - to.X) + Math.Abs(from.Y - to.Y) != 1) return false;
-        var segment = from.X == to.X ? 2u : 1u;
-        return ExpandedWallAt(Math.Max(from.X, to.X), Math.Max(from.Y, to.Y)) is { } walls &&
-            (walls.UInt32At(0) & segment) != 0 && RoomExpandedWallRecord.IsWalkThroughCategory(walls.WallCategory(segment));
+        int x = Math.Max(from.X, to.X);
+        int y = Math.Max(from.Y, to.Y);
+        if ((uint)x >= Width || (uint)y >= Height) return false;
+        int side = from.X == to.X ? 1 : 0;
+        var cell = _runtimeWallTiles[y * Width + x];
+        if ((cell.Segments & (1 << side)) == 0) return false;
+        ushort category = side == 0 ? cell.Word2 : cell.Word4;
+        if (_wallStyleOverlays.TryGetValue((x, y), out var overlays) && overlays.TryGetValue(side, out var style))
+            category = style;
+        return RoomExpandedWallRecord.IsWalkThroughCategory(category);
     }
 
     public bool BlocksRouteDirectionAt(int x, int y, int direction) =>

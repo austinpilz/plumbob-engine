@@ -1,0 +1,16 @@
+Report why a Direct3D 12 present failed.
+
+SDL 3.4.22 returns failure from a submit when IDXGISwapChain_Present fails, but sets no error,
+so the device removed reason is lost.
+
+License: zlib, as SDL. This makes the bundled SDL3.dll an altered version of SDL.
+
+--- a/src/gpu/d3d12/SDL_gpu_d3d12.c
++++ b/src/gpu/d3d12/SDL_gpu_d3d12.c
+@@ -8229,5 +8229,6 @@ static bool D3D12_INTERNAL_Submit(
+             syncInterval,
+             presentFlags);
+         if (FAILED(res)) {
++            D3D12_INTERNAL_SetError(renderer, "Failed to present!", res);
+             result = false;
+         }

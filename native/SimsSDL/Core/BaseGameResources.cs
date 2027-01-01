@@ -28,7 +28,8 @@ internal sealed class BaseGameResources(string canonicalRoot)
         var files = new FileSystemEnumerable<string>(canonicalRoot,
             static (ref FileSystemEntry entry) => entry.ToFullPath(), options)
         {
-            ShouldRecursePredicate = static (ref FileSystemEntry entry) => !entry.FileName.StartsWith("."),
+            ShouldRecursePredicate = static (ref FileSystemEntry entry) =>
+                !entry.FileName.StartsWith(".") && !File.Exists(Path.Combine(entry.ToFullPath(), "pack.json")),
             ShouldIncludePredicate = static (ref FileSystemEntry entry) =>
                 !entry.IsDirectory && !entry.FileName.StartsWith(".") && IsResource(entry.FileName)
         };

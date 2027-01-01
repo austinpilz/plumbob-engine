@@ -2,6 +2,25 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.13.3] - 2027-01-01
+
+### Build and Buy
+
+- Use the Recolor tool on doors and windows. Click a material to change it, or hold Shift and click to recolor the whole object. Undo works for both.
+- Leveling a hillside now lets you lay flooring on the cleared ground. Land outside the buildable area stays off limits.
+
+### Clothes and families
+
+- Browse clothes in a grid when changing outfits at home, shopping Downtown or picking seasonal outfits. Search, preview a look and share favorites with Create a Sim.
+- With Generations enabled, the age display now updates when you switch Sims while paused.
+
+### Fixes
+
+- Thai dialogue wraps at word boundaries without showing underscores.
+- Fixed a startup error when a pack inside the game folder was scanned twice.
+- Sims spend less time looking up winter outfits and finding routes through rooms.
+- On Windows, the log now includes more detail when Direct3D 12 fails to display a frame.
+
 ## [0.13.2] - 2027-01-01
 
 ### Lighting and performance

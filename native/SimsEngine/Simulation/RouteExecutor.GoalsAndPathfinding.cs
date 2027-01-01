@@ -1022,6 +1022,7 @@ internal static partial class RouteExecutor
         bool allowCrossRoom,
         PartitionCell[] cells,
         int cellCount,
+        int[] tileStart,
         int[] neighborStart,
         (int Id, int X, int Y)[] neighbors,
         IReadOnlySet<short>? startOverlappingObjectKeys = null,
@@ -1040,6 +1041,7 @@ internal static partial class RouteExecutor
         public bool AllowCrossRoom { get; } = allowCrossRoom;
         public PartitionCell[] Cells { get; } = cells;
         public int CellCount { get; } = cellCount;
+        public int CellAt(int x, int y) => FindPartitionCell(Cells, tileStart, Map.Width, Map.Height, x, y);
         public ReadOnlySpan<(int Id, int X, int Y)> NeighborsOf(int id) =>
             neighbors.AsSpan(neighborStart[id], neighborStart[id + 1] - neighborStart[id]);
         public IReadOnlySet<short>? StartOverlappingObjectKeys { get; } = startOverlappingObjectKeys;
@@ -1057,9 +1059,24 @@ internal static partial class RouteExecutor
         {
             ArrayPool<PartitionCell>.Shared.Return(Cells);
             ArrayPool<sbyte>.Shared.Return(PlacementCache);
+            ArrayPool<int>.Shared.Return(tileStart);
             ArrayPool<int>.Shared.Return(neighborStart);
             ArrayPool<(int Id, int X, int Y)>.Shared.Return(neighbors);
         }
+    }
+
+    private static int FindPartitionCell(PartitionCell[] cells, int[] tileStart, int width, int height, int x, int y)
+    {
+        int tileX = x >> 4;
+        int tileY = y >> 4;
+        if ((uint)tileX >= (uint)width || (uint)tileY >= (uint)height) return -1;
+        int tile = tileY * width + tileX;
+        for (int id = tileStart[tile]; id < tileStart[tile + 1]; id++)
+        {
+            var cell = cells[id];
+            if (x >= cell.MinX && x < cell.MaxX && y >= cell.MinY && y < cell.MaxY) return id;
+        }
+        return -1;
     }
 
     internal readonly record struct RouteCostRect(int MinX, int MinY, int MaxX, int MaxY, int Cost, ushort Room);
@@ -1414,9 +1431,11 @@ internal static partial class RouteExecutor
             cellCount += splitTileCells?[tileIdx] is { } list ? list.Count : 1;
         }
         var cells = ArrayPool<PartitionCell>.Shared.Rent(Math.Max(1, cellCount));
+        var tileStart = ArrayPool<int>.Shared.Rent(tileCount + 1);
         cellCount = 0;
         for (var tileIdx = 0; tileIdx < tileCount; tileIdx++)
         {
+            tileStart[tileIdx] = cellCount;
             if (!tilePresent[tileIdx]) continue;
             if (splitTileCells?[tileIdx] is { } list)
             {
@@ -1425,22 +1444,14 @@ internal static partial class RouteExecutor
             }
             else cells[cellCount++] = singleTileCells[tileIdx];
         }
+        tileStart[tileCount] = cellCount;
         ArrayPool<PartitionCell>.Shared.Return(singleTileCells);
         ArrayPool<bool>.Shared.Return(tilePresent);
 
-        var startId = -1;
-        for (var id = 0; id < cellCount; id++)
-        {
-            var cell = cells[id];
-            if (startLookupX >= cell.MinX && startLookupX < cell.MaxX &&
-                startLookupY >= cell.MinY && startLookupY < cell.MaxY)
-            {
-                startId = id;
-                break;
-            }
-        }
+        var startId = FindPartitionCell(cells, tileStart, mapWidth, mapHeight, startLookupX, startLookupY);
         if (startId < 0)
         {
+            ArrayPool<int>.Shared.Return(tileStart);
             ArrayPool<PartitionCell>.Shared.Return(cells);
             return null;
         }
@@ -1548,7 +1559,7 @@ internal static partial class RouteExecutor
         ArrayPool<int>.Shared.Return(neighborFill);
 
         return new FloorPartition(world, person, anchor, stack, map, startTile, startPointX, startPointY,
-            startRoom, startId, allowCrossRoom, cells, cellCount, neighborStart, neighbors,
+            startRoom, startId, allowCrossRoom, cells, cellCount, tileStart, neighborStart, neighbors,
             startOverlappingObjectKeys, startOverlappingBounds);
     }
 
@@ -1728,17 +1739,7 @@ internal static partial class RouteExecutor
 
         var cells = partition.Cells;
         var startId = partition.StartId;
-        var endId = -1;
-        for (var id = 0; id < partition.CellCount; id++)
-        {
-            var cell = cells[id];
-            if (destination.X >= cell.MinX && destination.X < cell.MaxX &&
-                destination.Y >= cell.MinY && destination.Y < cell.MaxY)
-            {
-                endId = id;
-                break;
-            }
-        }
+        var endId = partition.CellAt(destination.X, destination.Y);
         if (endId < 0) return false;
 
         var anchor = partition.Anchor;
