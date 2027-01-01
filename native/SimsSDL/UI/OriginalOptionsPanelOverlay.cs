@@ -1,3 +1,4 @@
+using SimulationClock = SimsEngine.Simulation.SimulationClock;
 using System.Diagnostics;
 using NeedsDecay = SimsEngine.Simulation.NeedsDecay;
 using System.Numerics;
@@ -39,6 +40,9 @@ public sealed partial class OriginalOptionsPanelOverlay
 
         [JsonPropertyName("needsDecayPercent")]
         public int NeedsDecayPercent { get; set; } = NeedsDecay.Normal;
+
+        [JsonPropertyName("dayLengthPercent")]
+        public int DayLengthPercent { get; set; } = 100;
 
         [JsonPropertyName("weekendHolidays")]
         public bool? WeekendHolidays { get; set; }
@@ -124,6 +128,12 @@ public sealed partial class OriginalOptionsPanelOverlay
                 var state = doc.RootElement.Deserialize<PlayOptionsState>();
                 bool versioned = doc.RootElement.TryGetProperty("schemaVersion", out _);
                 migrated = !versioned || state.SchemaVersion < CurrentSchemaVersion;
+                if (!doc.RootElement.TryGetProperty("dayLengthPercent", out _) &&
+                    doc.RootElement.TryGetProperty("longerDays", out var legacy) && legacy.ValueKind == JsonValueKind.True)
+                {
+                    state.DayLengthPercent = 200;
+                    migrated = true;
+                }
                 return NormalizeLoaded(state, versioned);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -146,6 +156,7 @@ public sealed partial class OriginalOptionsPanelOverlay
                 parsed.ExportHTML = false;
                 parsed.SchemaVersion = CurrentSchemaVersion;
             }
+            if (!SimulationClock.DayLengths.Contains(parsed.DayLengthPercent)) parsed.DayLengthPercent = 100;
             if (!NeedsDecay.IsValid(parsed.NeedsDecayPercent)) parsed.NeedsDecayPercent = NeedsDecay.Normal;
             if (parsed.Language is < 0 or > 20) parsed.Language = 0;
             return parsed;
@@ -185,6 +196,7 @@ public sealed partial class OriginalOptionsPanelOverlay
         public sealed record OptionTopic(PlayOption Option) : PopupTopic;
         public sealed record DetailTopic(DetailSetting Setting) : PopupTopic;
         public sealed record UIScaleTopic : PopupTopic;
+        public sealed record HouseholdTopic(string Title, string Description) : PopupTopic;
         public sealed record SoundTopic(int Index) : PopupTopic;
         public sealed record ResetTutorialTopic : PopupTopic;
         public sealed record PluginItemTopic(string PackId, string PanelId, string Key) : PopupTopic;
@@ -342,7 +354,7 @@ public sealed partial class OriginalOptionsPanelOverlay
         Page.Play => PlaySubpage switch
         {
             0 => "Gameplay",
-            1 => "Needs Decay",
+            1 => "Household",
             2 => "Language & Time",
             _ when ActivePluginSubpage is { } pp => pp.Title,
             _ => "Gameplay",
@@ -526,13 +538,13 @@ public sealed partial class OriginalOptionsPanelOverlay
         OriginalGameplayOverlay.Image MakeText(string text, SimsBitmapFont f, (byte R, byte G, byte B) color) =>
             OriginalGameplayOverlay.CreateImage(_device, f.RasterizeHiDpi(UiText.T(text), color));
 
-        List<OriginalGameplayOverlay.Image> MakeLines(string raw)
+        List<OriginalGameplayOverlay.Image> MakeLines(string raw, int width = 357)
         {
             var normalized = raw.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\r", "\n", StringComparison.Ordinal);
             var wrapped = new List<string>();
             foreach (var paragraph in normalized.Split('\n'))
             {
-                var lines = _popupBodyFont.WrappedLines(UiText.T(paragraph), 357);
+                var lines = _popupBodyFont.WrappedLines(UiText.T(paragraph), width);
                 if (lines.Count == 0)
                 {
                     wrapped.Add(string.Empty);
@@ -608,14 +620,14 @@ public sealed partial class OriginalOptionsPanelOverlay
             ? _strings.OptionString(option.StringIndex(), option.FallbackLabel())
             : option.FallbackLabel();
         static double PlayWidth(PlayOption option) =>
-            option == PlayOption.WeekendHolidays ? 220 : (option.IsColumnA() ? ResetTutorialX - SecondPlayColumnX : SecondPlayColumnX - FirstPlayColumnX) - PlayLabelInset - 2;
-        var playFont = AllPlayOptions.Any(o => o.Page() == Page.Play && _labelFont.TextWidth(UiText.T(Caption(o))) + 6 > PlayWidth(o))
+            option == PlayOption.WeekendHolidays ? 145 : (option.IsColumnA() ? ResetTutorialX - SecondPlayColumnX : SecondPlayColumnX - FirstPlayColumnX) - PlayLabelInset - 2;
+        var playFont = AllPlayOptions.Any(o => o.Page() == Page.Play && o != PlayOption.WeekendHolidays && _labelFont.TextWidth(UiText.T(Caption(o))) + 6 > PlayWidth(o))
             ? _levelFont : _labelFont;
         foreach (var option in AllPlayOptions)
         {
             var stringIndex = option.StringIndex();
             var labelStr = Caption(option);
-            var font = option.Page() == Page.Play ? playFont : _labelFont;
+            var font = option == PlayOption.WeekendHolidays ? _levelFont : option.Page() == Page.Play ? playFont : _labelFont;
             OriginalGameplayOverlay.Image Label((byte R, byte G, byte B) color)
             {
                 var image = MakeText(labelStr, font, color);
@@ -679,6 +691,12 @@ public sealed partial class OriginalOptionsPanelOverlay
         _uiScaleValueLabels.Clear();
         _uiScaleValueHoverLabels.Clear();
         _uiScaleHintLabels.Clear();
+        foreach (var help in new[] { DayLengthHelp, DecayHelp })
+            _slidePopups[help] = new SlidePopupEntry
+            {
+                Title = MakeText("About " + help.Title, _popupTitleFont, (255, 255, 255)),
+                Body = MakeLines(help.Description, HouseholdHelpWidth - 28)
+            };
         var scaleTopic = new PopupTopic.UIScaleTopic();
         _slidePopups[scaleTopic] = MakePopupText(scaleTopic, uiScalePopupTitle, uiScaleBody, "UIGraphics/CPanel/PopupOptTransUI.bmp");
 
@@ -826,40 +844,97 @@ public sealed partial class OriginalOptionsPanelOverlay
         };
     }
 
-    private bool NeedsPage => CurrentPage == Page.Play && PlaySubpage == 1;
+    private bool HouseholdPage => CurrentPage == Page.Play && PlaySubpage == 1;
 
-    private static IEnumerable<(int Percent, CGRect Rect)> DecayChoices(CGSize canvas)
+    private void DrawStepper(List<OriginalGameplayOverlay.Part> pageContent, CGRect minusRect, CGRect valRect,
+        CGRect plusRect, string label, int direction, bool enabled)
     {
-        int x = 469;
-        for (int percent = NeedsDecay.Minimum; percent <= NeedsDecay.Normal; percent += NeedsDecay.Step)
+        var well = GetRecessedWell((int)valRect.Width, (int)valRect.Height);
+        pageContent.Add(new OriginalGameplayOverlay.Part(
+            well,
+            valRect,
+            new Vector4(0f, 0f, 1f, 1f),
+            enabled ? 1f : 0.5f));
+
+        AppendArrowButton(
+            pageContent,
+            right: false,
+            minusRect,
+            hovered: direction == -1,
+            enabled: enabled);
+        AppendArrowButton(
+            pageContent,
+            right: true,
+            plusRect,
+            hovered: direction == 1,
+            enabled: enabled);
+
+        EnsurePluginChoiceLabel(label);
+        bool valHovered = direction == 2;
+        var choiceImg = valHovered
+            ? (_pluginChoiceHoverLabels.TryGetValue(label, out var chH) ? chH : _pluginChoiceLabels.GetValueOrDefault(label))
+            : _pluginChoiceLabels.GetValueOrDefault(label);
+        if (choiceImg.Size.Width > 0 && choiceImg.Size.Height > 0)
         {
-            yield return (percent, new CGRect(x, canvas.Height - 70, 74, 28));
-            x += 81;
+            pageContent.Add(new OriginalGameplayOverlay.Part(
+                choiceImg,
+                new CGRect(
+                    valRect.MinX + Math.Floor((valRect.Width - choiceImg.Size.Width) / 2.0),
+                    valRect.MinY + Math.Floor((valRect.Height - choiceImg.Size.Height) / 2.0),
+                    choiceImg.Size.Width,
+                    choiceImg.Size.Height),
+                new Vector4(0f, 0f, 1f, 1f),
+                enabled ? 1f : 0.45f));
         }
     }
 
-    private void DrawNeedsDecay(List<OriginalGameplayOverlay.Part> parts, CGSize canvas, OriginalGameplayOverlay.Image radio)
+    private const int HouseholdHelpWidth = 350;
+    private static readonly PopupTopic.HouseholdTopic DayLengthHelp = new("Day Length",
+        "Longer days slow the clock while your Sims move at their usual pace. At 2×, they have twice as much time each day.");
+    private static readonly PopupTopic.HouseholdTopic DecayHelp = new("Needs Decay",
+        "Choose how quickly your household’s needs drop over time. At 100% they drop at the usual rate. At 0% they stay steady.");
+
+    private readonly record struct HouseholdSetting(PopupTopic.HouseholdTopic Help, string Value, double X, double Y)
     {
-        int rate = PlayOptions.NeedsDecayPercent;
-        foreach (var (percent, rect) in DecayChoices(canvas))
+        public string Title => Help.Title;
+        public bool Contains(CGPoint point) => new CGRect(X, Y - 19, 150, 37).Contains(point);
+        public CGRect Previous => new(X, Y, 16, 18);
+        public CGRect Field => new(X + 18, Y, 114, 18);
+        public CGRect Next => new(X + 134, Y, 16, 18);
+        public int Hit(CGPoint point) => Previous.Contains(point) ? -1 : Next.Contains(point) ? 1 : Field.Contains(point) ? 2 : 0;
+    }
+
+    private HouseholdSetting DayLength(CGSize canvas) => new(DayLengthHelp, PlayOptions.DayLengthPercent switch
+    {
+        150 => "1.5×",
+        200 => "2×",
+        300 => "3×",
+        400 => "4×",
+        _ => "Normal"
+    }, 465, canvas.Height - 55);
+
+    private HouseholdSetting Decay(CGSize canvas) => new(DecayHelp, $"{PlayOptions.NeedsDecayPercent}%", 635, canvas.Height - 55);
+
+    private PopupTopic.HouseholdTopic? HouseholdHelpAt(CGPoint point, CGSize canvas)
+    {
+        if (!HouseholdPage) return null;
+        if (DayLength(canvas).Contains(point)) return DayLengthHelp;
+        return Decay(canvas).Contains(point) ? DecayHelp : null;
+    }
+
+    private void DrawHousehold(List<OriginalGameplayOverlay.Part> parts, CGSize canvas)
+    {
+        void Draw(HouseholdSetting setting)
         {
-            bool hover = rect.Contains(_playPointer);
-            parts.Add(ClassicUi.Toggle(radio, new CGRect(rect.X, rect.MidY - 10, 20, 20), rate == percent, hover, false));
-            string text = $"{percent}%";
-            EnsurePluginLabel(text);
-            var label = (hover || rate == percent ? _pluginItemHoverLabels : _pluginItemLabels)[text];
-            parts.Add(new(label, new CGRect(rect.X + 24, Math.Floor(rect.MidY - label.Size.Height / 2),
-                label.Size.Width, label.Size.Height)));
+            int direction = setting.Hit(_playPointer);
+            EnsurePluginLabel(setting.Title);
+            var title = (setting.Contains(_playPointer) ? _pluginItemHoverLabels : _pluginItemLabels)[setting.Title];
+            parts.Add(new(title, new CGRect(Math.Floor(setting.Field.MidX - title.Size.Width / 2),
+                setting.Y - 10 - Math.Floor(title.Size.Height / 2), title.Size.Width, title.Size.Height)));
+            DrawStepper(parts, setting.Previous, setting.Field, setting.Next, setting.Value, direction, true);
         }
-        var hint = GetUIScaleValueLabel(rate switch
-        {
-            25 => "Household needs drop at quarter speed.",
-            50 => "Household needs drop at half speed.",
-            75 => "Household needs drop 25% more slowly.",
-            _ => "Household needs drop at the original rate."
-        }, false);
-        parts.Add(new(hint, new CGRect(Math.Floor(625 - hint.Size.Width / 2),
-            canvas.Height - 24 - Math.Floor(hint.Size.Height / 2), hint.Size.Width, hint.Size.Height)));
+        Draw(DayLength(canvas));
+        Draw(Decay(canvas));
     }
 
     private void EnsurePluginLabel(string label)
@@ -1411,6 +1486,7 @@ public sealed partial class OriginalOptionsPanelOverlay
 
         PopupTopic? newTopic = null;
         if (OptionRowAt(point, canvas) is { } rowOption) newTopic = new PopupTopic.OptionTopic(rowOption);
+        else if (HouseholdHelpAt(point, canvas) is { } help) newTopic = help;
         else if (HoveredDetail is { } detail) newTopic = new PopupTopic.DetailTopic(detail);
         else if (HoveredUIScaleRow) newTopic = new PopupTopic.UIScaleTopic();
         else if (pluginHoverKey is not null && ActivePluginSubpage is { } activePlugin)
@@ -1423,7 +1499,7 @@ public sealed partial class OriginalOptionsPanelOverlay
             _popupOpenedAt ??= NowSeconds();
             _activePopupTopic = newTopic;
         }
-        else if (point.Y < canvas.Height - 100 || (Hovered is not null && Hovered != Button.ResetTutorial))
+        else if (HouseholdPage || point.Y < canvas.Height - 100 || (Hovered is not null && Hovered != Button.ResetTutorial))
         {
             _activePopupTopic = null;
             _popupOpenedAt = null;
@@ -1524,7 +1600,7 @@ public sealed partial class OriginalOptionsPanelOverlay
         if (CurrentPage == Page.Graphics)
             return option.GraphicsBuiltinSubpage() == GraphicsSubpage;
         if (CurrentPage == Page.Play)
-            return option == PlayOption.WeekendHolidays ? NeedsPage : PlaySubpage == 0;
+            return option == PlayOption.WeekendHolidays ? HouseholdPage : PlaySubpage == 0;
         return false;
     }
 
@@ -1534,7 +1610,7 @@ public sealed partial class OriginalOptionsPanelOverlay
         {
             var size = _playLabels[option].Size;
             var left = Math.Floor(405 - (size.Width + PlayLabelInset) / 2);
-            return (left, left + PlayLabelInset, 76, 76 + Math.Floor((18 - size.Height) / 2), 18);
+            return (left, left + PlayLabelInset, 72, 72 + Math.Floor((18 - size.Height) / 2), 18);
         }
         if (option.Page() == Page.Graphics)
         {
@@ -1631,6 +1707,10 @@ public sealed partial class OriginalOptionsPanelOverlay
         {
             result = optAbout;
         }
+        else if (HouseholdHelpAt(point, canvas) is { } help)
+        {
+            result = help.Description;
+        }
         else if (detail is { } d && _detailAbout.TryGetValue(d, out var detAbout))
         {
             result = detAbout;
@@ -1656,8 +1736,10 @@ public sealed partial class OriginalOptionsPanelOverlay
     {
         if (_activePopupTopic is not { } topic || !_slidePopups.TryGetValue(topic, out var entry)) return [];
         var textHeight = (int)entry.Title.Size.Height + entry.Body.Count * _popupBodyFont.LineHeight;
-        double height = Math.Max(127, textHeight + 24);
-        const double width = 540;
+        bool compact = topic is PopupTopic.HouseholdTopic;
+        double height = compact ? textHeight + 24 : Math.Max(127, textHeight + 24);
+        double width = compact ? HouseholdHelpWidth : 540;
+        double textInset = compact ? 14 : 178;
         var panelBottom = canvas.Height - 100;
         var elapsed = _playOptions.InterfaceEffects
             ? (_popupOpenedAt is { } openedAt ? NowSeconds() - openedAt : 0.25)
@@ -1692,7 +1774,7 @@ public sealed partial class OriginalOptionsPanelOverlay
         {
             parts.Add(new OriginalGameplayOverlay.Part(
                 entry.Title,
-                new CGRect(x + 178, titleY, entry.Title.Size.Width, entry.Title.Size.Height)));
+                new CGRect(x + textInset, titleY, entry.Title.Size.Width, entry.Title.Size.Height)));
         }
 
         var lineY = titleY + _popupTitleFont.LineHeight;
@@ -1702,7 +1784,7 @@ public sealed partial class OriginalOptionsPanelOverlay
             {
                 parts.Add(new OriginalGameplayOverlay.Part(
                     line,
-                    new CGRect(x + 178, lineY, line.Size.Width, line.Size.Height)));
+                    new CGRect(x + textInset, lineY, line.Size.Width, line.Size.Height)));
             }
             lineY += _popupBodyFont.LineHeight;
         }
@@ -1776,9 +1858,15 @@ public sealed partial class OriginalOptionsPanelOverlay
             result.Add(($"Next {cat} Page", right));
         }
 
-        if (NeedsPage)
-            foreach (var (percent, rect) in DecayChoices(canvas))
-                result.Add(($"Needs Decay {percent}%", rect));
+        if (HouseholdPage)
+        {
+            foreach (var setting in new[] { DayLength(canvas), Decay(canvas) })
+            {
+                result.Add(($"Previous {setting.Title}", setting.Previous));
+                result.Add(($"{setting.Title}: {setting.Value}", setting.Field));
+                result.Add(($"Next {setting.Title}", setting.Next));
+            }
+        }
         if (LanguagePage) AddLanguageControls(result, canvas);
 
         if (ActivePluginSubpage is { } activePage)
@@ -1979,7 +2067,7 @@ public sealed partial class OriginalOptionsPanelOverlay
                 Hovered == Button.ResetTutorial, disabled: !IsEnabled(Button.ResetTutorial)));
         }
 
-        if (NeedsPage) DrawNeedsDecay(pageContent, canvas, radioImg);
+        if (HouseholdPage) DrawHousehold(pageContent, canvas);
         if (LanguagePage) DrawLanguage(pageContent, canvas, checkboxImg20);
 
         if (ActivePluginSubpage is { } pluginPage)
@@ -2018,44 +2106,9 @@ public sealed partial class OriginalOptionsPanelOverlay
                             enabled ? 1f : 0.45f));
                     }
 
-                    var well = GetRecessedWell((int)valRect.Width, (int)valRect.Height);
-                    pageContent.Add(new OriginalGameplayOverlay.Part(
-                        well,
-                        valRect,
-                        new Vector4(0f, 0f, 1f, 1f),
-                        enabled ? 1f : 0.5f));
-
-                    AppendArrowButton(
-                        pageContent,
-                        right: false,
-                        minusRect,
-                        hovered: hovered && HoveredPluginStepDirection == -1,
-                        enabled: enabled);
-                    AppendArrowButton(
-                        pageContent,
-                        right: true,
-                        plusRect,
-                        hovered: hovered && HoveredPluginStepDirection == 1,
-                        enabled: enabled);
-
                     var (_, curChoice) = ActiveChoice(pluginPage, item);
-                    EnsurePluginChoiceLabel(curChoice.Label);
-                    bool valHovered = hovered && HoveredPluginStepDirection == 2;
-                    var choiceImg = valHovered
-                        ? (_pluginChoiceHoverLabels.TryGetValue(curChoice.Label, out var chH) ? chH : _pluginChoiceLabels.GetValueOrDefault(curChoice.Label))
-                        : _pluginChoiceLabels.GetValueOrDefault(curChoice.Label);
-                    if (choiceImg.Size.Width > 0 && choiceImg.Size.Height > 0)
-                    {
-                        pageContent.Add(new OriginalGameplayOverlay.Part(
-                            choiceImg,
-                            new CGRect(
-                                valRect.MinX + Math.Floor((valRect.Width - choiceImg.Size.Width) / 2.0),
-                                valRect.MinY + Math.Floor((valRect.Height - choiceImg.Size.Height) / 2.0),
-                                choiceImg.Size.Width,
-                                choiceImg.Size.Height),
-                            new Vector4(0f, 0f, 1f, 1f),
-                            enabled ? 1f : 0.45f));
-                    }
+                    DrawStepper(pageContent, minusRect, valRect, plusRect, curChoice.Label,
+                        hovered ? HoveredPluginStepDirection : 0, enabled);
                 }
                 else
                 {

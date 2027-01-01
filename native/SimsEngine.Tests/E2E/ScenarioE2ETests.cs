@@ -217,6 +217,48 @@ public sealed class ScenarioE2ETests
         return state;
     }
 
+    [Theory]
+    [InlineData(0xc192daccu, 0x9be0e2bfu)]
+    [InlineData(TelevisionModerateGuid, 0xd8bb3aa8u)]
+    [InlineData(0xfc8d548bu, 0x4ef4ea16u)]
+    public void SimWatchingTelevisionSitsOnTheFurnitureFacingIt(uint televisionGuid, uint seatGuid)
+    {
+        var game = E2EHarness.RequireGameDir(5);
+        using var profile = E2EHarness.CreateIsolatedProfile(game, 5);
+        using var server = E2EHarness.StartServer(profile, house: 5);
+        server.HandleJson("freeWill", new { enabled = false });
+        server.HandleJson("speed", new { value = 0 });
+        for (var i = 0; i < 6; i++) server.HandleJson("cheat", new { code = "rosebud" });
+        DismissBlockingDialogs(server);
+        var world = server.World!;
+        var (x, y) = FindFlatEmptyRegion(profile.UserData, 5, world, 8);
+        short Buy(uint guid, int tileX, int tileY, int direction)
+        {
+            DismissBlockingDialogs(server);
+            var bought = server.HandleJson("buyObject",
+                new { guid, x = tileX * 16 + 8, y = tileY * 16 + 8, level = 1, direction });
+            Assert.True(bought.GetProperty("ok").GetBoolean(), bought.ToString());
+            return bought.GetProperty("result").GetProperty("objectID").GetInt16();
+        }
+        var television = world.ObjectById(Buy(televisionGuid, x + 3, y + 7, 1))!;
+        Buy(seatGuid, x + 3, y + 2, 16);
+        var sim = world.WalkOrder.OfType<XPerson>().First(person => IsHousehold(person) && person[PersonData.PersonAge] >= 18);
+        foreach (var motive in new[] { 3, 5, 6, 7, 8, 9, 14, 15 }) sim.Motives[motive] = 65;
+        world.PlaceObject(sim, new ObjectPosition((x + 4) * 16 + 8, (y + 5) * 16 + 8, 1));
+        var menu = InteractionMenus.Read(world, sim, InteractionMenus.Target(world, television));
+        var choice = menu.FirstOrDefault(item => item.ActionText == "Turn On");
+        Assert.True(choice is not null, string.Join(", ", menu.Select(item => item.ActionText)));
+        Assert.True(world.EnqueueInteractionAction(sim, choice!));
+
+        DismissBlockingDialogs(server);
+        server.HandleJson("speed", new { value = 1 });
+        for (var tick = 0; tick < 1500 && sim[PersonData.Sitting] == 0; tick++) server.BatchRun(1);
+
+        Assert.True(sim[PersonData.Sitting] != 0, $"Sim stood at {sim.Position} to watch the TV at {television.Position}.");
+        var seat = world.ObjectById(sim[ObjectData.ParentId]);
+        Assert.True(seat is not null && SimulationWorld.HasFunction(seat, 0x1a));
+    }
+
     private static (int X, int Y) FindFlatEmptyRegion(string userData, short house, SimulationWorld world, int span)
     {
         var lotIff = IffFile.Open(Path.Combine(userData, "Houses", $"House{house:D2}.iff"));

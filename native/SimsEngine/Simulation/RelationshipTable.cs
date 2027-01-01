@@ -6,6 +6,8 @@ public sealed class RelationshipTable
 {
     private readonly Dictionary<short, List<int>> _entries = [];
 
+    internal IEnumerable<short> Targets => _entries.Keys;
+
     public int Count(short target) => _entries.TryGetValue(target, out var values) ? values.Count : 0;
 
     public void Resize(short target, int count)
@@ -18,6 +20,14 @@ public sealed class RelationshipTable
     public int Get(short target, int index) => Entry(target, index)[index];
 
     public void Set(short target, int index, int value) => Entry(target, index)[index] = value;
+
+    // Older saves copied person relationships, keyed by neighbor, into the table keyed by object.
+    internal void RemoveCopiesOf(RelationshipTable people)
+    {
+        foreach (var target in _entries.Keys.Where(id => people.Count(id) > 0 && Count(id) > 0 &&
+            (Count(id) > 1 || Get(id, 0) == people.Get(id, 0))).ToArray())
+            _entries.Remove(target);
+    }
 
     public bool RemoveTarget(short target) => _entries.Remove(target);
 

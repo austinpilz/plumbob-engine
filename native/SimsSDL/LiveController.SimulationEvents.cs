@@ -1299,6 +1299,12 @@ internal sealed partial class LiveController
             SimlessBuildMode = simless;
         }
 
+        if (state.JsonInt("catalogLot") is int catalogLot && Ui.Buy.SetLot((BuyCatalogLot)catalogLot)
+            && Ui.BuyMode && !Ui.Buy.PluginViewMode)
+        {
+            RequestCurrentCatalog();
+        }
+
         int stateHouse = state.JsonInt("house") ?? _currentHouse ?? 0;
         if (SimlessBuildMode)
         {

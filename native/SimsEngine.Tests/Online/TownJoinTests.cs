@@ -88,7 +88,7 @@ public class TownJoinTests
         }));
         Assert.Equal(
         [
-            "The server needs Plumbob Engine 0.11.2. You have 0.10.0.", "Missing: Hot Date", "Not on the server: Vacation",
+            $"The server needs Plumbob Engine {TownHost.EngineVersion}. You have 0.10.0.", "Missing: Hot Date", "Not on the server: Vacation",
             "Missing from Downloads: lamp.iff", "Different version in Downloads: chair.iff", "Not on the server, in Downloads: extra.iff",
         ], error.Details);
         Assert.Single(Assert.Single((await Assert.ThrowsAsync<TownJoinException>(() => world.Join("Bob", content: Game with { PackFingerprint = "zzz" }))).Details).Split("load order")[1..]);
@@ -105,6 +105,10 @@ public class TownJoinTests
         await world.Join("Alice");
         Assert.NotNull(world.Store.Content);
     }
+
+    [Fact]
+    public void TheServerIsTheSameVersionAsTheGame() =>
+        Assert.Equal(SimsSDL.Client.ClientUpdater.GetCurrentVersion().Display, TownHost.EngineVersion);
 
     [Fact]
     public async Task GuessingTheCodeGetsBlocked()
@@ -195,7 +199,7 @@ public class TownJoinTests
         Assert.False(File.Exists(Path.Combine(alice.Folder.UserData, "secret.txt")));
         Assert.Null(TownSlotsOf(alice));
 
-        static object? TownSlotsOf(TownClient client) => SimsEngine.Formats.TownSlots.Find(Local(client));
+        static object? TownSlotsOf(TownClient client) => SimsEngine.Formats.TownSlots.Find(LocalTown(client));
     }
 
     [Theory]

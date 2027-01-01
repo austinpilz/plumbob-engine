@@ -91,7 +91,7 @@ internal sealed partial class LiveController
         try
         {
             Ui.CatalogPopup.ShowPlacementError(text,
-                _poolBrush is null ? point : new CGPoint(point.X + 17, point.Y - 5));
+                _poolBrush is null && _roofBrush is null ? point : new CGPoint(point.X + 17, point.Y - 5));
         }
         catch
         {

@@ -86,7 +86,8 @@ internal sealed record CatalogSample(string Name, int Price, uint? Guid = null, 
 
     internal static IReadOnlyList<ObjectScan> SearchPacks { get; } =
         [ObjectScan.Objects, ObjectScan.LivinLarge, ObjectScan.HouseParty, ObjectScan.HotDate, ObjectScan.Vacation,
-         ObjectScan.Unleashed, ObjectScan.Superstar, ObjectScan.Spellbound, ObjectScan.Deluxe, ObjectScan.ExpansionShared];
+         ObjectScan.Unleashed, ObjectScan.Superstar, ObjectScan.Spellbound, ObjectScan.Deluxe, ObjectScan.ExpansionShared,
+         ObjectScan.Embedded];
 
     internal static string PackName(ObjectScan scan) => scan switch
     {
@@ -99,6 +100,7 @@ internal sealed record CatalogSample(string Name, int Price, uint? Guid = null, 
         ObjectScan.Superstar => "Superstar",
         ObjectScan.Spellbound => "Makin' Magic",
         ObjectScan.Deluxe => "Deluxe",
+        ObjectScan.Embedded => "Plumbob Engine",
         ObjectScan.Downloads or ObjectScan.UserObjects or ObjectScan.FanExpansion => CustomContent,
         _ => "Shared",
     };

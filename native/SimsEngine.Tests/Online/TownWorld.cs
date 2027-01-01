@@ -12,7 +12,7 @@ namespace SimsEngine.Tests.Online;
 internal sealed class TownWorld : IAsyncDisposable
 {
     internal const string Code = "PLUMBOB";
-    internal static readonly TownContent Game = new("0.11.2", ["Hot Date"], ["seasons@1"], "abc", [new("chair.iff", "11"), new("lamp.iff", "22")]);
+    internal static readonly TownContent Game = new(TownHost.EngineVersion, ["Hot Date"], ["seasons@1"], "abc", [new("chair.iff", "11"), new("lamp.iff", "22")]);
 
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("town");
     private readonly List<TownClient> clients = [];
@@ -82,7 +82,7 @@ internal sealed class TownWorld : IAsyncDisposable
             files.Where(file => file.Data is null).Select(file => Path.Combine(client.Folder.UserData, file.Path)).ToArray());
     }
 
-    internal static IffFile Local(TownClient client) => new(File.ReadAllBytes(Path.Combine(client.Folder.UserData, TownPaths.Neighborhood)), "local");
+    internal static IffFile LocalTown(TownClient client) => new(File.ReadAllBytes(Path.Combine(client.Folder.UserData, TownPaths.Neighborhood)), "local");
 
     internal static async Task Until(Func<bool> condition, string what, int seconds = 15)
     {

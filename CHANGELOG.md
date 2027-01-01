@@ -11,6 +11,87 @@ All notable changes to **Plumbob Engine** are documented in this file.
 - If your connection drops, keep playing. Your saves are sent when it comes back.
 - Run your own server on any Linux computer. It doesn’t need the game. See [Share a town](TOWN_SERVER.md).
 
+## [0.12.5] - 2026-12-31
+
+### Fixes
+
+- **Dogs no longer pee over and over.** Stray and family dogs could mistake an object they can’t reach for a favorite spot, so they kept trying without ever finishing. Homes you have already saved are fixed when you open them.
+
+## [0.12.4] - 2026-12-31
+
+### Fixes
+
+- Enhanced Lighting no longer switches itself off when you move the view across a lot where several Sims are moving at once.
+
+## [0.12.3] - 2026-12-31
+
+### Performance
+
+- **Playing is lighter on your graphics card.** The parts of the house where nothing moves are kept between frames instead of being drawn again, with or without Enhanced Lighting. Older Macs should benefit most.
+- **Enhanced Lighting is lighter and smoother.** Light and shadows take less work to draw on every computer, and jagged shadow edges are now soft. If the game still runs slowly up close, light detail can drop one step further until it recovers. The house and Sims stay sharp.
+- **Choose your own light detail.** Graphics options have a new Light Detail page, from 1 (Sharpest) to 6 (Softest). Auto suits most computers.
+- Logs now show how long the graphics card spends on each part of the picture, so sending us your log is enough to find out what slows your game down.
+
+### Fixes
+
+- Wall tops, windows and room corners no longer flicker with bright lines while you zoom with Enhanced Lighting on.
+
+## [0.12.2] - 2026-12-31
+
+### Fixes
+
+- **The paper girl goes home.** If something blocked the spot where she drops the paper, she could stay on the lot for good. She now leaves as usual.
+- **No more upside-down face on the phone.** Friends without a saved portrait, such as some Sims you meet Downtown, now show their own face when you call or invite them.
+- Star awards stay visible while a Sim carries them home, and the award message shows the whole trophy.
+- Long item descriptions in the inventory wrap into a tidy box instead of running across the screen.
+- On Windows, the updater keeps trying when a file is briefly in use. If an update still can't be installed, the game reopens on your current version and tells you why.
+
+## [0.12.1] - 2026-12-31
+
+### Performance
+
+- **Enhanced Lighting runs faster.** Shadows from the house and its furniture are kept between frames, and only moving Sims are redrawn. Large lots, houses with many lamps and older Macs should benefit most.
+- Zooming and switching lamps cause less stutter with Enhanced Lighting on.
+- Carrying, placing and moving furniture relights only the area around it.
+
+### Fixes
+
+- Fixed the Mac download being reported as damaged by macOS. You still need to choose **Open Anyway** the first time you open it.
+
+## [0.12.0] - 2026-12-31
+
+### Living
+
+- **Leftovers.** Put a group meal in the fridge before it spoils and heat up a plate later. Click the platter and choose **Put Away Leftovers**, or click the fridge and choose **Get Leftovers**.
+- **Weddings.** Couples can get engaged first and marry when they are ready. Place the **Something Borrowed Wedding Arch**, face the chairs toward it, greet your guests and choose **Host Ceremony**.
+- **Swimmable beaches.** Sims can wade in from the sand and swim offshore.
+- **Walk to work or school.** A Sim who misses the carpool or school bus can still go on foot. Click the Sim and choose **Walk to Work** or **Walk to School**.
+- **Drag the action queue.** Drag a waiting task to a new spot in the queue.
+- **Longer days.** Set **Day Length** to 1.5×, 2×, 3× or 4× under **Options → Play → Household**. The clock slows down while your Sims move at their usual pace. **Needs Decay** can now go down to 0%.
+
+### Building
+
+- **Raise and lower wall decor.** Move the pointer up or down the wall while holding a picture, lamp or other wall decoration, then click to place it.
+- Roof previews now match the roof you place. Roofs fit around upstairs rooms without poking through the walls.
+- Raising and lowering terrain is faster, and shadows keep up as you drag.
+- Leaving **Roof view** takes you back to the floor you were on.
+
+### Fixes
+
+- **Buy mode sorts by the right categories away from home.** Community lots, Downtown, Vacation Island, Studio Town and Magic Town now show their own buttons, such as Food, Shops, Outdoors and Street, as in the original game.
+- When a baby arrives, the butler tends the crib from the correct side, and family visits to the baby no longer fill the action queue.
+- Sims find a seat facing the TV before they settle for standing.
+- Fixed Sims getting stuck in stairwells and in the Studio Town recording booth.
+- Sims skip broken sinks when they wash dishes.
+- Upstairs walls stay in line when a raised building stands close to another house.
+- Swimmers no longer show through the edge of the pool.
+- Pajamas no longer poke through the covers while Sims sleep.
+- Every candle in a room gives off light, even with many lamps nearby.
+- Fixed wall lamps, pictures and other wall decorations hanging too low on the outside of a house with a foundation.
+- Fixed roads stopping short beyond corner lots.
+- Pressing **Esc** in the Newbie house ends the tutorial, as its first message promises.
+- Fixed a “Simulation Error” that could end a session on large, heavily furnished lots when the walls were cut away.
+
 ## [0.11.2] - 2026-12-30
 
 ### Create a Sim

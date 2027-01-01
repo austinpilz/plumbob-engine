@@ -1,6 +1,13 @@
+using System.Text.Json.Serialization;
+
 namespace SimsEngine.World;
 
 public readonly record struct RoofMeshVertex(float X, float Height, float Y, float U, float V);
+
+public readonly record struct RoofMeshRange(
+    [property: JsonPropertyName("first")] int First,
+    [property: JsonPropertyName("count")] int Count,
+    [property: JsonPropertyName("piece")] DrawnRoof Piece);
 
 public static class RoofCellMesh
 {

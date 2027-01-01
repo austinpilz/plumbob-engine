@@ -60,19 +60,24 @@ public static class LotRoofGrid
                 if (covered * 2 >= tiles) roofable[room] = false;
             }
         }
-        bool Roofable(ushort room) => roofable.GetValueOrDefault(room);
+        bool Enclosed(ushort room) => room != RoomMap.NoRoom && !rooms.IsOutside(room);
         var grid = new RoofGrid(LotWalls.Size * 2);
         for (var x = 0; x < LotWalls.Size; x++)
         for (var y = 0; y < LotWalls.Size; y++)
         {
             var room = rooms.RoomAt(x, y);
-            var has = room != RoomMap.NoRoom ? Roofable(room)
-                : rooms.AdjacentRoomsAtTile(x, y) is { } pair && (Roofable(pair.First) || Roofable(pair.Second));
+            var has = roofable.GetValueOrDefault(room);
+            var enclosed = Enclosed(room);
+            if (room == RoomMap.NoRoom && rooms.AdjacentRoomsAtTile(x, y) is { } pair)
+            {
+                has = roofable.GetValueOrDefault(pair.First) || roofable.GetValueOrDefault(pair.Second);
+                enclosed = Enclosed(pair.First) || Enclosed(pair.Second);
+            }
             var blocked = upperLevel <= LotGeometry.MaxSupportedStories &&
                 ((upperFloors?[x, y] ?? 0) != 0 || (upperObjects.Contains((x, y)) &&
                 localObjects[(x, y)].Any(item => item.TypeRecord?.AutonomyAlternativeTypeFlag == StairsBuildModeType)));
             for (var dy = 0; dy < 2; dy++)
-            for (var dx = 0; dx < 2; dx++) grid.Seed(y * 2 + dy, x * 2 + dx, has, blocked);
+            for (var dx = 0; dx < 2; dx++) grid.Seed(y * 2 + dy, x * 2 + dx, has, blocked, enclosed);
         }
         return grid;
     }

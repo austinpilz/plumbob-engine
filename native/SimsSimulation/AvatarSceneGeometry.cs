@@ -51,10 +51,11 @@ internal sealed partial class AvatarSceneGeometry
     internal sealed record AnimationSource(Animation Animation, AnimationCurves Curves)
     {
         public IReadOnlyList<BonePose> SampleBase(Skeleton skeleton, AvatarAnimationPlayback playback, float frame,
-            IReadOnlyList<BonePose> basis, float weight, BonePose[]? scratch = null) =>
+            IReadOnlyList<BonePose> basis, float weight, BonePose[]? scratch = null, bool blendStroke = false) =>
             playback.Clip.UseStandingBase ? basis :
                 Pose.Sample(skeleton, Animation, Curves, frame, basis, weight, playback.Loop,
-                    playback.InterpolatePose, playback.AllowUnblendedOverride, scratch);
+                    playback.InterpolatePose, playback.AllowUnblendedOverride || blendStroke, scratch,
+                    blendRootTranslation: blendStroke || playback.RouteDriven && playback.BlendArrivalStride);
     }
 
     private AnimationSource? GestureSource(AvatarAnimationClip clip) => ResolveAnimation(clip.UseStandingBase
@@ -325,6 +326,8 @@ internal sealed partial class AvatarSceneGeometry
         public Vector3? ToyPalm;
         public Vector3? Mouth;
         public CensorBounds? Censor;
+        public LastStep? Landing;
+        public SandStep LeftShoe, RightShoe;
         public (long Updates, float RootX, float RootY, float RootDirection, int Level, int ControlState) LastTickRoot;
         public (long Updates, float RootX, float RootY, float RootDirection, int Level, int ControlState) PrevTickRoot;
     }
@@ -575,21 +578,9 @@ internal sealed partial class AvatarSceneGeometry
         var pose = headMeshes != null ? Pose.BindPose(skeleton) :
             studioPose?.Invoke(skeleton) ??
             MovingPose(person, skeleton, subTickAlpha, elevation);
-        var boneMatrices = s_boneMatrixScratch;
-        if (boneMatrices is null || boneMatrices.Length < pose.Count)
-            s_boneMatrixScratch = boneMatrices = new Matrix4x4[Math.Max(pose.Count, 64)];
-        for (var b = 0; b < pose.Count; b++)
-        {
-            var bone = pose[b];
-            var matrix = Matrix4x4.CreateFromQuaternion(Pose.BoneMatrixRotation(bone.WorldRotation));
-            matrix.M41 = bone.WorldTranslation.X;
-            matrix.M42 = bone.WorldTranslation.Y;
-            matrix.M43 = bone.WorldTranslation.Z;
-            if (headMeshes == null && youth == YouthStage.Toddler)
-                matrix = Matrix4x4.CreateScale(ToddlerBoneSize(bone.Name)) * matrix;
-            boneMatrices[b] = matrix;
-        }
-
+        if (headMeshes == null && !portrait && person.BeachSwim is { Wade: true, Stage: BeachSwim.Phase.Float } shallow &&
+            pose is BonePose[] wading && person.AnimationPlayback is { } pause)
+            SkimWater(person, shallow, skeleton, wading, pause, subTickAlpha);
         var (tileX, tileY, altitude, rootDirection) = PrepareRootTransform(
             person, level, elevation, camera, headMeshes, attachmentRoot, inheritedRootDirection, subTickAlpha, updates);
         var facing = AvatarDirection.LotFacingAngle(rootDirection);
@@ -626,6 +617,24 @@ internal sealed partial class AvatarSceneGeometry
         var size = headMeshes is null ? YouthSize(youth) : Vector3.One;
         var rootTransform = Matrix4x4.CreateScale(size) * facingMatrix * Matrix4x4.CreateScale(scale / 3f) *
                            Matrix4x4.CreateTranslation(AvatarCoordinates.RootTranslation(tileX, tileY, altitude));
+        if (headMeshes == null && !portrait && studioPose == null && pose is BonePose[] stride)
+        {
+            FinishStride(person, skeleton, stride, rootTransform, rootDirection, subTickAlpha);
+        }
+        var boneMatrices = s_boneMatrixScratch;
+        if (boneMatrices is null || boneMatrices.Length < pose.Count)
+            s_boneMatrixScratch = boneMatrices = new Matrix4x4[Math.Max(pose.Count, 64)];
+        for (var b = 0; b < pose.Count; b++)
+        {
+            var bone = pose[b];
+            var matrix = Matrix4x4.CreateFromQuaternion(Pose.BoneMatrixRotation(bone.WorldRotation));
+            matrix.M41 = bone.WorldTranslation.X;
+            matrix.M42 = bone.WorldTranslation.Y;
+            matrix.M43 = bone.WorldTranslation.Z;
+            if (headMeshes == null && youth == YouthStage.Toddler)
+                matrix = Matrix4x4.CreateScale(ToddlerBoneSize(bone.Name)) * matrix;
+            boneMatrices[b] = matrix;
+        }
         Posed?.Invoke(person, skeleton, pose, rootTransform);
         var bodyStrings = ReadBodyStrings(person);
         CacheHeadSeekRegistrations(person, pose, skeletonInfo, bodyStrings, rootTransform);
@@ -712,6 +721,9 @@ internal sealed partial class AvatarSceneGeometry
         }
         if (poseOnly) return Array.Empty<Part>();
         var parts = new List<Part>();
+        bool inWater = headMeshes == null && !portrait &&
+            (person.AnimatorPoolTile || person[PersonData.IsSwimming] != 0 || person.BeachSwim?.InWater() == true);
+        float surface = inWater ? elevation(tileX, tileY) / 40f : 0;
         var hasSkates = person.InteractionAttachments.Contains(InteractionLifecycle.SkateAttachment);
         Dictionary<string, List<Vector3>>? skateFootPositions = hasSkates
             ? new Dictionary<string, List<Vector3>>(StringComparer.OrdinalIgnoreCase) { ["left"] = [], ["right"] = [] }
@@ -734,6 +746,7 @@ internal sealed partial class AvatarSceneGeometry
 
         var maternitySize = person.MaternityStage >= 2 && headMeshes is null ? MaternitySize(person, subTickAlpha) : 0f;
         if (!worldSpace && underQuilt) resolved.Clear();
+        var covers = headMeshes is null && !worldSpace && !portrait ? BedCovers(person, pose, skeletonInfo, subTickAlpha) : null;
         foreach (var (appearance, _, bindings, isExtraPart) in resolved)
         foreach (var (outfitBinding, original, texture) in bindings)
         {
@@ -764,6 +777,7 @@ internal sealed partial class AvatarSceneGeometry
             var maternity = maternitySize > 0 && skinNormals != null
                 ? skeletonMap.Maternity ??= MaternityShape(mesh, skeleton, meshLayout, meshBoneToSkeleton, skinNormals) : null;
             var vertexCount = mesh.TextureCoordinates.Count;
+            var heights = inWater ? SurfaceHeights(vertexCount) : null;
             var needHeadPose = headBindings is not null && headBindings.Contains(mesh);
             var projected = s_projectedScratch;
             if (projected is null || projected.Length < vertexCount)
@@ -840,6 +854,7 @@ internal sealed partial class AvatarSceneGeometry
                 }
                 var rootPosition = Vector3.Transform(position, rootTransform);
                 var uv = mesh.TextureCoordinates[vertexIndex];
+                if (heights != null) heights[vertexIndex] = rootPosition.Y - surface;
                 if (posed is not null)
                     posed[vertexIndex] = (rootPosition, new Vector3(cameraNormal.X, cameraNormal.Y, cameraNormal.Z), uv);
 
@@ -862,6 +877,8 @@ internal sealed partial class AvatarSceneGeometry
                         vertexDepth = camera.DepthCamera(floorPoint.X + shift, floorPoint.Y + shift, tread);
                     }
                 }
+                if (covers is { } tucked && !meshLayout.IsHeadBoneVertex[vertexIndex])
+                    vertexDepth += tucked.Depth(position);
                 projected[vertexIndex] = new Vertex(point.X, point.Y, vertexDepth,
                     uv.X, uv.Y, cameraNormal.X, cameraNormal.Y, cameraNormal.Z);
             }
@@ -916,6 +933,11 @@ internal sealed partial class AvatarSceneGeometry
                     var shift = textureShifts[output / 3];
                     vertices[output] = vertices[output] with { U = vertices[output].U + shift.X, V = vertices[output].V + shift.Y };
                 }
+            }
+            if (heights != null)
+            {
+                vertices = AboveWater(vertices, flatFaces, heights, vertexArena);
+                if (vertices.Length == 0) continue;
             }
             parts.Add(new Part(texture.Bytes, texture.Sha1Hex, texture.Encoding, texture.Width, texture.Height, vertices));
         }
@@ -996,7 +1018,8 @@ internal sealed partial class AvatarSceneGeometry
         if (headMeshes is null && heldPropGuids is { Count: > 0 })
             AddHandPropParts(person, heldPropGuids, skeletonInfo, boneMatrices, facingMatrix, rootTransform, camera, parts, vertexArena);
         if (headMeshes is null && headIndicatorKind is 1 or 2 or 3 && head is { } indicatorHead)
-            AddHeadIndicatorPart(person, headIndicatorKind, indicatorHead, facingMatrix, rootTransform, camera, parts, vertexArena, subTickAlpha);
+            AddHeadIndicatorPart(person, headIndicatorKind, indicatorHead, facingMatrix, rootTransform, camera, parts,
+                vertexArena, subTickAlpha, inWater ? surface : null);
         return parts;
 
         void AddPair((string, string) pair, int role)
@@ -1041,12 +1064,9 @@ internal sealed partial class AvatarSceneGeometry
         {
             var controlState = person.AnimatorControlState;
             var lastRoot = rootState.LastTickRoot;
-            if (lastRoot.Updates != updates)
-            {
-                if (lastRoot.Updates > 0) rootState.PrevTickRoot = lastRoot;
-                lastRoot = (updates, rootFtileX, rootFtileY, baseRootDirection, level, controlState);
-                rootState.LastTickRoot = lastRoot;
-            }
+            if (lastRoot.Updates > 0 && lastRoot.Updates != updates) rootState.PrevTickRoot = lastRoot;
+            lastRoot = (updates, rootFtileX, rootFtileY, baseRootDirection, level, controlState);
+            rootState.LastTickRoot = lastRoot;
             var prevRoot = rootState.PrevTickRoot;
             var hasPrevRoot = prevRoot.Updates > 0 &&
                 prevRoot.Level == level && prevRoot.Updates == updates - 1;
@@ -1173,6 +1193,17 @@ internal sealed partial class AvatarSceneGeometry
             tileX = inheritedRoot.X;
             tileY = inheritedRoot.Y;
             altitude = inheritedRoot.Z;
+        }
+        if (person.BeachSwim?.Stage == BeachSwim.Phase.Approach && person.AnimatorControlState == 3 &&
+            route is { MotionTargetIsDestination: true, AnimatorFollowState: -1 })
+            rootDirection = AvatarDirection.ToObjectDirection(rootDirection);
+        if (headMeshes == null && person.BeachSwim is { Stage: not BeachSwim.Phase.Approach } swim)
+        {
+            var sample = swim.Sample(person, subTickAlpha);
+            tileX = sample.X;
+            tileY = sample.Y;
+            altitude -= sample.Depth * person.AnimatorBodyScale * YouthSize(person.Youth).Y;
+            rootDirection = AvatarDirection.Wrap(rootDirection + sample.Turn);
         }
         if (headMeshes == null && person.Crib is { Inside: true } crib)
         {
@@ -2024,13 +2055,17 @@ internal sealed partial class AvatarSceneGeometry
 
         IReadOnlyList<BonePose> Sample(AvatarAnimationPlayback playback, IReadOnlyList<BonePose> basis)
         {
+            if (person.AnimatorControlState is 4 or 5 && playback == person.LastAnimationPlayback &&
+                TryStateFor(person)?.Landing?.Gate == -playback.PracticeStartOrder) return basis;
             if (GestureSource(playback.Clip) is not { } source)
                 throw new InvalidDataException($"Sim {person.Id} is playing {playback.Clip.Name}, but its original animation curves are not installed");
 
             var sampleFrame = SocialGestures.SampleFrame(playback, subTickAlpha);
             var weight = playback.EvaluatePracticeWeight(person.AnimatorMilliseconds, subTickAlpha);
             var scratch = PoseScratch(skeleton.Bones.Count);
-            var sampled = source.SampleBase(skeleton, playback, sampleFrame, basis, weight, scratch);
+            var blendStroke = playback == person.LastAnimationPlayback && person.BeachSwim?.BlendStroke() == true ||
+                playback.BlendArrivalStride && person.BeachSwim?.Stage == BeachSwim.Phase.WadeBack;
+            var sampled = source.SampleBase(skeleton, playback, sampleFrame, basis, weight, scratch, blendStroke);
             return SocialGestures.Apply(person, playback, source, sampleFrame, weight, skeleton, sampled, scratch, subTickAlpha, registry);
         }
     }
@@ -2425,7 +2460,7 @@ internal sealed partial class AvatarSceneGeometry
 
     private void AddHeadIndicatorPart(XPerson person, int indicatorKind, BonePose head,
         Matrix4x4 facingMatrix, Matrix4x4 parentRootTransform, LotCamera camera, List<Part> parts,
-        SceneExporter.VertexArena? vertexArena, float subTickAlpha = 0f)
+        SceneExporter.VertexArena? vertexArena, float subTickAlpha, float? waterline)
     {
         var appearanceName = indicatorKind switch
         {
@@ -2542,6 +2577,13 @@ internal sealed partial class AvatarSceneGeometry
                     vertices[tri + corner] = new Vertex(point.X, point.Y, camera.Depth(worldX, worldY, item.Position.Y),
                         rampU, 0.5f, normal.X, normal.Y, normal.Z);
                 }
+            }
+            if (waterline is { } surface)
+            {
+                var heights = SurfaceHeights(posed.Length);
+                for (int i = 0; i < posed.Length; i++) heights[i] = posed[i].Position.Y - surface;
+                vertices = AboveWater(vertices, flatFaces, heights, vertexArena);
+                if (vertices.Length == 0) continue;
             }
             parts.Add(new Part(textureBytes, textureHash, "rgba", 32, 1, vertices, IgnoreRoomLighting: true));
         }

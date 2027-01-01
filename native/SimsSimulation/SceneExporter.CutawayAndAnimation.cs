@@ -137,7 +137,7 @@ internal static partial class SceneExporter
 
     internal static int TerrainType(short house) => house switch
     {
-        28 or 29 or 46 or 47 or 48 => 1,
+        _ when LotWater.IsBeach(house) => 1,
         40 or 41 or 42 => 3,
         >= 90 and <= 94 => 5,
         95 or 96 => 6,
@@ -176,6 +176,8 @@ internal static partial class SceneExporter
         short WallPlacement,
         short Graphic,
         short[] DynamicSpriteFlags);
+
+    internal sealed record TerrainStroke(IffFile Before, string Id);
 
     public sealed class AnimationState
     {
@@ -286,6 +288,7 @@ internal static partial class SceneExporter
         public int CachedLightingPhase = -1;
         public short CachedLightingHouse = -1;
         public long LastAnimatedUpdates = -1;
+        public (string Id, long Updates, bool Voxels, bool Portals)? TerrainPass;
         public SceneSprite[]? CachedNonCarriedObjectSprites;
         public SimsNative.Plugins.PluginVehiclePose[]? CachedStationaryVehicles;
         public SceneLighting.Light[]? CachedSubTickLights;
@@ -303,6 +306,7 @@ internal static partial class SceneExporter
         public SimsNative.Plugins.IPluginObjectSpriteModifier? SpriteModifier;
         public HashSet<short>? ModifiedSpriteObjectIds;
         public Dictionary<(short ObjectId, int SpriteIndex), SimsNative.Plugins.PluginObjectSpriteOverride>? SpriteOverrides;
+        public ShadowField? ShadowField;
         public OverheadMapRecord? CachedVoxelMap;
         public int CachedVoxelLotSize;
         public int CachedVoxelCameraOrientation = -1;
@@ -818,8 +822,8 @@ internal static partial class SceneExporter
         return path;
     }
 
-    public static string Export(IffFile lot, SimulationWorld world, ObjectRegistry registry, string gameRoot, string directory, short house, long revision, int viewLevel = 1, string wallMode = "down", int cameraOrientation = 0, (int X, int Y)? cutawayTile = null, bool roofsVisible = false, AnimationState? state = null, IReadOnlyList<ushort>? cutawayRooms = null, (int X, int Y)? cutawaySim = null, int cutawayZoom = 2, bool showLoweredPortals = false, bool hideInteriorPeople = false, bool allowPlumbbob = true, short? authoritativeSelectedPersonId = null, bool raiseHoveredWalls = false, long updates = 0, SimsNative.Plugins.IPluginObjectSpriteModifier? spriteModifier = null, int? storiesOverride = null, bool lotThumbnail = false, bool externalSeasonsPresented = false, bool includeVoxelMap = true) =>
-        (string)Build(lot, world, registry, gameRoot, directory, house, revision, viewLevel, wallMode, cameraOrientation, cutawayTile, roofsVisible, state, false, 0, updates, cutawayRooms, cutawaySim, cutawayZoom, showLoweredPortals, 0f, hideInteriorPeople: hideInteriorPeople, allowPlumbbob: allowPlumbbob, authoritativeSelectedPersonId: authoritativeSelectedPersonId, raiseHoveredWalls: raiseHoveredWalls, spriteModifier: spriteModifier, storiesOverride: storiesOverride, lotThumbnail: lotThumbnail, externalSeasonsPresented: externalSeasonsPresented, includeVoxelMap: includeVoxelMap);
+    public static string Export(IffFile lot, SimulationWorld world, ObjectRegistry registry, string gameRoot, string directory, short house, long revision, int viewLevel = 1, string wallMode = "down", int cameraOrientation = 0, (int X, int Y)? cutawayTile = null, bool roofsVisible = false, AnimationState? state = null, IReadOnlyList<ushort>? cutawayRooms = null, (int X, int Y)? cutawaySim = null, int cutawayZoom = 2, bool showLoweredPortals = false, bool hideInteriorPeople = false, bool allowPlumbbob = true, short? authoritativeSelectedPersonId = null, bool raiseHoveredWalls = false, long updates = 0, SimsNative.Plugins.IPluginObjectSpriteModifier? spriteModifier = null, int? storiesOverride = null, bool lotThumbnail = false, bool externalSeasonsPresented = false, bool includeVoxelMap = true, TerrainStroke? terrainStroke = null) =>
+        (string)Build(lot, world, registry, gameRoot, directory, house, revision, viewLevel, wallMode, cameraOrientation, cutawayTile, roofsVisible, state, false, 0, updates, cutawayRooms, cutawaySim, cutawayZoom, showLoweredPortals, 0f, hideInteriorPeople: hideInteriorPeople, allowPlumbbob: allowPlumbbob, authoritativeSelectedPersonId: authoritativeSelectedPersonId, raiseHoveredWalls: raiseHoveredWalls, spriteModifier: spriteModifier, storiesOverride: storiesOverride, lotThumbnail: lotThumbnail, externalSeasonsPresented: externalSeasonsPresented, includeVoxelMap: includeVoxelMap, terrainStroke: terrainStroke);
 
     public static object? Animation(IffFile lot, SimulationWorld world, ObjectRegistry registry, string gameRoot, string directory, short house, long revision, AnimationState state, long sequence, long updates, int viewLevel = 1, string wallMode = "down", int cameraOrientation = 0, (int X, int Y)? cutawayTile = null, bool roofsVisible = false, IReadOnlyList<ushort>? cutawayRooms = null, (int X, int Y)? cutawaySim = null, int cutawayZoom = 2, bool showLoweredPortals = false, float subTickAlpha = 0f, bool hideInteriorPeople = false, bool allowPlumbbob = true, short? authoritativeSelectedPersonId = null, bool raiseHoveredWalls = false, bool includeVoxelMap = true) =>
         state.Kept is Kept keptState && state.Revision == revision

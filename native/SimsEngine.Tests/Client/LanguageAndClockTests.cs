@@ -26,7 +26,7 @@ public sealed class LanguageAndClockTests
                 File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(options));
                 var loaded = PlayOptions.Read(root.FullName);
                 Assert.False(loaded.FreeWill);
-                Assert.Equal(percent is 25 or 50 or 75 or 100 ? percent : 100, loaded.NeedsDecayPercent);
+                Assert.Equal(percent is 0 or 25 or 50 or 75 or 100 ? percent : 100, loaded.NeedsDecayPercent);
             }
         }
         finally { root.Delete(true); }

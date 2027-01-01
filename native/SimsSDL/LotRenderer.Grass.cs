@@ -30,6 +30,7 @@ public sealed partial class LotRenderer
     private Vector4 _outerGrid;
     private bool _grassSkipRing;
     private uint _grassColorKey;
+    private uint _roofColorKey;
 
     internal readonly record struct GrassPatch(uint Index, Vector4 Bounds)
     {
@@ -177,10 +178,21 @@ public sealed partial class LotRenderer
     private readonly record struct GrassDraw(Vector4 Clip, Quad Transform, float Wetness, Vector2 Sun, bool Seasonal, Vector2 Turf = default);
     private GrassDraw? _litGrass;
 
+    private GrassDraw? LitLawn(Quad transform, Vector2 canvas)
+    {
+        if (_terrainBuffer is null || ClientPlugins?.Blackboard is not { } sky || !DrawsGrass(sky.GetValueOrDefault("sky.snowPack")))
+            return null;
+        Vector3 sun = SunOverride ?? new Vector3(sky.GetValueOrDefault("lighting.sunUp", 1f),
+            sky.GetValueOrDefault("lighting.sunToward"), sky.GetValueOrDefault("lighting.sunRight"));
+        return new GrassDraw(new Vector4(0f, 0f, canvas.X, canvas.Y), transform, sky.GetValueOrDefault("sky.wetness"),
+            new Vector2(sun.Z, sun.Y), ClientPlugins.ActiveTerrainShaderPath is not null,
+            new Vector2(sky.GetValueOrDefault("sky.autumnTurf"), sky.GetValueOrDefault("sky.springBloom")));
+    }
+
     private unsafe void DrawLitGrass(nint command, GPUTexture color, GPUTexture depth, GPUTexture light, LotScene scene, GrassDraw draw)
     {
         if (_terrainBuffer is not { } buffer) return;
-        nint pass = BeginPass(command, color, depth, clearColor: false, clearDepth: false);
+        nint pass = BeginPass(command, color, depth, clearColor: false, clearDepth: false, label: "Grass");
         try
         {
             SDL_BindGPUGraphicsPipeline(pass, GPU.Pipeline(GPUContext.Program.Grass, GPUContext.DepthMode.MeshEdge));

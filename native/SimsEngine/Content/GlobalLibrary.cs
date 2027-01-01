@@ -78,6 +78,7 @@ public sealed record BehaviorScope(IffFile Global, IffFile Private, IffFile? Sem
 
     public Bhav? Find(short id)
     {
+        if (id is >= Simulation.Leftovers.Store and <= Simulation.Leftovers.SetTable && Simulation.Leftovers.Tree(ObjectKey, id) is { } meal) return meal;
         if (id == Simulation.ProductBaking.TreeId && ObjectKey == Simulation.ProductBaking.Oven)
             return Simulation.ProductBaking.Cook;
         var file = FileFor(id);
@@ -256,6 +257,8 @@ public sealed record BehaviorScope(IffFile Global, IffFile Private, IffFile? Sem
 
     private static Bhav AdaptBehavior(IffFile file, ushort id, Bhav decoded)
     {
+        if (id is Simulation.Weddings.Proposer or Simulation.Weddings.Partner or Simulation.Weddings.Guest or Simulation.Weddings.CheckHunger)
+            return Simulation.WeddingSocial.Adapt(file, id, decoded);
         if (id is 8281 or 4124 or 4126 or 4172 or 4228 or 4283 or 4293 or 4295 or 4299 or 4331 or 4333 or 4335 or 4339 or 4341 or 4343)
             return AdaptCoupleInteractions(file, id, decoded);
         if (id is 8256 or 8320 or 8679) return AdaptVisitLotsQuery(file, id, decoded);

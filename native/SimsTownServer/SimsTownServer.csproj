@@ -4,8 +4,8 @@
     <TargetFramework>net9.0</TargetFramework>
     <AssemblyName>SimsTownServer</AssemblyName>
     <RootNamespace>SimsTown.Server</RootNamespace>
-    <!-- Keep in step with SimsSDL: a server only admits clients built from the same engine version. -->
-    <Version>0.11.2</Version>
+    <!-- A server only admits clients built from the same engine version. A test fails if this falls behind SimsSDL. -->
+    <Version>0.12.5</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ImplicitUsings>enable</ImplicitUsings>

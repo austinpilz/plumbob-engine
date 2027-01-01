@@ -276,7 +276,7 @@ public sealed class OffLotTransitManager
         _ => (-1f, 0f),
     };
 
-    private static List<(int TileX, int TileY)> CollectBorderPedestrianPortals(SimulationWorld world, int lotDim)
+    public static List<(int TileX, int TileY)> CollectBorderPedestrianPortals(SimulationWorld world, int lotDim)
     {
         List<(int TileX, int TileY)> portals = [];
         foreach (var obj in world.WalkOrder)
@@ -297,6 +297,25 @@ public sealed class OffLotTransitManager
             }
         }
         return portals;
+    }
+
+    public static IEnumerable<(int X, int Y)> PedestrianEntryTiles(SimulationWorld world, XPerson sim)
+    {
+        var size = world.ActiveLotDimension;
+        if (size < 6 || !world.LotRoomMaps.TryGetValue(1, out var map)) yield break;
+        var exits = CollectBorderPedestrianPortals(world, size);
+        foreach (var (tx, ty) in exits.OrderBy(p =>
+                     Math.Abs((sim.Position.X >> 4) - p.TileX) + Math.Abs((sim.Position.Y >> 4) - p.TileY)))
+        {
+            var (dx, dy, _) = InwardBorderDirection(tx, ty, size);
+            for (int step = 1; step <= 2; step++)
+            {
+                var x = tx + (int)dx * step;
+                var y = ty + (int)dy * step;
+                if (map.FloorGridWordOrZeroAt(x, y) is >= 9 and <= 11) break;
+                if (x > 0 && y > 0 && x < size - 1 && y < size - 1) yield return (x, y);
+            }
+        }
     }
 
     private static bool HasCarPortal(SimulationWorld world)
@@ -701,12 +720,12 @@ public sealed class OffLotTransitManager
             short outDir = AvatarDirection.ToObjectDirection(AvatarDirection.Toward(outX, outY));
             float rootDir = AvatarDirection.Toward(outX, outY);
 
-            var clone = snap.Person;
-            clone[ObjectData.Direction] = outDir;
-            clone[ObjectData.Hidden] = 0;
-            clone.AnimatorRootDirection = rootDir;
-            float speed = ConfigureWalkLoop(world, clone, preserveFrame: true);
-            world.TickAvatarAnimations(clone);
+            var departing = snap.Person;
+            departing[ObjectData.Direction] = outDir;
+            if (departing[PersonData.IsPersonAtWorkSchool] == 0) departing[ObjectData.Hidden] = 0;
+            departing.AnimatorRootDirection = rootDir;
+            float speed = ConfigureWalkLoop(world, departing, preserveFrame: true);
+            world.TickAvatarAnimations(departing);
 
             int transitSeq = _nextTransitSeq;
             short synId = NextSyntheticObjectId();
@@ -714,7 +733,7 @@ public sealed class OffLotTransitManager
             {
                 TransitId = transitSeq,
                 SyntheticObjectId = synId,
-                Person = clone,
+                Person = departing,
                 Level = snap.Level,
                 OutwardX = outX,
                 OutwardY = outY,

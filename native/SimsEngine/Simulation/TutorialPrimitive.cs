@@ -24,7 +24,7 @@ public static class TutorialPrimitive
         }
     }
 
-    private static void SetOwner(SimulationWorld world, XObject? owner)
+    internal static void SetOwner(SimulationWorld world, XObject? owner)
     {
         var previous = world.TutorialOwner;
         if (previous is not null)

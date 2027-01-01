@@ -418,6 +418,58 @@ public sealed class LotSurroundingsTests
         Assert.All(surroundings.Depths, d => Assert.InRange(d, 0.001f, 0.999f));
     }
 
+    [Theory]
+    [InlineData(true, 24)]
+    [InlineData(false, 24)]
+    [InlineData(true, 7)]
+    [InlineData(false, 7)]
+    public void Roads_DoNotRepeatCrosswalksBeyondNarrowExits(bool alongX, int length)
+    {
+        const int size = 26;
+        var meshes = new List<LotScene.Mesh>();
+        for (int along = 1; along <= length; along++)
+        for (int across = 12; across <= 13; across++)
+        {
+            var (x, y) = alongX ? (along, across) : (across, along);
+            bool stripe = along is 1 or 3;
+            ushort pattern = stripe ? (ushort)(alongX ? 11 : 10) : (ushort)9;
+            meshes.Add(RoadTileMesh(LotCamera.TopLeft, new Vector2(size), x, y, pattern, stripe ? 1 : 0));
+        }
+
+        var scene = BuildTestScene(size, size, cameraOrientation: 0, meshes: meshes);
+        var surroundings = new LotSurroundings(scene, margin: 12);
+        Assert.Equal((length == 24 ? 2 : 1) * 2 * 12 * 6, surroundings.Roads.Sum(m => m.Vertices.Count));
+        Assert.All(surroundings.Roads, mesh => Assert.Equal(0, mesh.Texture));
+    }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(17, true)]
+    [InlineData(1, false)]
+    [InlineData(18, false)]
+    public void Roads_ContinueThroughCornerOnlyWhenTheSideStreetPassesTheJunction(int start, bool through)
+    {
+        const int size = 26;
+        var lotSize = new Vector2(size);
+        var camera = LotCamera.TopLeft;
+        var meshes = new List<LotScene.Mesh>();
+        for (int x = 1; x <= size - 2; x++)
+        for (int y = 1; y <= size - 2; y++)
+        {
+            if (y <= 2 || (x >= start && x < start + 7))
+                meshes.Add(RoadTileMesh(camera, lotSize, x, y, 9, 0));
+            else if (y == 3)
+                meshes.Add(RoadTileMesh(camera, lotSize, x, y, 12, 2));
+        }
+
+        var scene = BuildTestScene(size, size, cameraOrientation: 0, meshes: meshes);
+        var surroundings = new LotSurroundings(scene, margin: 12);
+        var point = camera.ProjectedPoint(new Vector2(start + 3.5f, -6.5f), lotSize);
+        var asphalt = surroundings.Roads.Single(m => m.Texture == 0);
+        Assert.Equal(through, asphalt.Vertices.Chunk(6).Any(tile =>
+            Vector2.Distance(new Vector2(tile.Average(v => v.X), tile.Average(v => v.Y)), point) < 1.5f));
+    }
+
     [Fact]
     public void Roads_MirrorLengthwiseEdgeAndContinuePerpendicularExitWithSixTileCycle()
     {

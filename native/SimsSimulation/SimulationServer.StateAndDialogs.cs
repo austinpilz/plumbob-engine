@@ -528,6 +528,7 @@ internal sealed partial class SimulationServer
                     ["Nice"] = targetData[(int)PersonData.NiceLoyalPersonality],
                 },
                 values = pair.Value,
+                wedding = Weddings.Status(owner, target),
                 household = familyGuids.Contains(guid),
                 portrait = images?.NeighborPortrait(guid),
                 reverseDaily,
@@ -625,6 +626,7 @@ internal sealed partial class SimulationServer
 
     private FameResources Fame => fameResources ??= FameResources.Load(game, language);
 
+    private int dayLengthPercent = 100;
     private bool weekendHolidays;
     private int needsDecayPercent = NeedsDecay.Normal;
     private bool? freeWill;
@@ -636,6 +638,7 @@ internal sealed partial class SimulationServer
     {
         targetWorld.NeedsDecayRate = NeedsDecayRate;
         targetWorld.FamilyInUseElsewhere = Town is { } town ? town.IsFamilyBusy : null;
+        targetWorld.Clock.DayLengthPercent = dayLengthPercent;
         targetWorld.WeekendHolidays = weekendHolidays;
         if (freeWill is { } allowed) targetWorld.AutonomyForced = allowed;
         targetWorld.GenericSimsCallRecordCallbackTarget = HasSuperstarPack()
@@ -728,6 +731,7 @@ internal sealed partial class SimulationServer
         lotTransitInfo = world?[SimulationGlobal.LotTransitInfo] ?? 0,
         family = activeFamilyChunkId,
         tutorialResetRequiresSave = saveDirty && house != 0,
+        tutorialRunning = TutorialEvents.IsRunning(world),
         tutorialIcon = world is { TutorialOwner: not null } activeWorld
             ? images?.TutorialIcon(activeWorld) ?? new { fallback = true }
             : null,
@@ -767,6 +771,7 @@ internal sealed partial class SimulationServer
         roofTrimColor = lot is null ? null : (int?)LotRoofPlan.Read(lot).TrimColor,
         roofSelected = SelectedRoofState(),
         simlessBuildMode = world is not null && world[SimulationGlobal.SimlessBuildMode] != 0,
+        catalogLot = (int)CurrentCatalogLotType(),
         mapEdit = world?.MapEdit == true,
         canUndo = undoStack.Count > 0,
         canRedo = redoStack.Count > 0,
@@ -1162,6 +1167,7 @@ internal sealed partial class SimulationServer
         name = action.ActionText ?? action.Owner?.TypeRecord?.Interactions?.Interactions.FirstOrDefault(entry => entry.TtaIndex == action.RawDword10)?.Name ?? "",
         callee = action.Owner?.Id,
         token = $"native-{person.Id}-{action.Sequence}",
+        queueSequence = !active && world!.CanMoveQueuedAction(person, action) ? (int?)action.Sequence : null,
         active = active && person[PersonData.RoutingComplete] != 0,
         visible = true,
         cancellable = person[PersonData.Gender] < 2 || world!.PetControl,
@@ -1481,7 +1487,7 @@ internal sealed partial class SimulationServer
         return stateWallsCache = result;
     }
 
-    private string Export(bool includeState = true)
+    private string Export(bool includeState = true, SceneExporter.TerrainStroke? terrainStroke = null)
     {
         if (world is not null && !ReferenceEquals(notifiedPluginWorld, world))
         {
@@ -1498,10 +1504,11 @@ internal sealed partial class SimulationServer
         var sceneDirectory = SceneDirectory;
         var exportLot = ExportedLot;
         var scenePath = world is not null && exportLot is not null && registry is not null
-            ? SceneExporter.Export(exportLot, world, registry, game, sceneDirectory, house, revision, viewLevel, wallMode, cameraOrientation, cutawayTile, roofsVisible, animationState, cutawayRooms, cutawaySim: CutawaySimTile(), cutawayZoom: cutawayZoom, showLoweredPortals: doorWindowBuildToolActive, raiseHoveredWalls: wallpaperBuildToolActive, updates: updates, spriteModifier: spriteModifier, storiesOverride: Stories, externalSeasonsPresented: externalSeasonsPresented, includeVoxelMap: voxelMapEnabled)
+            ? SceneExporter.Export(exportLot, world, registry, game, sceneDirectory, house, revision, viewLevel, wallMode, cameraOrientation, cutawayTile, roofsVisible, animationState, cutawayRooms, cutawaySim: CutawaySimTile(), cutawayZoom: cutawayZoom, showLoweredPortals: doorWindowBuildToolActive, raiseHoveredWalls: wallpaperBuildToolActive, updates: updates, spriteModifier: spriteModifier, storiesOverride: Stories, externalSeasonsPresented: externalSeasonsPresented, includeVoxelMap: voxelMapEnabled, terrainStroke: ReferenceEquals(exportLot, lot) ? terrainStroke : null)
             : PlaceholderScene();
         if (includeState)
-            Write(new { type = "frame", revision, scene = scenePath, state = State() });
+            Write(new { type = "frame", revision, scene = scenePath, state = terrainStroke is null
+                ? State() : State(includeArchitectureGrids: false, includeObjects: false) });
         else
             Write(new { type = "frame", revision, scene = scenePath });
         return scenePath;

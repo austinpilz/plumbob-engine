@@ -306,7 +306,9 @@ internal static partial class SceneExporter
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Raised = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int[]? FoundationSide = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int[]? FoundationTop = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LotFoundation.TreadSurface? Treads = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LotFoundation.TreadSurface? Treads = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoofMeshRange[]? RoofPieces = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] float[]? RoofHeights = null);
     internal readonly record struct TerrainVertex(float X, float Y, int R, int G, int B, int Dr, int Dg, int Db, int Grass, float GrassDepth = 1f,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] byte GrassHalf = 0);
     internal sealed record WallStyleArt(IffFile? File, ushort SpriteBase, ushort BaseStyle,
@@ -490,7 +492,7 @@ internal static partial class SceneExporter
         return hash;
     }
 
-    private static ShelterCacheEntry GetShelterCache(IffFile lot, SimulationWorld world)
+    private static ShelterCacheEntry GetShelterCache(IffFile lot, SimulationWorld world, IffFile? previousLot = null)
     {
         var fingerprint = ArchitectureFingerprint(lot, world);
         if (cachedShelters.TryGetValue(lot, out var entry) && entry.Fingerprint == fingerprint)
@@ -499,6 +501,14 @@ internal static partial class SceneExporter
         {
             if (cachedShelters.TryGetValue(lot, out entry) && entry.Fingerprint == fingerprint)
                 return entry;
+
+            if (previousLot is not null && cachedShelters.TryGetValue(previousLot, out var previous) &&
+                previous.Fingerprint == fingerprint && previous.StoriesCount == Stories(lot, world))
+            {
+                entry = previous with { Lot = lot };
+                cachedShelters.AddOrUpdate(lot, entry);
+                return entry;
+            }
 
             var stories = Stories(lot, world);
             var floors = new ushort[stories + 1][];
@@ -845,7 +855,7 @@ internal static partial class SceneExporter
             var image = images[i];
             if (image.Direction == wanted && image.Zoom == zoom) return image;
         }
-        return null;
+        return (direction & 1) != 0 ? SelectedImage(group, direction & 6, cameraOrientation, zoom) : null;
     }
 
     internal static bool FrameHasPixels(int width, int height) => width > 0 && height > 0;

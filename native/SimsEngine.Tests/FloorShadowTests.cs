@@ -809,6 +809,93 @@ public sealed class FloorShadowTests
         }
     }
 
+    [InstalledTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void TerrainEditsReuseOnlyUnaffectedShadowMaps(int rotation)
+    {
+        var game = SimsEngine.Tests.E2E.E2EHarness.RequireGameDir(5);
+        var directory = Path.Combine(Path.GetTempPath(), $"terrain-shadows-{Guid.NewGuid():N}");
+        InMemorySessionAssets.EnableRoot(directory);
+        try
+        {
+            using var profile = SimsEngine.Tests.E2E.E2EHarness.CreateIsolatedProfile(game, 5);
+            using var server = SimsEngine.Tests.E2E.E2EHarness.StartServer(profile, house: 5);
+            var world = server.World!;
+            var registry = world.ObjectRegistry!;
+            var lot = new IffFile(File.ReadAllBytes(Path.Combine(game, "UserData", "Houses", "House05.iff")), "House05.iff");
+            var state = new SceneExporter.AnimationState();
+            int revision = 0;
+            var before = lot;
+            SceneExporter.ExportedLotScene Export(SceneExporter.AnimationState? cache)
+            {
+                var source = cache is null ? new IffFile(lot.Bytes, lot.Source) : lot;
+                var path = SceneExporter.Export(source, world, registry, game, directory, 5, cache is null ? 100 : ++revision,
+                    cameraOrientation: rotation, state: cache, terrainStroke: cache is null ? null : new SceneExporter.TerrainStroke(before, "drag"));
+                before = lot;
+                Assert.True(InMemorySessionAssets.TryGetPayload<SceneExporter.ExportedLotScene>(path, out var scene));
+                Assert.NotNull(scene!.VoxelMap);
+                Assert.NotNull(scene.OverheadMap);
+                return scene;
+            }
+
+            var initial = Export(state);
+            var grass = LotGrass.Read(lot);
+            grass[2, 2] ^= 64;
+            lot = grass.WriteTo(lot);
+            var painted = Export(state);
+            Assert.Same(initial.Meshes, painted.Meshes);
+            Assert.True(painted.Terrain.AsSpan().SequenceEqual(Export(null).Terrain));
+            Assert.Same(initial.OverheadMap, painted.OverheadMap);
+            Assert.Same(initial.VoxelMap, painted.VoxelMap);
+
+            var terrain = LotTerrain.Read(lot);
+            terrain.SetHeight(2, 2, (byte)(terrain.Height(2, 2) ^ 1));
+            lot = terrain.WriteTo(lot);
+            var raised = Export(state);
+            Assert.NotSame(painted.OverheadMap, raised.OverheadMap);
+            Assert.Same(painted.VoxelMap, raised.VoxelMap);
+            Assert.Same(painted.Meshes, raised.Meshes);
+            var fresh = Export(null);
+            Assert.True(raised.Terrain.AsSpan().SequenceEqual(fresh.Terrain));
+            Assert.True(raised.OverheadMap!.Pixels.AsSpan().SequenceEqual(fresh.OverheadMap!.Pixels));
+            Assert.True(raised.VoxelMap!.Pixels.AsSpan().SequenceEqual(fresh.VoxelMap!.Pixels));
+
+            Assert.Contains(raised.Sprites, sprite => sprite.Foliage is { } tree && (int)tree.LotX == 26 && (int)tree.LotY == 32);
+            var ground = terrain.Height(26, 34);
+            terrain.SetHeight(26, 34, (byte)(ground ^ 2));
+            lot = terrain.WriteTo(lot);
+            var slope = Export(state);
+            Assert.Same(raised.Meshes, slope.Meshes);
+            Assert.NotSame(raised.VoxelMap, slope.VoxelMap);
+            var reference = Export(null);
+            Assert.True(slope.VoxelMap!.Pixels.AsSpan().SequenceEqual(reference.VoxelMap!.Pixels));
+            Assert.True(slope.OverheadMap!.Pixels.AsSpan().SequenceEqual(reference.OverheadMap!.Pixels));
+
+            terrain.SetHeight(26, 34, ground);
+            lot = terrain.WriteTo(lot);
+            var restored = Export(state);
+            Assert.Same(slope.Meshes, restored.Meshes);
+            Assert.True(restored.VoxelMap!.Pixels.AsSpan().SequenceEqual(fresh.VoxelMap!.Pixels));
+
+            var fridge = world.WalkOrder.First(item => registry.Find((uint)(item.TypeRecord?.Key ?? 0)) is { } entry &&
+                entry.File.Source.Contains("fridge", StringComparison.OrdinalIgnoreCase));
+            int x = fridge.Position.X / 16 + 2, y = fridge.Position.Y / 16;
+            terrain.SetHeight(x, y, (byte)(terrain.Height(x, y) ^ 1));
+            lot = terrain.WriteTo(lot);
+            var nearby = Export(state);
+            Assert.NotSame(slope.Meshes, nearby.Meshes);
+            Assert.NotSame(slope.VoxelMap, nearby.VoxelMap);
+            Assert.True(nearby.VoxelMap!.Pixels.AsSpan().SequenceEqual(Export(null).VoxelMap!.Pixels));
+        }
+        finally
+        {
+            InMemorySessionAssets.DisableAndClearRoot(directory);
+        }
+    }
+
     [InstalledFact]
     public void House05_RefrigeratorShadesTheFloorBeyondItsFootprint()
     {

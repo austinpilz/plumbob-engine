@@ -39,10 +39,10 @@ public sealed class RoofGrid(int size)
 
     public bool IsSecondKind(int row, int column) => (Flags(row, column) & Second) != 0;
 
-    public void Seed(int row, int column, bool roofed, bool blocked)
+    public void Seed(int row, int column, bool roofed, bool blocked, bool enclosed = false)
     {
         var index = row * size + column;
-        footprint[index] = roofed;
+        footprint[index] = roofed || enclosed;
         flags[index] = (byte)((flags[index] & ~(Roofed | Blocked)) | (roofed && !blocked ? Roofed : 0) | (blocked ? Blocked : 0));
     }
 
@@ -56,13 +56,11 @@ public sealed class RoofGrid(int size)
                 if (upperRoof.footprint[i])
                     flags[i] &= unchecked((byte)~Roofed);
         Grow(upperRoof);
-        for (var round = 0; round < 9; round++)
+        do
         {
             Heights();
-            if (!Kinds()) continue;
-            Shapes();
-            break;
-        }
+        } while (!Kinds());
+        Shapes();
     }
 
     public void Plan(RoofGrid? upperRoof) => Plan(false, upperRoof);
@@ -118,6 +116,7 @@ public sealed class RoofGrid(int size)
 
     private bool Kinds()
     {
+        var stable = true;
         for (var row = 1; row < size - 1; row++)
         for (var column = 1; column < size - 1; column++)
         {
@@ -139,11 +138,14 @@ public sealed class RoofGrid(int size)
             }
             if (same != 0 && !taller) taller = KindMasks.Any(mask => (mask & same) == mask);
             if (taller) flags[index] |= Second;
-            else if ((flags[index] & Grown) != 0) flags[index] &= unchecked((byte)~Roofed);
+            else if ((flags[index] & Grown) != 0)
+            {
+                flags[index] &= unchecked((byte)~Roofed);
+                stable = false;
+            }
             else flags[index] &= unchecked((byte)~Second);
-            if ((flags[index] & Roofed) == 0) return false;
         }
-        return true;
+        return stable;
     }
 
     private void Shapes()

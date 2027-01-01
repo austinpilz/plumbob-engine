@@ -39,6 +39,26 @@ public sealed class RelationshipPrimitiveTests
     private static SimulationError Fails(Action action) => Assert.Throws<SimulationException>(action).Error;
 
     [Fact]
+    public void ReusingAPunchTrackerIdDoesNotShareDrinksBetweenGuests()
+    {
+        var (_, world, first, second) = PersonWorld();
+        var tracker = world.Add(new XObject(3, Definition()));
+        first.Relationships.Resize(tracker.Id, 1);
+        first.Relationships.Set(tracker.Id, 0, 1);
+        var saved = world.Neighbors[first[PersonData.NeighborId]].Relationships;
+        saved.Resize(tracker.Id, 1);
+        saved.Set(tracker.Id, 0, 87);
+        Assert.True(world.Remove(tracker.Id));
+        var refill = world.Add(new XObject(tracker.Id, Definition()));
+        second.Relationships.Resize(refill.Id, 1);
+        second.Relationships.Set(refill.Id, 0, 1);
+
+        Assert.Equal(0, first.Relationships.Count(refill.Id));
+        Assert.Equal(1, second.Relationships.Get(refill.Id, 0));
+        Assert.Equal(87, saved.Get(refill.Id, 0));
+    }
+
+    [Fact]
     public void ReadsTheObjectRelationToTheStackObject()
     {
         var (context, _, me, _) = ObjectWorld();
@@ -183,6 +203,46 @@ public sealed class RelationshipPrimitiveTests
         world.Neighbors.Remove(1);
         world.NeighborWalkOrder[0] = null;
         Assert.Equal(SimulationError.NeighborNotFound, Fails(() => RelationshipPrimitive.Execute(context, Operand())));
+    }
+
+    [Fact]
+    public void CreatedPeopleDoNotKnowObjectsThatShareANeighborNumber()
+    {
+        var world = new SimulationWorld();
+        var pet = (XPerson)world.Add(new XPerson(20, PrimitiveTestWorld.Definition(XPerson.PersonType)));
+        pet.TypeRecord = new TypeRecord(50);
+        var record = world.Neighbors[1] = new NeighborState(1, pet.Definition) { TypeRecordKey = 50 };
+        record.Relationships.Resize(7, 3);
+        record.Relationships.Set(7, 0, 60);
+
+        world.InitializeCreatedPerson(pet);
+
+        Assert.Equal(1, pet[PersonData.NeighborId]);
+        Assert.Equal(0, pet.Relationships.Count(7));
+        Assert.Equal(60, record.Relationships.Get(7, 0));
+    }
+
+    [Fact]
+    public void CopiedPersonEntriesAreRemovedButObjectEntriesStay()
+    {
+        var people = new RelationshipTable();
+        people.Resize(7, 3);
+        people.Set(7, 0, 60);
+        people.Resize(9, 3);
+        people.Set(9, 0, 60);
+        var saved = new RelationshipTable();
+        saved.Resize(7, 3);
+        saved.Set(7, 0, 40);
+        saved.Resize(8, 1);
+        saved.Set(8, 0, 1);
+        saved.Resize(9, 1);
+        saved.Set(9, 0, 1);
+
+        saved.RemoveCopiesOf(people);
+
+        Assert.Equal(0, saved.Count(7));
+        Assert.Equal(1, saved.Get(8, 0));
+        Assert.Equal(1, saved.Get(9, 0));
     }
 
     [Fact]

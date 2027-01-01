@@ -110,6 +110,15 @@ internal sealed partial class SimulationServer
         if (wallModeBeforeRoofs is { } before) wallMode = before;
         wallModeBeforeRoofs = null;
     }
+
+    private void ReturnToLevel(JsonElement request)
+    {
+        if (!request.TryGetProperty("level", out var value) || value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var level)) return;
+        level = LevelExists(level, Stories) ? level : Math.Clamp(level, 1, Stories);
+        if (level == viewLevel) return;
+        viewLevel = level;
+        ClearCutaway();
+    }
     private bool editingView;
     private bool doorWindowBuildToolActive;
     private bool wallpaperBuildToolActive;
@@ -946,7 +955,7 @@ internal sealed partial class SimulationServer
             away = IsVisitingAwayLot,
             simless = world is not null && world[SimulationGlobal.SimlessBuildMode] != 0,
             loadError,
-            commands = new[] { "state", "audio", "audioEvent", "audioStopOwner", "audioEnded", "audioVolume", "audioState", "modeMusic", "speed", "blockSimulator", "tutorialInfo", "uiButton", "relationshipPopup", "biography", "tutorialPanelCheck", "step", "scene", "stream", "sceneAck", "selectSim", "setMotive", "menu", "hoverObject", "groundMenu", "groundInteract", "interact", "catalog", "sampleCatalog", "catalogPage", "buyCatalogViews", "buildCatalogPage", "previewObject", "buildCursor", "pieHeadPreview", "buyObject", "sellObject", "moveObject", "architecture", "architectureBatch", "wallPreview", "poolPreview", "foundationPreview", "roof", "undo", "redo", "cancelAction", "dialogResponse", "genericSimsCallPersonPicker", "appearanceCatalog", "appearancePreview", "createHousehold", "moveInFamily", "neighborhood", "saveBackups", "restoreBackup", "outfitChoices", "outfitPreview", "needsDecay", "freeWill", "fanSeasonsOptions", "fanSeasonsCalendar", "cheat", "pictureInPicture", "sharpPortraits", "voxelMap", "walls", "cutaway", "roofs", "cameraOrientation", "level", "view", "viewScrolling", "cursorObjectCreated", "tutorialResetState", "save", "load", "travelFilter", "plugins", "pluginPanels", "pluginAction", "warmup", "openLot", "closeLot", "quit", "lightingPreview", "busTravel", "editCharacter" }
+            commands = new[] { "state", "audio", "audioEvent", "audioStopOwner", "audioEnded", "audioVolume", "audioState", "modeMusic", "speed", "blockSimulator", "tutorialInfo", "tutorialCancel", "uiButton", "relationshipPopup", "biography", "tutorialPanelCheck", "step", "scene", "stream", "sceneAck", "selectSim", "setMotive", "menu", "hoverObject", "groundMenu", "groundInteract", "interact", "catalog", "sampleCatalog", "catalogPage", "buyCatalogViews", "buildCatalogPage", "previewObject", "buildCursor", "pieHeadPreview", "buyObject", "sellObject", "moveObject", "architecture", "architectureBatch", "wallPreview", "poolPreview", "foundationPreview", "roof", "undo", "redo", "moveAction", "cancelAction", "dialogResponse", "genericSimsCallPersonPicker", "appearanceCatalog", "appearancePreview", "createHousehold", "moveInFamily", "neighborhood", "saveBackups", "restoreBackup", "outfitChoices", "outfitPreview", "needsDecay", "dayLength", "freeWill", "fanSeasonsOptions", "fanSeasonsCalendar", "cheat", "pictureInPicture", "sharpPortraits", "voxelMap", "walls", "cutaway", "roofs", "cameraOrientation", "level", "view", "viewScrolling", "cursorObjectCreated", "tutorialResetState", "save", "load", "travelFilter", "plugins", "pluginPanels", "pluginAction", "warmup", "openLot", "closeLot", "quit", "lightingPreview", "busTravel", "editCharacter" }
                 .Concat(testFixtureEnabled ? ["setTestPersonTile", "testTileContents"] : []).ToArray(),
         });
         if (world is not null)
@@ -1523,6 +1532,17 @@ internal sealed partial class SimulationServer
     }
 
     private string Saves => Path.Combine(profile, "native-saves");
+
+    private void ResumeAfterDialog()
+    {
+        if (HasBlockingDialog(world))
+        {
+            SetSimulationSpeed(0, blockingDialog: true);
+            return;
+        }
+        if (dialogResumeSpeed > 0) SetSimulationSpeed(dialogResumeSpeed);
+        dialogResumeSpeed = 0;
+    }
 
     private static bool HasBlockingDialog(SimulationWorld? world) =>
         world is not null && (world.HasVisibleBlockingDialog ||

@@ -641,10 +641,12 @@ public sealed partial class LotRenderer
                 return;
             }
         }
-        float clipLeft = scissor.x;
-        float clipTop = scissor.y;
-        float clipRight = scissor.x + scissor.w;
-        float clipBottom = scissor.y + scissor.h;
+        // Smoothed sprite edges reach a pixel past their rectangle.
+        float slack = clipScissor is null ? 0f : 2f;
+        float clipLeft = scissor.x - slack;
+        float clipTop = scissor.y - slack;
+        float clipRight = scissor.x + scissor.w + slack;
+        float clipBottom = scissor.y + scissor.h + slack;
         SDL_SetGPUScissor(pass, in scissor);
 
         (GPUContext.Program Program, GPUContext.DepthMode Depth)? currentPipeline = null;
@@ -916,7 +918,7 @@ public sealed partial class LotRenderer
                 SuppressVanillaLightingActive ? new Vector2(sun.Z, sun.Y) : Vector2.Zero, terrainOverride is not null);
             if (deferTranslucentAvatars && SuppressVanillaLightingActive && Bb("lighting.active") > 0.5f && AmbientDebug == 0)
             {
-                _litGrass = lawn with { Turf = new Vector2(Bb("sky.autumnTurf"), Bb("sky.springBloom")) };
+                _litGrass = LitLawn(transform, canvas);
                 return;
             }
             Bind(GPUContext.Program.Grass, deferGrass ? GPUContext.DepthMode.MeshEdge : GPUContext.DepthMode.Mesh);
@@ -929,6 +931,7 @@ public sealed partial class LotRenderer
         if (!shadowDepthOnly && !skipTerrainAndRoads)
         {
             _grassColorKey = 0;
+            _roofColorKey = 0;
             Vector4 outsideTint = EffectiveOutsideTint(lighting);
             ReadOnlySpan<GPUBuffer?> terrainBuffers = [_surroundingsTerrain, _terrainBuffer];
             for (int t = 0; t < terrainBuffers.Length; t++)
@@ -1041,7 +1044,7 @@ public sealed partial class LotRenderer
         }
 
         bool trackPlants = !shadowDepthOnly && scaleOverride is null;
-        if (trackPlants) _currPluginDynSprites.Clear();
+        if (trackPlants) ListSwayingPlants(scene, origin, scale, canvas, zoom, assetZoom, skipRoofs);
 
         void DrawSprite(LotScene.Sprite sourceSprite, SpritePassMode passMode)
         {
@@ -1133,10 +1136,6 @@ public sealed partial class LotRenderer
             Vector4 spriteTint = !useWallPaint && scene.Textures[texture].WallSection
                 ? EffectiveOutsideTint(lighting)
                 : SpriteTint(EffectiveRoomTint(lighting, sprite.Room), slope);
-            if (trackPlants && sprite.Foliage is not null && _wind.Strength > 0f && passMode != SpritePassMode.EdgeFringe)
-                _currPluginDynSprites.Add(new RenderedDynSprite(sprite.ObjectID ?? 0, colorTex.Handle, 0,
-                    bounds.X, bounds.Y, bounds.Z - bounds.X, bounds.W - bounds.Y, sprite.Flip,
-                    sprite.Level ?? 1, sprite.Layer ?? 0, sprite.Depth ?? 0f, slope));
 
             if (depthTexture is int dt)
             {
@@ -1609,6 +1608,8 @@ public sealed partial class LotRenderer
                         ? (mesh.Roof.Part is "gable" or "shingle" ? 1f : 2f)
                         : !unlit && CharacterDetail == 0 ? 1f
                         : !unlit && mesh.ObjectID > 0 && mesh.Tint is null && !IsOutsideRoom(mesh.Room) ? -1f : 0f;
+                    if (uvX == 2f && !shadowDepthOnly && !skipTerrainAndRoads)
+                        _roofColorKey = RoofColorKey(roofSunDir);
                     Vector3 sunDir = !unlit
                         ? (mesh.Roof is not null
                             ? roofSunDir
@@ -1758,6 +1759,39 @@ public sealed partial class LotRenderer
         DrawFloorBrushIfNeeded();
 
         EncodeLotTail(pass, command, scene, viewport, canvas, sampleCount, clipScissor, deferTranslucentAvatars);
+    }
+
+    private void ListSwayingPlants(LotScene scene, Vector2 origin, float scale, Vector2 canvas, LotZoom zoom, LotZoom assetZoom, bool skipRoofs)
+    {
+        _currPluginDynSprites.Clear();
+        if (_wind.Strength <= 0f)
+            return;
+        foreach (LotScene.Sprite sprite in _surroundingsDecorations)
+            Add(sprite);
+        foreach (LotScene.Sprite sprite in scene.Sprites)
+            Add(sprite);
+
+        void Add(LotScene.Sprite sprite)
+        {
+            if (sprite.Foliage is null || IsPostAmbientOverlaySprite(sprite) || (zoom == LotZoom.Far && sprite.HideAtFarZoom == true) ||
+                (!skipRoofs && scene.RoofsVisible == true && sprite.Junction is { Down: false, Roofed: true }))
+                return;
+            int texture = sprite.Texture;
+            var rect = new Vector4(sprite.X, sprite.Y, sprite.Width, sprite.Height);
+            if (sprite.Image(assetZoom) is { } image)
+            {
+                texture = image.Texture;
+                rect = new Vector4(sprite.X + image.X, sprite.Y + image.Y, image.Width, image.Height);
+            }
+            SpritePlacement(sprite, rect, origin, scale, true, out var bounds, out float slope);
+            if (origin.X + bounds.Z * scale < 0f || origin.Y + bounds.W * scale < 0f ||
+                origin.X + bounds.X * scale >= canvas.X || origin.Y + bounds.Y * scale >= canvas.Y ||
+                (uint)texture >= (uint)_sceneTextures.Count)
+                return;
+            _currPluginDynSprites.Add(new RenderedDynSprite(sprite.ObjectID ?? 0, _sceneTextures[texture].Handle, 0,
+                bounds.X, bounds.Y, bounds.Z - bounds.X, bounds.W - bounds.Y, sprite.Flip,
+                sprite.Level ?? 1, sprite.Layer ?? 0, sprite.Depth ?? 0f, slope));
+        }
     }
 
     private unsafe void EncodeLotTail(

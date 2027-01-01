@@ -5,6 +5,8 @@ namespace SimsEngine.World;
 
 public sealed class LotWater
 {
+    public static bool IsBeach(int house) => house is 28 or 29 or >= 46 and <= 48;
+
     public const byte NoWater = 0xff;
     private readonly LotArray? shape;
     private readonly byte[] tiles = Enumerable.Repeat(NoWater, LotWalls.Size * LotWalls.Size).ToArray();

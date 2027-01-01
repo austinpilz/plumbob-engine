@@ -294,7 +294,11 @@ public class XObject(short id, short[] definition, int attributes = 0)
     public bool AssociatedPlacementExtensionFlag180 { get; internal set; }
     public XObject? MultiTileMoveAssociatedObject { get; set; }
     public float MultiTileMoveValue1C0 { get; internal set; }
+    public static int ClampWallHeight(int steps) => Math.Clamp(steps, -48, 48);
+    public int WallHeightSteps { get; set; }
+    public float WallLift => WallHeightSteps / 16f;
     public UInt128 Recolour { get; set; }
+    internal byte ColdTicks { get; set; }
     public uint ProductArt { get; internal set; }
     public short MultiTileMasterId { get; set; }
     public short InteractionScopeKey5CA { get; set; }
@@ -524,6 +528,7 @@ public sealed class AvatarAnimationPlayback(AvatarAnimationClip clip, bool backw
         Frame / Clip.FrameCount * Clip.DurationMilliseconds >= release;
     public bool InterpolatePose { get; private set; } = true;
     public bool RouteDriven { get; set; }
+    public bool BlendArrivalStride { get; internal set; }
     public bool Interruptible { get; set; }
     public bool PoolSwimExit { get; init; }
     public float PracticeWeight { get; set; } = 1f;
@@ -960,7 +965,7 @@ public sealed class XPerson(short id, short[] definition, int attributes = 0) : 
                 if (Crossing(parent)) return parent.PortalCallerDepth;
             return null;
 
-            static bool Crossing(RouteState? route) => route is { DirectPositionRequest: true, PendingPortalId: not 0 };
+            static bool Crossing(RouteState? route) => route is { DirectPositionRequest: true, PendingPortalId: not 0, OwnerFrame.Table: null };
         }
     }
 
@@ -977,6 +982,7 @@ public sealed class XPerson(short id, short[] definition, int attributes = 0) : 
     public MaternityMotion MaternityMotion { get; internal set; }
     public bool MaternityLeave { get; set; }
     public bool BirthReady { get; set; }
+    public BeachSwim? BeachSwim { get; set; }
     public MaternityAction? MaternityAction { get; internal set; }
     public float StrideScale => Youth == YouthStage.Toddler && !Crawls ? ToddlerStride : 1f;
     public float AnimatorWalkingLean { get; set; }
@@ -1263,10 +1269,11 @@ public sealed class XPerson(short id, short[] definition, int attributes = 0) : 
         FootprintBoundsDirection = this[ObjectData.Direction];
     }
 
+    internal const int FootprintRadius = 3;
+
     public FootprintBounds FootprintBoundsAt(ObjectPosition position)
     {
-        var span = (FootprintFlags614 & 1) != 0 || (FootprintFlags634 & 1) != 0 ? 0 : 6;
-        var half = span / 2;
+        var half = (FootprintFlags614 & 1) != 0 || (FootprintFlags634 & 1) != 0 ? 0 : FootprintRadius;
         var mask = TypeRecord?.FootprintMask
             ?? unchecked((ushort)Definition[(int)ObjdField.FootprintMask]);
         static int Extent(ushort value, int index) => (value >> (index * 4)) & 0xf;
@@ -1370,20 +1377,25 @@ public sealed class ActionQueueSlot
     public string? ActionText { get; set; }
     public MotiveAdvertisement[]? EvaluatedAdvertisements { get; set; }
 
-    public static ActionQueueSlot FromSaved(PersonAction action, SimulationWorld world) => new()
+    public static ActionQueueSlot FromSaved(PersonAction action, SimulationWorld world)
     {
-        RecordKind = action.Value0x00,
-        Sequence = action.Id,
-        Person = world.ObjectById(action.Person) as XPerson,
-        Owner = world.ObjectById(action.Object0x08),
-        Secondary = world.ObjectById(action.Object0x0C),
-        RawDword10 = action.Value0x10,
-        Parameters = action.Values0x14.ToArray(),
-        Threshold = action.Value0x1C,
-        ActionTree = unchecked((ushort)action.Value0x20),
-        Attenuation = action.Value0x24,
-        Flags = action.Flags,
-    };
+        var slot = new ActionQueueSlot
+        {
+            RecordKind = action.Value0x00,
+            Sequence = action.Id,
+            Person = world.ObjectById(action.Person) as XPerson,
+            Owner = world.ObjectById(action.Object0x08),
+            Secondary = world.ObjectById(action.Object0x0C),
+            RawDword10 = action.Value0x10,
+            Parameters = action.Values0x14.ToArray(),
+            Threshold = action.Value0x1C,
+            ActionTree = unchecked((ushort)action.Value0x20),
+            Attenuation = action.Value0x24,
+            Flags = action.Flags,
+        };
+        if (BeachSwim.IsChoice(slot)) slot.ActionText = BeachSwim.Title(world, slot);
+        return slot;
+    }
 
     public PersonAction ToSaved() => new(RecordKind, Sequence, Person?.RequestKey ?? 0,
         Owner?.RequestKey ?? 0, Secondary?.RequestKey ?? 0, RawDword10, Parameters.ToArray(), Threshold,

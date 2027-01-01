@@ -10,13 +10,15 @@ public static class RoofFootprint
         if (style != AutoRoofStyle.Gable) return [];
         var seeded = LotRoofGrid.Seed(lot, level, objects);
         var size = LotWalls.Size;
+        upperFloors ??= LotRoofCoverage.UpperFloors(lot, level + 1);
         var mask = new bool[size * size];
         for (var y = 0; y < size; y++)
         for (var x = 0; x < size; x++)
-            mask[y * size + x] = seeded.Has(y * 2, x * 2) || seeded.Has(y * 2, x * 2 + 1)
-                || seeded.Has(y * 2 + 1, x * 2) || seeded.Has(y * 2 + 1, x * 2 + 1);
+            mask[y * size + x] = upperFloors?[y * size + x] != true &&
+                (seeded.Has(y * 2, x * 2) || seeded.Has(y * 2, x * 2 + 1)
+                || seeded.Has(y * 2 + 1, x * 2) || seeded.Has(y * 2 + 1, x * 2 + 1));
         var diagonals = LotRoofCoverage.Diagonals(lot, level);
-        var pieces = Cover(mask, size, upperFloors ?? LotRoofCoverage.UpperFloors(lot, level + 1))
+        var pieces = Cover(mask, size, upperFloors)
             .Select((rect, index) => (rect.X, rect.Y, rect.Width, rect.Depth, rect.Facing,
                 Hip: index > 0 && diagonals.Any(corner =>
                     corner.X == (corner.Left ? rect.X : rect.X + rect.Width - 1) &&
@@ -85,6 +87,8 @@ public static class RoofFootprint
             for (var i = 0; i < allowed.Length; i++)
                 allowed[i] = uncovered[i] || (blocked is not null && blocked[i]);
             var candidates = MaximalRectangles(allowed, size, bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY);
+            if (blocked is not null)
+                candidates.AddRange(MaximalRectangles(uncovered, size, bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY));
             if (candidates.Count == 0) break;
             (int X, int Y, int Width, int Depth, int Uncovered, int Blocked)? best = null;
             foreach (var rect in candidates)

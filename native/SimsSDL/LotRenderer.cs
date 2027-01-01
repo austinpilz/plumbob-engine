@@ -97,7 +97,7 @@ public sealed partial class LotRenderer : IDisposable
         Vector2 Pan,
         long Revision,
         long Sequence,
-        LotScene.WallSide? Result);
+        LotScene.WallSide? Result, int? WallCenter);
 
     private struct PendingMeshBatch
     {
@@ -140,6 +140,11 @@ public sealed partial class LotRenderer : IDisposable
 
         return Vector3.Normalize(new Vector3(0.75f, 0.55f, -0.35f));
     }
+
+    internal static ulong PreLightingSignature(ulong host, uint grass, uint roof) =>
+        (((host ^ grass) * 1099511628211UL) ^ roof) * 1099511628211UL;
+
+    internal static uint RoofColorKey(Vector3 roofSun) => (uint)roofSun.GetHashCode() | 1u;
 
     private enum SpritePassMode
     {
@@ -211,6 +216,10 @@ public sealed partial class LotRenderer : IDisposable
     private long RenderedSpriteSequence => _worldShadowSpriteSeq + _foliageSequence;
     private LotZoom _lastPluginAssetZoom;
     private GPUTexture? _lastPluginVoxelMap;
+    private LotScene? _lastPluginScene;
+    private long _lastPluginDrawnRevision = -1;
+    private List<LotScene.Sprite> _lastPluginStaticSprites = [];
+    private List<LotScene.Mesh> _lastPluginStaticMeshes = [];
     private List<RenderedDynMesh> _lastPluginDynMeshes = [];
     private List<RenderedDynMesh> _currPluginDynMeshes = [];
     private List<RenderedDynSprite> _lastPluginDynSprites = [];
@@ -581,6 +590,7 @@ public sealed partial class LotRenderer : IDisposable
             Retire(entry.Texture);
         _pluginUploadedTextures.Clear();
         _lastPluginSceneRevision = -1;
+        _lastPluginScene = null;
     }
 
     private readonly Queue<(ulong Frame, IDisposable Resource)> _retiredGpu = new();
@@ -862,6 +872,9 @@ public sealed partial class LotRenderer : IDisposable
         _dynamicMeshHashesScratch.Clear();
         _lastPluginSceneRevision = -1;
         _lastPluginVoxelMap = null;
+        _lastPluginScene = null;
+        _lastPluginStaticSprites = [];
+        _lastPluginStaticMeshes = [];
         _lastPluginDynMeshes.Clear();
         _lastPluginDynSprites.Clear();
         _lastPlantCount = 0;

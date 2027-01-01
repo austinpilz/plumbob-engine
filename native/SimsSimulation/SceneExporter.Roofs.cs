@@ -15,9 +15,11 @@ internal static partial class SceneExporter
         for (var level = 2; level <= Math.Min(stories, LotGeometry.MaxSupportedStories); level++)
         {
             var rooms = RoomMap.Build(lot, level, LotWalls.Size, LotWalls.Size);
+            bool Enclosed(ushort room) => room != RoomMap.NoRoom && !rooms.IsOutside(room);
             for (var y = 0; y < span; y++)
             for (var x = 0; x < span; x++)
-                if (rooms.RoomAt(x, y) is var room && room != RoomMap.NoRoom && !rooms.IsOutside(room))
+                if (Enclosed(rooms.RoomAt(x, y)) || rooms.AdjacentRoomsAtTile(x, y) is { } pair &&
+                    (Enclosed(pair.First) || Enclosed(pair.Second)))
                     top[y * lotSize + x] = (byte)level;
         }
         return top;
@@ -151,12 +153,6 @@ internal static partial class SceneExporter
     private static readonly float[] RoofEdgeTint = [0.82f, 0.82f, 0.82f, 1f];
     private static readonly float[] RoofSelectedTint = [0.55f, 0.85f, 1f, 0.4f];
     private static readonly float[] RoofErasingTint = [1f, 0.2f, 0.15f, 0.35f];
-    private static readonly float[] RoofErasingGhostTint = [1f, 0.55f, 0.5f, 0.6f];
-    private static readonly float[] RoofGhostTint = [1f, 1f, 1f, 0.6f];
-    private static readonly float[] RoofGhostWashTint = [0.55f, 0.8f, 1f, 0.42f];
-    private static readonly float[] RoofOutlineTint = [1f, 1f, 1f, 0.95f];
-    private static readonly float[] RoofRefusedOutlineTint = [1f, 0.35f, 0.3f, 0.95f];
-    private const float RoofOutlineWidth = 0.07f;
 
     // Both slopes can cover the same ridge pixel. Break depth ties without moving the slope behind its trim.
     internal static float RoofSlopeBias(Vector3 cameraNormal) =>
@@ -256,29 +252,13 @@ internal static partial class SceneExporter
         }
     }
 
-    private static (Vector3 Position, float U, float V)[] RoofFootprintOutline(DrawnRoof roof, float altitude)
-    {
-        var result = new List<(Vector3 Position, float U, float V)>(48);
-        void Strip(float x0, float y0, float x1, float y1)
-        {
-            Vector3 a = new(x0, altitude, y0), b = new(x1, altitude, y0), c = new(x1, altitude, y1), d = new(x0, altitude, y1);
-            foreach (var corner in (Vector3[])[a, b, c, c, d, a, a, c, b, c, a, d]) result.Add((corner, 0.5f, 0.5f));
-        }
-        float left = roof.X, top = roof.Y, right = roof.Right, bottom = roof.Bottom, half = RoofOutlineWidth;
-        Strip(left - half, top - half, right + half, top + half);
-        Strip(left - half, bottom - half, right + half, bottom + half);
-        Strip(left - half, top + half, left + half, bottom - half);
-        Strip(right - half, top + half, right + half, bottom - half);
-        return [.. result];
-    }
-    private const float RoofMarkBias = 0.0008f;
-    private const float RoofGhostBias = 0.02f;
+    private const float RoofMarkBias = 0.000008f;
     private const string RoofSelectionTexture = "roof-selection.rgba";
 
     private const string RoofShadeTexture = "roof-shade.rgba";
     private const int RoofShadeRows = 64;
     private const float RoofShadeDarkest = 0.5f;
-    private const float RoofShadeBias = 0.0002f;
+    private const float RoofShadeBias = 0.000004f;
 
     private static float RoofShadeV(float occlusion) => (1.5f + occlusion * (RoofShadeRows - 3)) / RoofShadeRows;
 

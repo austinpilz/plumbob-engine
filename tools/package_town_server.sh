@@ -4,7 +4,8 @@
 #   tools/package_town_server.sh [VERSION]
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-version="${1:-0.11.2}"
+# The server has to match the client, so the client decides the version.
+version="${1:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$root/native/SimsSDL/SimsSDL.csproj" | head -1)}"
 dist="$root/dist"
 stage_root="$root/.package-staging/town-server"
 stage="$stage_root/plumbob-town-server"

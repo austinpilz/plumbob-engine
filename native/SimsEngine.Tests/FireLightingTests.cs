@@ -36,6 +36,24 @@ public sealed class FireLightingTests
         return obj;
     }
 
+    [Theory]
+    [InlineData(11, 0, 11)]
+    [InlineData(70, 0, 64)]
+    [InlineData(20, 50, 14)]
+    [InlineData(20, 70, 10)]
+    public void CandleLightsUseAvailableSlotsAlongsideElectricLamps(int flames, int lamps, int expectedFlames)
+    {
+        var canvas = new System.Numerics.Vector2(1280, 958);
+        var viewport = new SimsSDL.Core.SceneViewport(canvas, 1, default);
+        var lights = Enumerable.Range(0, flames + lamps)
+            .Select(i => new SdlSceneLighting.Light(100 + i % 10 * 100, 100 + i / 10 * 80, 20, i == 10 ? 40 : 52, 1, i < flames))
+            .ToArray();
+        var selected = SimsSDL.LotRenderer.SelectPointLights(lights, 1, viewport, canvas);
+        Assert.Equal(expectedFlames, selected.Count(l => l.SignedIntensity < 0));
+        Assert.Equal(Math.Min(lights.Length, 64), selected.Count);
+        if (flames == 11) Assert.Contains(selected, l => l.SignedIntensity == -1);
+    }
+
     [Fact]
     public void MultiTileDecorationEmitsOneLightWithoutMergingNearbyLamps()
     {

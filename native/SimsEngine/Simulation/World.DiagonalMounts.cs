@@ -4,6 +4,38 @@ namespace SimsEngine.Simulation;
 
 public sealed partial class SimulationWorld
 {
+    private static readonly ResourceType WallHeightChunk = ResourceType.Parse("PWHt");
+
+    private IffFile WriteWallHeights(IffFile lot, IEnumerable<short> savedIds)
+    {
+        using var buffer = new MemoryStream();
+        using var writer = new BinaryWriter(buffer);
+        foreach (var id in savedIds)
+        {
+            if (ObjectById(id) is not { WallHeightSteps: not 0 } item) continue;
+            writer.Write(id);
+            writer.Write(ObjectGuid(item));
+            writer.Write((sbyte)item.WallHeightSteps);
+        }
+        if (buffer.Length == 0)
+            return lot.Find(WallHeightChunk, 1) is null ? lot : lot.WithoutChunk(WallHeightChunk, 1);
+        return lot.WithAddedOrReplacedChunk(WallHeightChunk, 1, buffer.ToArray(), label: "Plumbob Engine wall heights");
+    }
+
+    internal void ReadWallHeights(IffFile lot)
+    {
+        if (lot.Find(WallHeightChunk, 1) is not { } chunk || chunk.Data.Length % 7 != 0) return;
+        using var reader = new BinaryReader(new MemoryStream(chunk.Data.ToArray()));
+        while (reader.BaseStream.Position < reader.BaseStream.Length)
+        {
+            var item = ObjectById(reader.ReadInt16());
+            var guid = reader.ReadUInt32();
+            var steps = reader.ReadSByte();
+            if (item != null && ObjectGuid(item) == guid && item is not XPerson)
+                item.WallHeightSteps = XObject.ClampWallHeight(steps);
+        }
+    }
+
     public static bool IsWallArt(XObject item) =>
         item.RuntimeClass is ObjectClass.Object or ObjectClass.MultiTileObject &&
         (item[ObjectData.WallPlacementFlags] & 15) == 4 &&

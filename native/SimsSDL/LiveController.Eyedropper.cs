@@ -169,7 +169,7 @@ internal sealed partial class LiveController
             PlayUISound("ui_click");
             if (!Ui.BuyMode) ActivateBuyMode(requestPage: false);
             else Ui.Buy.ExitPluginView();
-            Ui.Buy.ClearCategory(sample.Category);
+            Ui.Buy.ShowSampleCategory(sample.Category);
             RequestCatalog(sample.Category, focus: sample);
         }
         else

@@ -10,6 +10,9 @@ internal static class SceneDepth
     public const float FloorBias = 0.0005f;
     public const float RaisedFloorBias = 0.00065f;
 
+    // At a shared edge the wall ramp trails the plane by up to eight codes. Allow for depth quantization at far zoom.
+    public const float UpperWallInset = 10f * (2f * WallHalfStep) * 0.003f;
+
     public static float Project(float x, float y, float height) =>
         Math.Clamp(0.62f - (x + y + height * 0.81649658f) * 0.003f, 0.001f, 0.999f);
 

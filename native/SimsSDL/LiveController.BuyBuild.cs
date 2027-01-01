@@ -41,7 +41,7 @@ internal sealed partial class LiveController
             && ResolveObjectPlacementTarget(point, target) is { } resolved)
         {
             GroundTile tile = resolved.Tile;
-            int placementDirection = resolved.DiagonalFacing ?? Ui.Buy.Direction;
+            int placementDirection = resolved.MountFacing ?? Ui.Buy.Direction;
             if (resolved.WallDirection is int wallDir)
             {
                 if (_snappedPlacementDirection is { } snapped
@@ -72,6 +72,7 @@ internal sealed partial class LiveController
                         {
                             ["guid"] = target.CatalogGuid,
                             ["finish"] = target.Finish,
+                            ["wallCenter"] = resolved.WallCenter,
                             ["fenceX"] = fenceEnd?.PlacementX,
                             ["fenceY"] = fenceEnd?.PlacementY,
                             ["x"] = resolved.PlacementX,
@@ -103,6 +104,7 @@ internal sealed partial class LiveController
                     new Dictionary<string, object?>(StringComparer.Ordinal)
                     {
                         ["objectID"] = obj.Id,
+                        ["wallCenter"] = resolved.WallCenter,
                         ["x"] = resolved.PlacementX,
                         ["y"] = resolved.PlacementY,
                         ["level"] = Renderer.ViewLevel,
@@ -356,7 +358,7 @@ internal sealed partial class LiveController
 
     private bool OverPanelControls(CGPoint point)
     {
-        if (_floorStroke is not null || _roofStroke is not null || _wallStroke is not null)
+        if (_floorStroke is not null || _wallStroke is not null)
         {
             return false;
         }
@@ -515,8 +517,9 @@ internal sealed partial class LiveController
     private void UpdateBuildPreview(CGPoint point)
     {
         if (!PoolToolReady || Ui.CatalogSearch.Focused) ClearPoolPreview();
+        if (!RoofToolReady || Ui.CatalogSearch.Focused) CancelRoofStroke();
         if (Ui.Eyedropper.Active || Ui.CatalogSearch.Focused) return;
-        if (_wallStroke is null && _floorStroke is null && _roofStroke is null && _poolBrush is null)
+        if (_wallStroke is null && _floorStroke is null && _roofStroke is null && _poolBrush is null && _roofBrush is null)
         {
             DismissBuildRefusal();
         }
@@ -1700,16 +1703,19 @@ internal sealed partial class LiveController
         (Ui.BuildMode && Ui.Build.ObjectTool is OriginalBuildObjectTool.Door or OriginalBuildObjectTool.Window or OriginalBuildObjectTool.Fireplace)
         || (target.IsPlaced && target.PlacedObject?.CatalogCategory is 8 or 9 or 12);
 
+    private bool IsWallArtTarget(BuySelection.SelectionTarget target) =>
+        target.IsPlaced ? target.PlacedObject?.WallArt == true :
+        _previewMount is { } mount && mount.Guid == target.CatalogGuid ? mount.WallArt : Ui.Buy.SelectedItem?.WallArt == true;
+
     private bool IsStairPlacementTarget(BuySelection.SelectionTarget target) =>
         (Ui.BuildMode && Ui.Build.ObjectTool == OriginalBuildObjectTool.Stairs)
         || (target.IsPlaced && target.PlacedObject?.CatalogCategory == 10);
 
-    private (GroundTile Tile, int PlacementX, int PlacementY, int? WallDirection, int? DiagonalFacing)? ResolveObjectPlacementTarget(CGPoint point, BuySelection.SelectionTarget target, bool rotate = false)
+    private (GroundTile Tile, int PlacementX, int PlacementY, int? WallDirection, int? MountFacing, int? WallCenter)? ResolveObjectPlacementTarget(CGPoint point, BuySelection.SelectionTarget target, bool rotate = false)
     {
         var portal = IsWallPortalPlacementTarget(target);
-        var painting = target.IsPlaced ? target.PlacedObject?.WallArt == true :
-            _previewMount is { } mount && mount.Guid == target.CatalogGuid ? mount.WallArt : Ui.Buy.SelectedItem?.WallArt == true;
-        if ((portal || painting) && Renderer.WallAt(Simd(point), SimdCanvas) is { } wall && wall.Level == Renderer.ViewLevel)
+        var painting = IsWallArtTarget(target);
+        if ((portal || painting) && Renderer.WallAt(Simd(point), SimdCanvas, out var center) is { } wall && wall.Level == Renderer.ViewLevel)
         {
             var wallTile = new GroundTile(wall.X, wall.Y);
             if (wall.Edge is 0x10 or 0x20 && wall.Side is int side &&
@@ -1717,7 +1723,12 @@ internal sealed partial class LiveController
                  Ui.Build.ObjectTool is OriginalBuildObjectTool.Door or OriginalBuildObjectTool.Window))
             {
                 var facing = side switch { 2 => 1, 3 => 4, 4 => 16, _ => 64 };
-                return (wallTile, wallTile.PlacementX, wallTile.PlacementY, null, facing);
+                return (wallTile, wallTile.PlacementX, wallTile.PlacementY, null, facing, painting ? center : null);
+            }
+            if (painting && wall.Edge is null && wall.Direction is >= 0 and <= 3)
+            {
+                var facing = 1 << (2 * ((wall.Direction + 1) & 3));
+                return (wallTile, wallTile.PlacementX, wallTile.PlacementY, null, facing, center);
             }
             if (portal && wall.Edge is null && wall.Direction is >= 0 and <= 3)
             {
@@ -1734,9 +1745,9 @@ internal sealed partial class LiveController
                         2 => new GroundTile(wall.X + 1, wall.Y),
                         _ => new GroundTile(wall.X, wall.Y + 1),
                     };
-                    return (other, other.PlacementX, other.PlacementY, opposite, null);
+                    return (other, other.PlacementX, other.PlacementY, opposite, null, null);
                 }
-                return (wallTile, wallTile.PlacementX, wallTile.PlacementY, wall.Direction, null);
+                return (wallTile, wallTile.PlacementX, wallTile.PlacementY, wall.Direction, null, null);
             }
         }
 
@@ -1750,6 +1761,7 @@ internal sealed partial class LiveController
             hit.Tile,
             offGrid ? hit.PlacementX : hit.Tile.PlacementX,
             offGrid ? hit.PlacementY : hit.Tile.PlacementY,
+            null,
             null,
             null);
     }
@@ -1766,7 +1778,7 @@ internal sealed partial class LiveController
         var resolvedTarget = currentTarget is { } activeTarget
             ? ResolveObjectPlacementTarget(point, activeTarget, rotate)
             : (Renderer.GroundTileAt(Simd(point), SimdCanvas) is { } fallbackTile
-                ? (fallbackTile, fallbackTile.PlacementX, fallbackTile.PlacementY, (int?)null, (int?)null)
+                ? (fallbackTile, fallbackTile.PlacementX, fallbackTile.PlacementY, (int?)null, (int?)null, (int?)null)
                 : null);
 
         bool insufficientFunds = Ui.Buy.Selected is not null
@@ -1777,7 +1789,19 @@ internal sealed partial class LiveController
             Ui.CatalogPopup.ShowPlacementError(null);
         }
 
-        if (Ui.BuildMode && !Ui.ObjectEditing)
+        if (Ui.ObjectEditing)
+        {
+            bool offGrid = IsAltHeld();
+            if (offGrid != _lastOffGridModifier)
+            {
+                _lastOffGridModifier = offGrid;
+                if (Pointer is { } pointer)
+                {
+                    UpdatePlacement(pointer);
+                }
+            }
+        }
+        else if (Ui.BuildMode)
         {
             UpdateBuildPreview(point);
             return;
@@ -1838,8 +1862,8 @@ internal sealed partial class LiveController
 
         _pendingMoveClearRevision = null;
 
-        if (resolved.DiagonalFacing is int diagonalFacing)
-            Ui.Buy.Selection.SetDirection(diagonalFacing);
+        if (resolved.MountFacing is int mountFacing)
+            Ui.Buy.Selection.SetDirection(mountFacing);
         else if (resolved.WallDirection is int wallDir)
         {
             int primaryDir = wallDir switch { 1 => 1, 2 => 4, 3 => 16, _ => 64 };
@@ -1865,7 +1889,8 @@ internal sealed partial class LiveController
             Renderer.ViewLevel,
             Renderer.CameraOrientation,
             resolved.WallDirection,
-            fenceEnd == resolved.Tile ? null : fenceEnd);
+            fenceEnd == resolved.Tile ? null : fenceEnd,
+            resolved.WallCenter);
         if (_desiredPlacement != key)
         {
             _snappedPlacementDirection = null;
@@ -1901,6 +1926,7 @@ internal sealed partial class LiveController
         {
             ["x"] = key.PlacementX,
             ["y"] = key.PlacementY,
+            ["wallCenter"] = key.WallCenter,
             ["level"] = key.Level,
             ["direction"] = key.Direction,
         };
@@ -2018,17 +2044,12 @@ internal sealed partial class LiveController
         _desiredPlacement = null;
         _checkedPlacement = null;
         Renderer.UpdatePlacement(null);
-        bool leavingRoof = Ui.Build.Kind == BuildCatalogPage.CatalogKind.Roof && kind != BuildCatalogPage.CatalogKind.Roof;
         int groundedLevel = kind is BuildCatalogPage.CatalogKind.Water or BuildCatalogPage.CatalogKind.Foundation
             ? 1
-            : leavingRoof ? _levelBeforeRoofTool ?? EffectiveViewLevel : EffectiveViewLevel;
+            : LevelBehindRoofs;
         if (kind == BuildCatalogPage.CatalogKind.Roof)
         {
-            if (Ui.Build.Kind != BuildCatalogPage.CatalogKind.Roof)
-            {
-                _levelBeforeRoofTool = EffectiveViewLevel;
-            }
-
+            RememberLevelBeforeRoofs();
             _pendingRoofsVisible = true;
             _pendingWallMode = "up";
             var roofPayload = new Dictionary<string, object?>
@@ -2072,14 +2093,15 @@ internal sealed partial class LiveController
         bool isDoorWindow = tool is OriginalBuildObjectTool.Door or OriginalBuildObjectTool.Window;
         if (isDoorWindow && EffectiveRoofsVisible)
         {
-            _pendingRoofsVisible = false;
             _pendingWallMode = "up";
-            _pendingViewSceneRevision = null;
-            _pendingViewRequestID = Send("walls", new Dictionary<string, object?>
+            var wallsPayload = new Dictionary<string, object?>
             {
                 ["mode"] = "up",
                 ["doorWindowTool"] = true,
-            });
+            };
+            ReturnFromRoofs(wallsPayload);
+            _pendingViewSceneRevision = null;
+            _pendingViewRequestID = Send("walls", wallsPayload);
         }
         else if (isDoorWindow)
         {
@@ -2101,14 +2123,15 @@ internal sealed partial class LiveController
         {
             if (EffectiveRoofsVisible)
             {
-                _pendingRoofsVisible = false;
-                _pendingViewSceneRevision = null;
-                _pendingViewRequestID = Send("roofs", new Dictionary<string, object?>
+                var roofsPayload = new Dictionary<string, object?>
                 {
                     ["visible"] = false,
                     ["doorWindowTool"] = false,
                     ["wallpaperTool"] = false,
-                });
+                };
+                ReturnFromRoofs(roofsPayload);
+                _pendingViewSceneRevision = null;
+                _pendingViewRequestID = Send("roofs", roofsPayload);
             }
             else
             {

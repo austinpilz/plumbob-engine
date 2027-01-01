@@ -1,7 +1,64 @@
+using System.Numerics;
+
 namespace SimsSDL.UI;
 
 public static partial class SimsVectorUiKit
 {
+    internal static VectorBannerRenderer.RasterImage RenderWeddingRings(bool married)
+    {
+        string key = married ? "wedding-bands" : "engagement-ring";
+        if (Cache.TryGetValue(key, out var cached)) return cached;
+        const int scale = 4, width = 13 * scale, height = 10 * scale;
+        var pixels = new byte[width * height * 4];
+        for (int py = 0; py < height; py++)
+        for (int px = 0; px < width; px++)
+        {
+            float x = (px + .5f) / scale, y = (py + .5f) / scale;
+            Vector3 color = default;
+            float alpha = 0;
+            void Paint(float inside, Vector3 rgb)
+            {
+                float a = Math.Clamp(.5f + inside * scale, 0, 1);
+                color = Vector3.Lerp(color, rgb, a);
+                alpha += a * (1 - alpha);
+            }
+
+            void Band(float cx, float cy, float radius)
+            {
+                float dx = x - cx, dy = y - cy;
+                float d = MathF.Sqrt(dx * dx + dy * dy) - radius;
+                float glint = Math.Clamp(.53f - .11f * dy - .065f * dx - .52f * d, 0, 1);
+                var gold = Vector3.Lerp(new(210, 105, 5), new(255, 247, 91), glint);
+                Paint(1.02f - Math.Abs(d), new(82, 43, 9));
+                Paint(.73f - Math.Abs(d), Vector3.Lerp(gold, new(255, 255, 236), SmoothStep(.82f, 1, glint)));
+            }
+
+            if (married)
+            {
+                if (y < 5) Band(8.7f, 5.38f, 3.04f);
+                Band(4.3f, 4.65f, 3.04f);
+                if (y >= 5) Band(8.7f, 5.38f, 3.04f);
+            }
+            else
+            {
+                Band(6.5f, 6.14f, 2.85f);
+                float dx = Math.Abs(x - 6.5f);
+                float gem = Math.Min(y - .18f, Math.Min(1.54f + y - dx, 4.48f - y - dx));
+                Paint(gem, new(4, 90, 157));
+                Paint(gem - .26f, y < 1.52f ? new(180, 246, 255) : new(6, 201, 255));
+                Paint(Math.Min(gem - .28f, 1.57f - .38f * y - dx), x < 6.5f ? new(255, 255, 255) : new(104, 234, 255));
+            }
+            if (alpha <= 0) continue;
+            color /= alpha;
+            int i = (py * width + px) * 4;
+            pixels[i] = Byte(color.X);
+            pixels[i + 1] = Byte(color.Y);
+            pixels[i + 2] = Byte(color.Z);
+            pixels[i + 3] = Byte(255 * alpha);
+        }
+        return Cache[key] = new(width, height, pixels, new(13, 10));
+    }
+
     internal static VectorBannerRenderer.RasterImage RenderPhoneBook()
     {
         const int scale = 4, width = 620 * scale, height = 356 * scale;

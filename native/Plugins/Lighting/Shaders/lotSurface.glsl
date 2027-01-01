@@ -91,17 +91,6 @@ float spriteFlatness(vec2 pixel, float hereZ, float scale) {
     return 1.0 - smoothstep(0.35, 0.70, slope);
 }
 
-vec3 builtWallPoint(vec2 sceneXY, float key, vec2 n) {
-    vec3 shifted = lotPoint(sceneXY, key + 0.14, false, ambient.frame.xy);
-    vec2 at = shifted.xy + ambient.frame.w;
-    vec2 snapped = at;
-    if (abs(n.x) > 0.9) snapped.x = floor(at.x + 0.5);
-    else if (abs(n.y) > 0.9) snapped.y = floor(at.y + 0.5);
-    else snapped += 0.5 * (floor(at.x + at.y + 0.5) - (at.x + at.y));
-    if (length(snapped - at) > 0.25) snapped = at;
-    return vec3(snapped + n * 0.035 - ambient.frame.w, shifted.z);
-}
-
 float groundAt(vec2 pixel) {
     ivec2 ip = clamp(ivec2(floor(pixel)), ivec2(0), max(ivec2(ambient.extent.xy) - 1, ivec2(0)));
     float ground = texelFetch(groundMap, ip, 0).r;
@@ -230,6 +219,40 @@ float floorAt(ivec2 at, int row, float fallback) {
     return floorHeight(maskCatAt(at, 1, row), row, fallback);
 }
 
+float wallBase(int a, int b) {
+    return floorHeight(max(a, b), 0, ambient.contact.w);
+}
+
+float wallFloorAt(ivec2 cell, ivec2 to, int row, float base0) {
+    if (row == 0) return base0;
+    int code = max(maskCatAt(cell, 1, row), maskCatAt(to, 1, row));
+    return floorHeight(code, row, base0 + float(row) * STORY_HEIGHT);
+}
+
+const float ROOM_BLEND_RADIUS = 0.10;
+
+vec3 builtWallPoint(vec2 sceneXY, float key, vec2 n) {
+    vec3 shifted = lotPoint(sceneXY, key + 0.14, false, ambient.frame.xy);
+    vec2 at = shifted.xy + ambient.frame.w;
+    vec2 snapped = at;
+    if (abs(n.x) > 0.9) snapped.x = floor(at.x + 0.5);
+    else if (abs(n.y) > 0.9) snapped.y = floor(at.y + 0.5);
+    else snapped += 0.5 * (floor(at.x + at.y + 0.5) - (at.x + at.y));
+    if (length(snapped - at) > 0.25) snapped = at;
+    vec2 joint = floor(snapped + 0.5);
+    vec2 delta = snapped - joint;
+    if (max(n.x, n.y) > 0.9 && max(abs(delta.x), abs(delta.y)) < ROOM_BLEND_RADIUS) {
+        ivec2 cell = ivec2(joint);
+        ivec2 face = ivec2(round(n));
+        float base0 = wallBase(maskCatAt(cell, 1, 0), maskCatAt(cell - face, 1, 0));
+        int row = clamp(int(floor((shifted.z - base0) / STORY_HEIGHT)), 0, indoorStories() - 1);
+        const int LOW_XY_WALLS = 0x01 | 0x04;
+        if ((maskCatAt(cell, 3, row) & LOW_XY_WALLS) == LOW_XY_WALLS)
+            snapped += (ROOM_BLEND_RADIUS - delta) * vec2(face.yx);
+    }
+    return vec3(snapped + n * 0.035 - ambient.frame.w, shifted.z);
+}
+
 float foundationFenceAO(vec3 here, vec2 normal, float groundZ) {
     vec2 at = here.xy + ambient.frame.w;
     ivec2 post = ivec2(floor(at + 0.5));
@@ -262,7 +285,7 @@ float indoors(vec3 lot) {
     int stories = indoorStories(mSize, bandH);
     vec2 cell = lot.xy + ambient.frame.w - 0.5;
     ivec2 base = ivec2(floor(cell));
-    vec2 f = clamp((fract(cell) - 0.5) / 0.2 + 0.5, 0.0, 1.0);
+    vec2 f = clamp((fract(cell) - 0.5) / (2.0 * ROOM_BLEND_RADIUS) + 0.5, 0.0, 1.0);
     float sum = 0.0;
     for (int i = 0; i < 4; i++) {
         float weight = ((i & 1) == 1 ? f.x : 1.0 - f.x) * ((i >> 1) == 1 ? f.y : 1.0 - f.y);
@@ -285,6 +308,14 @@ float indoors(vec3 lot) {
     return sum;
 }
 
+// Lights what a tall indoor object raises past its ceiling as part of its room. LotRenderer.SurfaceInfo marks it.
+vec3 roomPoint(vec3 lot, vec4 built) {
+    if (built.a > 0.1 || built.r < 0.5) return lot;
+    int row = int(built.g * 255.0 + 0.5);
+    float base = floorAt(ivec2(floor(lot.xy + ambient.frame.w)), 0, ambient.contact.w);
+    return vec3(lot.xy, min(lot.z, base + float(row + 1) * STORY_HEIGHT - 0.15));
+}
+
 // Smooth value noise over unit cells.
 float valueNoise(vec2 q) {
     vec2 i = floor(q), f = fract(q);
@@ -298,4 +329,10 @@ vec2 lotSource(vec2 camera) {
     return orientation == 1 ? vec2(camera.y, size.y - camera.x)
          : orientation == 2 ? size - camera
          : orientation == 3 ? vec2(size.x - camera.y, camera.x) : camera;
+}
+
+bool inCellPart(int part, vec2 localU) {
+    if (part == 0) return true;
+    vec2 toward = part == 1 ? vec2(1.0, -1.0) : part == 2 ? vec2(-1.0, 1.0) : part == 3 ? vec2(-1.0) : vec2(1.0);
+    return dot(localU - 0.5, toward) >= 0.0;
 }

@@ -95,7 +95,7 @@ public class TownFailureTests
         Assert.Equal(44, world.Town.Household(Goths).Budget);
         Assert.Equal(House(5, 4), File.ReadAllBytes(world.ServerFile("Houses/House05.iff")));
         await Until(() => world.Store.Claims().Count == 0, "her household is free again");
-        Assert.Equal(44, Local(again).Household(Goths).Budget);
+        Assert.Equal(44, LocalTown(again).Household(Goths).Budget);
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class TownFailureTests
         Assert.Equal(2, Directory.GetDirectories(copies).Length);
         Assert.Null(await alice.ReturnHousehold());
         Assert.True(await alice.RefreshMap());
-        Assert.Equal(77, Local(alice).Household(Goths).Budget);
+        Assert.Equal(77, LocalTown(alice).Household(Goths).Budget);
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class TownFailureTests
         wire.Mend();
         await using var again = await JoinThrough(world, wire, "Alice");
         Assert.Equal(88, new IffFile(File.ReadAllBytes(Path.Combine(again.RescuedLastSession!, "UserData", TownPaths.Neighborhood)), "copy").Household(Goths).Budget);
-        Assert.Equal(1000, Local(again).Household(Goths).Budget);
+        Assert.Equal(1000, LocalTown(again).Household(Goths).Budget);
     }
 
     [Fact]

@@ -66,6 +66,22 @@ public sealed class GroundTilePicker
 
     public GroundTile? Tile(Vector2 point) => Hit(point)?.Tile;
 
+    public (GroundTile Tile, int Level)? RoofAt(Vector2 point)
+    {
+        if (_scene.ViewingBasement) return null;
+        var view = _scene.SelectedLevel;
+        var stories = _scene.RoofStories;
+        for (int level = view; level >= 1; level--)
+        {
+            var plane = point + new Vector2(0, (1 + level - view) * PlacementPreview.StoryLiftPerLevel);
+            if (Tile(plane) is not { } tile) continue;
+            int index = tile.Y * _width + tile.X;
+            if (level == 1 || (stories is not null && index < stories.Count && stories[index] >= level))
+                return (tile, level);
+        }
+        return null;
+    }
+
     public FloorTileHit? Hit(Vector2 point)
     {
         if (!float.IsFinite(point.X) || !float.IsFinite(point.Y))

@@ -23,8 +23,8 @@ public class TownPlayTests
         Assert.True((await bob.TakeHousehold(Newbies)).Ok);
         await Until(() => alice.Rules.IsFamilyBusy((short)Newbies) && bob.Rules.IsLotBusy(5), "each sees the other's household is in use");
 
-        var slot = TownSlots.Find(Local(alice))!.Free[0];
-        Assert.DoesNotContain(slot, TownSlots.Find(Local(bob))!.Free);
+        var slot = TownSlots.Find(LocalTown(alice))!.Free[0];
+        Assert.DoesNotContain(slot, TownSlots.Find(LocalTown(bob))!.Free);
         var baby = $"Characters/User{slot + 1:D5}.iff";
         Play(alice, town => town.WithBaby(Goths, slot, "Cassandra", 0xCA55).WithFriendship(Bella, Bob, 75).WithHousehold(Goths, home => home.WithBudget(777)),
             ("Houses/House05.iff", House(5, 2)), (baby, PersonFile(0xCA55, "Cassandra")));
@@ -37,7 +37,7 @@ public class TownPlayTests
         foreach (var player in new[] { "Alice", "Bob" })
         {
             var again = await world.Join(player);
-            var town = Local(again);
+            var town = LocalTown(again);
             Assert.Equal(777, town.Household(Goths).Budget);
             Assert.Equal(888, town.Household(Newbies).Budget);
             Assert.Contains(0xCA55u, town.Household(Goths).Members);
@@ -187,7 +187,7 @@ public class TownPlayTests
         }
         var token = TownFolder.KnownTowns(world.Computer("Alice")).Single().Token;
         byte[] Bundle(params (string, byte[])[] files) => new FileBundle(files.ToDictionary(file => file.Item1, file => file.Item2), []).Write();
-        var good = Local(alice).Bytes.ToArray();
+        var good = LocalTown(alice).Bytes.ToArray();
 
         Assert.Equal(HttpStatusCode.Unauthorized, await Post(TownProtocol.UploadPath, Bundle((TownPaths.Neighborhood, good)), null, claim.Claim));
         Assert.Equal(HttpStatusCode.Unauthorized, await Post(TownProtocol.UploadPath, Bundle((TownPaths.Neighborhood, good)), "wrong", claim.Claim));
@@ -219,7 +219,7 @@ public class TownPlayTests
         var alice = await world.Join("Alice");
         await alice.TakeHousehold(Goths);
         var first = world.Store.Backups().Single();
-        var slot = TownSlots.Find(Local(alice))!.Free[0];
+        var slot = TownSlots.Find(LocalTown(alice))!.Free[0];
         Play(alice, town => town.WithBaby(Goths, slot, "Cassandra", 0xCA55), ("Characters/User00900.iff", PersonFile(0xCA55, "Cassandra")), ("Houses/House05.iff", House(5, 2)));
         await alice.ReturnHousehold();
         Assert.True(File.Exists(world.ServerFile("Characters/User00900.iff")));
@@ -231,7 +231,7 @@ public class TownPlayTests
         var again = await world.Join("Alice");
         await again.TakeHousehold(Goths);
         // An id a restored town has forgotten could still be on somebody's computer, so it isn't handed out again.
-        Assert.DoesNotContain(slot, TownSlots.Find(Local(again))!.Free);
+        Assert.DoesNotContain(slot, TownSlots.Find(LocalTown(again))!.Free);
         for (var index = 0; index < 5; index++) world.Admin.Run("backup");
         Assert.Equal(3, world.Store.Backups().Count);
     }

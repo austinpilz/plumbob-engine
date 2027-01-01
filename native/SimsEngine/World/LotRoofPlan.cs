@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text.Json.Serialization;
 using SimsEngine.Formats;
 using SimsEngine.Simulation;
 
@@ -51,15 +52,26 @@ public enum RoofShape : byte
     Dormer = 3,
 }
 
-public readonly record struct DrawnRoof(int Level, int X, int Y, int Width, int Depth, RoofShape Shape, int Facing, float? Pitch = null,
-    uint Window = 0, float? Rise = null, RoofEdge? Edge = null, bool Baked = false)
+public readonly record struct DrawnRoof(
+    [property: JsonPropertyName("level")] int Level,
+    [property: JsonPropertyName("x")] int X,
+    [property: JsonPropertyName("y")] int Y,
+    [property: JsonPropertyName("width")] int Width,
+    [property: JsonPropertyName("depth")] int Depth,
+    [property: JsonPropertyName("shape")] RoofShape Shape,
+    [property: JsonPropertyName("facing")] int Facing,
+    [property: JsonPropertyName("pitch")] float? Pitch = null,
+    [property: JsonPropertyName("window")] uint Window = 0,
+    [property: JsonPropertyName("rise")] float? Rise = null,
+    [property: JsonPropertyName("edge")] RoofEdge? Edge = null,
+    [property: JsonPropertyName("baked")] bool Baked = false)
 {
     public bool SamePlace(DrawnRoof other) =>
         Level == other.Level && X == other.X && Y == other.Y && Width == other.Width && Depth == other.Depth &&
-        Shape == other.Shape && Facing == other.Facing;
+        Shape == other.Shape && (Shape == RoofShape.Hip || Facing == other.Facing);
 
-    public int Right => X + Width;
-    public int Bottom => Y + Depth;
+    [JsonIgnore] public int Right => X + Width;
+    [JsonIgnore] public int Bottom => Y + Depth;
 
     public bool Overlaps(int x, int y, int width, int depth) =>
         X < x + width && x < Right && Y < y + depth && y < Bottom;
@@ -77,7 +89,6 @@ public sealed class LotRoofPlan
     public static readonly ResourceType ChunkType = ResourceType.Parse("PBRf");
     private static readonly ResourceType SelectionChunkType = ResourceType.Parse("PBRs");
     private static readonly ResourceType ErasingChunkType = ResourceType.Parse("PBRe");
-    private static readonly ResourceType GhostChunkType = ResourceType.Parse("PBRg");
     public const ushort ChunkId = 1;
     public const int MaxRoofs = 512;
     private const byte Version = 3;
@@ -236,17 +247,6 @@ public sealed class LotRoofPlan
     public static IffFile WithSelection(IffFile lot, DrawnRoof roof) =>
         lot.WithAddedOrReplacedChunk(SelectionChunkType, ChunkId,
             new[] { (byte)roof.Level, (byte)roof.X, (byte)roof.Y, (byte)roof.Width, (byte)roof.Depth, (byte)roof.Shape, (byte)roof.Facing });
-
-    public static IffFile WithGhost(IffFile lot, DrawnRoof roof) =>
-        lot.WithAddedOrReplacedChunk(GhostChunkType, ChunkId,
-            new[] { (byte)roof.Level, (byte)roof.X, (byte)roof.Y, (byte)roof.Width, (byte)roof.Depth, (byte)roof.Shape, (byte)roof.Facing });
-
-    public static DrawnRoof? Ghost(IffFile lot)
-    {
-        if (lot.Find(GhostChunkType, ChunkId) is not { Data.Length: 7 } chunk) return null;
-        var data = chunk.Data.Span;
-        return new DrawnRoof(data[0], data[1], data[2], data[3], data[4], (RoofShape)data[5], data[6]);
-    }
 
     public static IffFile WithErasing(IffFile lot, IEnumerable<DrawnRoof> doomed) =>
         lot.WithAddedOrReplacedChunk(ErasingChunkType, ChunkId, doomed

@@ -36,9 +36,8 @@ public sealed class OriginalBuyOverlay
     private readonly SimsBitmapFont _clockFont;
     private readonly SimsBitmapFont _tooltipFont;
     private readonly OriginalGameplayOverlay.Image[] _buttons;
-    private readonly OriginalGameplayOverlay.Image[] _roomButtons;
-    private readonly OriginalGameplayOverlay.Image[] _subSortButtons;
-    private readonly OriginalGameplayOverlay.Image[] _backButtons;
+    private sealed record GroupArt(IReadOnlyList<BuyGroup> Groups, OriginalGameplayOverlay.Image[] Buttons, OriginalGameplayOverlay.Image[] Backs, OriginalGameplayOverlay.Image[] SubSorts);
+    private readonly IReadOnlyDictionary<BuyCatalogLot, GroupArt> _groupArt;
     private readonly OriginalGameplayOverlay.Image[][] _functionSubSortButtons;
     private readonly OriginalGameplayOverlay.Image[] _functionBackButtons;
     private readonly OriginalUIStrings _strings;
@@ -76,6 +75,7 @@ public sealed class OriginalBuyOverlay
     public BuyCatalogPage? Page { get; private set; }
     public int Category { get; private set; }
 
+    public BuyCatalogLot Lot { get; private set; }
     public bool RoomMode { get; private set; }
     public int Room { get; private set; }
 
@@ -146,18 +146,6 @@ public sealed class OriginalBuyOverlay
         for (int i = 0; i < OriginalBuyLayout.Categories.Count; i++)
             _buttons[i] = _panel.LoadIcon(device, "Catalog/BuyF" + OriginalBuyLayout.Categories[i] + ".bmp", "BuyF" + OriginalBuyLayout.Categories[i]);
 
-        _roomButtons = new OriginalGameplayOverlay.Image[OriginalBuyLayout.RoomNames.Count];
-        for (int i = 0; i < OriginalBuyLayout.RoomNames.Count; i++)
-            _roomButtons[i] = _panel.LoadIcon(device, "Catalog/BuyR" + OriginalBuyLayout.RoomNames[i] + ".bmp", "BuyR" + OriginalBuyLayout.RoomNames[i]);
-
-        _subSortButtons = new OriginalGameplayOverlay.Image[OriginalBuyLayout.RoomSubSortNames.Count];
-        for (int i = 0; i < OriginalBuyLayout.RoomSubSortNames.Count; i++)
-        {
-            string name = OriginalBuyLayout.RoomSubSortNames[i];
-            string path = "Catalog/SubSortIcons/RoomSubsort/BuySubSortRoom" + name + ".bmp";
-            _subSortButtons[i] = _panel.LoadIcon(device, path, "BuySub_Room_" + name);
-        }
-
         OriginalGameplayOverlay.Image LoadBackButton(string path, string glyphStem)
         {
             var pixels = new SimsBitmap(content.Read("UIGraphics/cpanel/" + path));
@@ -166,9 +154,25 @@ public sealed class OriginalBuyOverlay
             return OriginalGameplayOverlay.CreateImage(device, pixels.Width, pixels.Height, pixels.Rgba, magenta: true);
         }
 
-        _backButtons = new OriginalGameplayOverlay.Image[OriginalBuyLayout.RoomNames.Count];
-        for (int i = 0; i < OriginalBuyLayout.RoomNames.Count; i++)
-            _backButtons[i] = LoadBackButton("Catalog/BackButtons/BackR" + OriginalBuyLayout.RoomNames[i] + ".bmp", "CPanel.Buy.buyr_" + OriginalBuyLayout.RoomNames[i].ToLowerInvariant());
+        OriginalGameplayOverlay.Image[] LoadSubSorts(string folder, string glyphStem) =>
+        [
+            .. OriginalBuyLayout.RoomSubSortNames.Select(name => _panel.LoadIcon(
+                device,
+                $"Catalog/SubSortIcons/{folder}Subsort/BuySubSort{folder}{name}.bmp",
+                name == "Misc" ? "BuySub_Room_Misc" : glyphStem + name))
+        ];
+
+        var roomSubSorts = LoadSubSorts("Room", "BuySub_Room_");
+        var lotSubSorts = LoadSubSorts("Community", "BuySub_Lot_");
+        _groupArt = Enum.GetValues<BuyCatalogLot>().ToDictionary(lot => lot, lot =>
+        {
+            var groups = OriginalBuyLayout.Groups(lot);
+            return new GroupArt(
+                groups,
+                [.. groups.Select(group => _panel.LoadIcon(device, "Catalog/" + group.Icon + ".bmp", group.Glyph))],
+                [.. groups.Select(group => LoadBackButton("Catalog/BackButtons/" + group.Back + ".bmp", "CPanel.Buy." + group.Glyph))],
+                lot == BuyCatalogLot.Residential ? roomSubSorts : lotSubSorts);
+        });
 
         var otherButton = _panel.LoadIcon(device, "Catalog/SubSortIcons/BuySubSortOther.bmp", "BuySub_Other");
         var allButton = _panel.LoadIcon(device, "Catalog/SubSortIcons/BuySubSortAll.bmp", "BuySub_All");
@@ -256,9 +260,37 @@ public sealed class OriginalBuyOverlay
 
     public void Rotate(int steps = 1) => Selection.Rotate(steps);
 
-    public void ToggleMode()
+    private GroupArt Art => _groupArt[Lot];
+
+    private int GroupSlot => Math.Max(0, Art.Groups.ToList().FindIndex(group => group.Index == Room));
+
+    public bool SetLot(BuyCatalogLot lot)
     {
-        RoomMode = !RoomMode;
+        if (Lot == lot) return false;
+        Lot = lot;
+        ShowCategories();
+        return true;
+    }
+
+    public void ShowCategories() => ShowCategories(Lot != BuyCatalogLot.Residential);
+
+    public void ToggleMode() => ShowCategories(Lot != BuyCatalogLot.Residential || !RoomMode);
+
+    public void ShowSampleCategory(int category)
+    {
+        if (Lot == BuyCatalogLot.Residential)
+        {
+            ClearCategory(category);
+            return;
+        }
+        RoomMode = true;
+        ClearRoom(0);
+        ClearSubSort(Math.Max(0, OriginalBuyLayout.EngineCategories.ToList().IndexOf(category)));
+    }
+
+    private void ShowCategories(bool roomMode)
+    {
+        RoomMode = roomMode;
         SubSorting = false;
         FunctionSubSorting = false;
         Category = RoomMode ? -1 : OriginalBuyLayout.EngineCategories[0];
@@ -636,6 +668,19 @@ public sealed class OriginalBuyOverlay
         return result;
     }
 
+    private int CategoryCount => RoomMode && !SubSorting && !FunctionSubSorting ? Art.Groups.Count : 8;
+
+    private string CategoryName(int index) =>
+        FunctionSubSorting ? OriginalBuyLayout.FunctionSubsortNames[index]
+        : SubSorting ? OriginalBuyLayout.RoomSubSortNames[index]
+        : RoomMode ? Art.Groups[index].Label
+        : OriginalBuyLayout.Categories[index];
+
+    private string CategoryTip(int index) =>
+        FunctionSubSorting ? _strings.CatalogFunctionSubsortTip(FunctionCategory, index, CategoryName(index))
+        : RoomMode && !SubSorting ? _strings.CatalogGroupTip(Art.Groups[index])
+        : _strings.CatalogCategoryTip(index, CategoryName(index));
+
     private CGRect CategoryRect(int index, CGSize canvas) => CategoryIcon(index).Rect(canvas.Height);
 
     private PanelIcon CategoryIcon(int index)
@@ -643,15 +688,15 @@ public sealed class OriginalBuyOverlay
         if (FunctionSubSorting)
             return PanelIcon.Strip(OriginalBuyLayout.FunctionSubsortPositions[index], _functionSubSortButtons[FunctionCategory][index].Size, 33);
         if (SubSorting)
-            return PanelIcon.Strip(OriginalBuyLayout.RoomSubSortPositions[index], _subSortButtons[index].Size, 33);
+            return PanelIcon.Strip(OriginalBuyLayout.RoomSubSortPositions[index], Art.SubSorts[index].Size, 33);
         return RoomMode
-            ? PanelIcon.Strip(OriginalBuyLayout.RoomPositions[index], _roomButtons[index].Size, 33)
+            ? PanelIcon.Strip(Art.Groups[index].Position, Art.Buttons[index].Size, 33)
             : FunctionIcon(index);
     }
 
     private CGRect BackRect(CGSize canvas)
     {
-        var image = FunctionSubSorting ? _functionBackButtons[FunctionCategory] : _backButtons[Room];
+        var image = FunctionSubSorting ? _functionBackButtons[FunctionCategory] : Art.Backs[GroupSlot];
         return new CGRect(OriginalBuyLayout.RoomBackPosition, new CGSize(image.Size.Width / 4.0, image.Size.Height))
             .OffsetBy(0, canvas.Height - 150);
     }
@@ -730,15 +775,7 @@ public sealed class OriginalBuyOverlay
                 return (_strings.CatalogBackTip("Back"), backRect);
         }
 
-        var names = FunctionSubSorting
-            ? OriginalBuyLayout.FunctionSubsortNames
-            : SubSorting
-                ? OriginalBuyLayout.RoomSubSortNames
-                : RoomMode
-                    ? OriginalBuyLayout.RoomNames
-                    : OriginalBuyLayout.Categories;
-
-        for (int index = 0; index < 8; index++)
+        for (int index = 0; index < CategoryCount; index++)
         {
             if (FunctionSubSorting && !FunctionSubsortVisible(index))
                 continue;
@@ -752,11 +789,7 @@ public sealed class OriginalBuyOverlay
             if (SubSorting && !SubSortEnabled(index))
                 return null;
 
-            string fallback = names[index];
-            string label = FunctionSubSorting
-                ? _strings.CatalogFunctionSubsortTip(FunctionCategory, index, fallback)
-                : _strings.CatalogCategoryTip(index, RoomMode && !SubSorting, fallback);
-            return (label, rect);
+            return (CategoryTip(index), rect);
         }
 
         if (Page is { } currentPage)
@@ -776,14 +809,6 @@ public sealed class OriginalBuyOverlay
     public List<(string Label, CGRect Rect)> Controls(CGSize canvas)
     {
         int pluginCount = DisplayedPluginViewCount;
-        var names = FunctionSubSorting
-            ? OriginalBuyLayout.FunctionSubsortNames
-            : SubSorting
-                ? OriginalBuyLayout.RoomSubSortNames
-                : RoomMode
-                    ? OriginalBuyLayout.RoomNames
-                    : OriginalBuyLayout.Categories;
-
         var controls = new List<(string Label, CGRect Rect)>();
         if (ActivePluginView is not null)
         {
@@ -791,16 +816,14 @@ public sealed class OriginalBuyOverlay
         }
         else
         {
-            for (int index = 0; index < 8; index++)
+            for (int index = 0; index < CategoryCount; index++)
             {
                 if (FunctionSubSorting && !FunctionSubsortVisible(index))
                     continue;
 
                 var rect = CategoryRect(index, canvas);
-                string fallback = names[index];
-                string tip = FunctionSubSorting
-                    ? _strings.CatalogFunctionSubsortTip(FunctionCategory, index, fallback)
-                    : _strings.CatalogCategoryTip(index, RoomMode && !SubSorting, fallback);
+                string fallback = CategoryName(index);
+                string tip = CategoryTip(index);
                 string prefixed = "Buy: " + fallback;
 
                 controls.Add((fallback, rect));
@@ -911,7 +934,7 @@ public sealed class OriginalBuyOverlay
         if ((SubSorting || FunctionSubSorting) && Contains(BackRect(canvas), point))
             return FunctionSubSorting ? Action.FunctionBack.Instance : Action.Back.Instance;
 
-        for (int index = 0; index < 8; index++)
+        for (int index = 0; index < CategoryCount; index++)
         {
             if (!Contains(CategoryRect(index, canvas), point))
                 continue;
@@ -920,7 +943,7 @@ public sealed class OriginalBuyOverlay
                 return FunctionSubsortVisible(index) && FunctionSubsortEnabled(index) ? new Action.FunctionSubsort(index) : null;
             if (SubSorting)
                 return SubSortEnabled(index) ? new Action.SubSort(index) : null;
-            return RoomMode ? new Action.Room(index) : new Action.FunctionCategory(index);
+            return RoomMode ? new Action.Room(Art.Groups[index].Index) : new Action.FunctionCategory(index);
         }
 
         if (Page is not { } currentPage)
@@ -1096,9 +1119,9 @@ public sealed class OriginalBuyOverlay
             var displayedButtons = FunctionSubSorting
                 ? _functionSubSortButtons[FunctionCategory]
                 : SubSorting
-                    ? _subSortButtons
+                    ? Art.SubSorts
                     : RoomMode
-                        ? _roomButtons
+                        ? Art.Buttons
                         : _buttons;
 
             for (int index = 0; index < displayedButtons.Length; index++)
@@ -1110,7 +1133,7 @@ public sealed class OriginalBuyOverlay
                 bool hovered = HoveredPoint is { } hp && Contains(icon.Rect(canvas.Height), hp);
                 bool disabled = FunctionSubSorting ? !FunctionSubsortEnabled(index) : SubSorting && !SubSortEnabled(index);
                 bool selected = FunctionSubSorting ? index == FunctionSubsort : SubSorting ? index == SubSort
-                    : RoomMode ? index == Room && Page is not null : OriginalBuyLayout.EngineCategories[index] == Category;
+                    : RoomMode ? Art.Groups[index].Index == Room && Page is not null : OriginalBuyLayout.EngineCategories[index] == Category;
                 parts.Add(icon.Draw(displayedButtons[index], canvas.Height, hovered, selected, disabled));
             }
 
@@ -1132,7 +1155,7 @@ public sealed class OriginalBuyOverlay
 
             if (SubSorting || FunctionSubSorting)
             {
-                var back = FunctionSubSorting ? _functionBackButtons[FunctionCategory] : _backButtons[Room];
+                var back = FunctionSubSorting ? _functionBackButtons[FunctionCategory] : Art.Backs[GroupSlot];
                 var rect = BackRect(canvas);
                 bool hovered = HoveredPoint is { } hp && Contains(rect, hp);
                 parts.Add(ClassicUi.Icon(back, rect, hovered));

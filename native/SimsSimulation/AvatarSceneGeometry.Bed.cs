@@ -172,6 +172,31 @@ internal sealed partial class AvatarSceneGeometry
         AimLimb(pose, shoulder, upper, elbow, hand, wrist, 1, Vector3.Zero);
     }
 
+    private const float CoverDepth = .00054f;
+
+    private readonly record struct Covers(Vector3 Neck, Vector3 Down, float Weight)
+    {
+        public float Depth(Vector3 position) =>
+            CoverDepth * Weight * Math.Clamp(Vector3.Dot(position - Neck, Down) / .15f, 0, 1);
+    }
+
+    private static Covers? BedCovers(XPerson person, IReadOnlyList<BonePose> pose, SkeletonInfo info, float alpha)
+    {
+        if (person.AnimationPlayback is not { } play) return null;
+        var name = play.Clip.Name.AsSpan();
+        if (name.Length < 9 || !name[1..].StartsWith("2o-bed")) return null;
+        var move = name[(name.StartsWith("a2o-beds-") || name.StartsWith("c2o-beds-") ? 9 : 8)..];
+        var frame = SocialGestures.SampleFrame(play, alpha);
+        var weight = move is "sleepl" or "sleepr" ? 1
+            : move is "getinl" or "getinr" ? Ease((frame - play.Clip.FrameCount + 25) / 23)
+            : move is "getoutl-normal" or "getoutr-normal" or "getoutl-lazy" or "getoutr-lazy" or
+                "getoutl-energetic" or "getoutr-energetic" ? Ease(1 - frame / 26) : 0;
+        if (weight <= 0 || !info.IndexByNameIgnoreCase.TryGetValue("NECK", out var neck) ||
+            !info.IndexByNameIgnoreCase.TryGetValue("PELVIS", out var pelvis)) return null;
+        var top = pose[neck].WorldTranslation;
+        return new(top, Vector3.Normalize(pose[pelvis].WorldTranslation - top), weight);
+    }
+
     private static bool UnderQuilt(XPerson person, float alpha)
     {
         if (person.BedVisit == null || person.AnimationPlayback is not { } play) return false;

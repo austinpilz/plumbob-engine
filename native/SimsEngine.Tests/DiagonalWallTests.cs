@@ -1242,7 +1242,29 @@ public sealed class DiagonalWallTests
         Run("undo");
         Assert.False(Run("previewObject", first).GetProperty("valid").GetBoolean());
         Run("redo");
-        Run("buyObject", paint);
+        var pictureId = Run("buyObject", new { guid = watercolor, x = 344, y = 600, level = 1, direction = 16, wallCenter = 0 })
+            .GetProperty("objectID").GetInt16();
+        var picture = session.World.ObjectById(pictureId)!;
+        var position = picture.Position;
+        string[] Menu() => Run("menu", new { objectID = pictureId }).EnumerateArray()
+            .Select(entry => entry.GetProperty("name").GetString()!).ToArray();
+        var menu = Menu();
+        Assert.NotEmpty(menu);
+        var raised = picture.WallHeightSteps;
+        Assert.InRange(raised, 1, 4);
+        var lower = new { objectID = pictureId, x = 344, y = 600, level = 1, direction = 16, wallCenter = 48 };
+        Assert.True(Run("previewObject", lower).GetProperty("valid").GetBoolean());
+        Assert.Equal(raised, picture.WallHeightSteps);
+        Run("moveObject", lower);
+        Assert.Same(picture, session.World.ObjectById(pictureId));
+        Assert.Equal(position, picture.Position);
+        Assert.Equal(menu, Menu());
+        var lowered = picture.WallHeightSteps;
+        Assert.InRange(lowered, -19, -1);
+        Run("undo");
+        Assert.Equal(raised, picture.WallHeightSteps);
+        Run("redo");
+        Assert.Equal(lowered, picture.WallHeightSteps);
         Assert.False(Run("previewObject", paint).GetProperty("valid").GetBoolean());
         Assert.True(Run("previewObject", Mount(watercolor, 21, 37, 1)).GetProperty("valid").GetBoolean());
         Run("save", new { slot = "diagonal", lot = true });
@@ -1250,7 +1272,7 @@ public sealed class DiagonalWallTests
         Edit();
         var parts = session.World!.ObjectsAtTile(22, 36, 1).Where(o => session.World.DiagonalMount(o, o.Position) == 16).ToArray();
         Assert.Equal(2, parts.Length);
-        Assert.Single(session.World.ObjectsAtTile(21, 37, 1), SimulationWorld.IsWallArt);
+        Assert.Equal(lowered, Assert.Single(session.World.ObjectsAtTile(21, 37, 1), SimulationWorld.IsWallArt).WallHeightSteps);
         Run("sellObject", new { objectID = parts.Single(o => o.MultiTileMasterId == 0).Id });
         Assert.True(Run("previewObject", second).GetProperty("valid").GetBoolean());
         Assert.Equal(1, Run("architecture", wall with { command = "WALL_ERASE" }).GetProperty("changed").GetInt32());

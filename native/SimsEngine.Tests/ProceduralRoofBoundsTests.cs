@@ -205,4 +205,16 @@ public class ProceduralRoofBoundsTests
         Assert.True(System.Numerics.Vector3.Dot(frontRight, sunRight) > System.Numerics.Vector3.Dot(frontLeft, sunRight));
         Assert.True(System.Numerics.Vector3.Dot(frontLeft, sunLeft) > System.Numerics.Vector3.Dot(frontRight, sunLeft));
     }
+
+    [Fact]
+    public void SunMovingOverTheRoofRefreshesTheSeasonCache()
+    {
+        ulong At(System.Numerics.Vector3 sun) => SimsSDL.LotRenderer.PreLightingSignature(7, 0,
+            SimsSDL.LotRenderer.RoofColorKey(SimsSDL.LotRenderer.ResolveRoofSunDirection(ambientActive: true, sun)));
+
+        var morning = new System.Numerics.Vector3(0.6f, 0f, 0.8f);
+        Assert.Equal(At(morning), At(morning));
+        Assert.NotEqual(At(morning), At(new System.Numerics.Vector3(0.6f, 0.01f, 0.8f)));
+        Assert.NotEqual(At(morning), SimsSDL.LotRenderer.PreLightingSignature(7, 0, 0));
+    }
 }

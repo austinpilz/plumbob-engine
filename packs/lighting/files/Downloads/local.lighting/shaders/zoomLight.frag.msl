@@ -1,0 +1,157 @@
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+// Implementation of the GLSL mod() function, which is slightly different than Metal fmod()
+template<typename Tx, typename Ty>
+inline Tx mod(Tx x, Ty y)
+{
+    return x - y * floor(x / y);
+}
+
+struct Ambient
+{
+    float4 view;
+    float4 params;
+    float4 light;
+    float4 extent;
+    float4 lamp;
+    float4 contact;
+    float4 frame;
+    float4 sunLot;
+    float4 clouds;
+    float4 drift;
+    float4 weather;
+    float4 tone;
+    float4 lamps[64];
+    float4 skyExtra;
+    float4 shadowView;
+    float4 dynShadowBounds;
+    float4 voxShadowBounds;
+    float4 roofShadowBounds;
+    float4 casterZBounds;
+    float4 sceneryShadowView;
+    float4 previousView;
+};
+
+struct main0_out
+{
+    float4 color [[color(0)]];
+};
+
+static inline __attribute__((always_inline))
+float2 termShift(thread const float& s, constant Ambient& ambient)
+{
+    return mod(floor(ambient.view.xy + float2(0.5)), float2(s));
+}
+
+static inline __attribute__((always_inline))
+float2 termPixel(thread const float2& texel, thread const float& s, constant Ambient& ambient)
+{
+    float param = s;
+    return (texel * s) + termShift(param, ambient);
+}
+
+static inline __attribute__((always_inline))
+bool sameSurface(thread const int2& at, thread const bool& ground, thread const float& depth, thread const float4& surface, thread const float& reach, texture2d<float> depthMap, sampler depthMapSmplr, texture2d<float> groundMap, sampler groundMapSmplr, texture2d<float> builtSurfaceMap, sampler builtSurfaceMapSmplr)
+{
+    float other = depthMap.read(uint2(at), 0).x;
+    if ((other >= 1.0) != ground)
+    {
+        return false;
+    }
+    if (ground)
+    {
+        other = groundMap.read(uint2(at), 0).x;
+    }
+    bool _102 = abs(other - depth) <= reach;
+    bool _118;
+    if (_102)
+    {
+        _118 = all(abs(builtSurfaceMap.read(uint2(at), 0) - surface) < float4(0.119999997317790985107421875));
+    }
+    else
+    {
+        _118 = _102;
+    }
+    return _118;
+}
+
+static inline __attribute__((always_inline))
+float2 surfaceInterior(thread const int2& pixel, thread const int2& limit, constant Ambient& ambient, texture2d<float> depthMap, sampler depthMapSmplr, texture2d<float> groundMap, sampler groundMapSmplr, texture2d<float> builtSurfaceMap, sampler builtSurfaceMapSmplr)
+{
+    float4 surface = builtSurfaceMap.read(uint2(pixel), 0);
+    float depth = depthMap.read(uint2(pixel), 0).x;
+    bool ground = depth >= 1.0;
+    if (ground)
+    {
+        depth = groundMap.read(uint2(pixel), 0).x;
+    }
+    float reach = 0.0030000000260770320892333984375 * (0.119999997317790985107421875 + (0.100000001490116119384765625 / fast::max(ambient.view.z, 0.25)));
+    float2 offset = float2(0.0);
+    int2 param = min((pixel + int2(1, 0)), limit);
+    bool param_1 = ground;
+    float param_2 = depth;
+    float4 param_3 = surface;
+    float param_4 = reach;
+    if (sameSurface(param, param_1, param_2, param_3, param_4, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr))
+    {
+        offset.x += 1.0;
+    }
+    int2 param_5 = max((pixel - int2(1, 0)), int2(0));
+    bool param_6 = ground;
+    float param_7 = depth;
+    float4 param_8 = surface;
+    float param_9 = reach;
+    if (sameSurface(param_5, param_6, param_7, param_8, param_9, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr))
+    {
+        offset.x -= 1.0;
+    }
+    int2 param_10 = min((pixel + int2(0, 1)), limit);
+    bool param_11 = ground;
+    float param_12 = depth;
+    float4 param_13 = surface;
+    float param_14 = reach;
+    if (sameSurface(param_10, param_11, param_12, param_13, param_14, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr))
+    {
+        offset.y += 1.0;
+    }
+    int2 param_15 = max((pixel - int2(0, 1)), int2(0));
+    bool param_16 = ground;
+    float param_17 = depth;
+    float4 param_18 = surface;
+    float param_19 = reach;
+    if (sameSurface(param_15, param_16, param_17, param_18, param_19, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr))
+    {
+        offset.y -= 1.0;
+    }
+    return offset;
+}
+
+fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<float> previousLightMap [[texture(0)]], texture2d<float> previousTermMap [[texture(1)]], texture2d<float> depthMap [[texture(2)]], texture2d<float> groundMap [[texture(3)]], texture2d<float> builtSurfaceMap [[texture(4)]], sampler previousLightMapSmplr [[sampler(0)]], sampler previousTermMapSmplr [[sampler(1)]], sampler depthMapSmplr [[sampler(2)]], sampler groundMapSmplr [[sampler(3)]], sampler builtSurfaceMapSmplr [[sampler(4)]], float4 gl_FragCoord [[position]])
+{
+    main0_out out = {};
+    float _250;
+    if (ambient.extent.w > 0.5)
+    {
+        _250 = ambient.extent.w;
+    }
+    else
+    {
+        _250 = 1.0;
+    }
+    float s = _250;
+    float2 limit = fast::max(ambient.extent.xy - float2(1.0), float2(0.0));
+    float2 param = floor(gl_FragCoord.xy);
+    float param_1 = s;
+    float2 pixel = fast::clamp(floor(termPixel(param, param_1, ambient)), float2(0.0), limit);
+    int2 param_2 = int2(pixel);
+    int2 param_3 = int2(limit);
+    float2 scene = (((pixel + float2(0.5)) + surfaceInterior(param_2, param_3, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr)) - ambient.view.xy) / float2(ambient.view.z);
+    float2 previous = fast::clamp((scene * ambient.previousView.z) + ambient.previousView.xy, float2(0.5), limit + float2(0.5));
+    out.color = float4(previousLightMap.read(uint2(int2(previous)), 0).xyz, previousTermMap.sample(previousTermMapSmplr, (previous / ambient.extent.xy), level(0.0)).w);
+    return out;
+}

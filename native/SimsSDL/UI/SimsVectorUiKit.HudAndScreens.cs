@@ -478,7 +478,7 @@ public static partial class SimsVectorUiKit
             "buyrbathroom" => SvgIconRenderer.RenderStateStrip("CPanel.Buy.buyr_bathroom", SvgIconRenderer.IconTheme.OptionsButton, w1x, h1x, scale: scale),
             "buyroutside" => SvgIconRenderer.RenderStateStrip("CPanel.Buy.buyr_outside", SvgIconRenderer.IconTheme.OptionsButton, w1x, h1x, scale: scale),
             "buyrmisc" => SvgIconRenderer.RenderStateStrip("CPanel.Buy.buyr_misc", SvgIconRenderer.IconTheme.OptionsButton, w1x, h1x, scale: scale),
-            var subSort when subSort.StartsWith("buysub_", StringComparison.Ordinal) =>
+            var subSort when subSort.StartsWith("buysub_", StringComparison.Ordinal) || subSort.StartsWith("buyc_", StringComparison.Ordinal) || subSort.StartsWith("buyr_", StringComparison.Ordinal) || subSort == "buyf_misc" =>
                 SvgIconRenderer.RenderStateStrip("CPanel.Buy." + subSort, SvgIconRenderer.IconTheme.OptionsButton, w1x, h1x, scale: scale),
             "buysubsortpets" => SvgIconRenderer.RenderStateStrip("CPanel.Buy.buysub_pets", SvgIconRenderer.IconTheme.OptionsButton, w1x, h1x, scale: scale),
             _ => null,
