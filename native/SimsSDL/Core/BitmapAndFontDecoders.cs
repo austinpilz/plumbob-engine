@@ -1080,7 +1080,9 @@ public sealed class SimsBitmapFont
     {
         if (ch < 128 || Glyphs.ContainsKey(ch)) return null;
         if (ch <= 0x2122 && TryResolveGlyph(ch, out ushort mapped, out _) && mapped != '?') return null;
-        return ActiveTrueTypeFont is { } face && face.HasGlyph(ch) ? face : TrueTypeFont.Fallback(ch);
+        if (ActiveTrueTypeFont is { } face && face.HasGlyph(ch)) return face;
+        if (LegacyTrueTypeFont is { } legacy && legacy.HasGlyph(ch)) return legacy;
+        return TrueTypeFont.Fallback(ch);
     }
 
     private float FallbackScale(TrueTypeFont font) =>
@@ -1128,16 +1130,14 @@ public sealed class SimsBitmapFont
     /// <summary>Replaces the system face, so tests can render with known glyph shapes.</summary>
     internal TrueTypeFont? FaceOverride { get; init; }
 
-    private TrueTypeFont? ActiveTrueTypeFont
-    {
-        get
-        {
-            if (FaceOverride is { } face) return face;
-            bool useBold = _bold
-                || (_capInkSpanPx > 0f && _stemWidthPx / _capInkSpanPx >= 0.155f);
-            return useBold ? TrueTypeFont.DefaultBold : TrueTypeFont.DefaultRegular;
-        }
-    }
+    private TrueTypeFont? ActiveTrueTypeFont =>
+        FaceOverride ?? (UseBoldFace ? TrueTypeFont.DefaultBold : TrueTypeFont.DefaultRegular);
+
+    private TrueTypeFont? LegacyTrueTypeFont =>
+        FaceOverride is null ? (UseBoldFace ? TrueTypeFont.SystemBold : TrueTypeFont.SystemRegular) : null;
+
+    private bool UseBoldFace =>
+        _bold || (_capInkSpanPx > 0f && _stemWidthPx / _capInkSpanPx >= 0.155f);
 
     private float TrueTypeErodePx(TrueTypeFont ttf)
     {
@@ -1328,9 +1328,6 @@ public sealed class SimsBitmapFont
             throw new ContentError("Bitmap font label exceeds size limits");
 
         byte[] output = new byte[pixelW * pixelH * 4];
-        float scaleY = ttf is null ? 0 : _capInkSpanPx * HiDpiScale / Math.Max(1f, ttf.CapInkSpanUnits);
-        float baseline = (logicalMargin + _capBottomPx) * HiDpiScale + (ttf?.CapBottomUnits ?? 0) * scaleY;
-        float erode = ttf is null ? 0 : TrueTypeErodePx(ttf);
         int cursor = logicalMargin * HiDpiScale;
         for (int index = 0; index < text.Length; index++)
         {
@@ -1338,14 +1335,27 @@ public sealed class SimsBitmapFont
             if (ch is not (' ' or SoftWordBreak) && !RenderMissingGlyph(text, index, cursor, logicalMargin, HiDpiScale, color, output, pixelW, pixelH) &&
                 TryResolveGlyph(ch, out ushort code, out Glyph glyph))
             {
-                uint mapped = ttf is null ? 0 : MapTrueTypeCode(ch, ttf);
-                if (ttf?.Metrics(mapped) is { HasInk: true } metrics && _glyphInk.TryGetValue(code, out var ink))
+                TrueTypeFont? face = ttf;
+                uint mapped = 0;
+                if (face is not null)
                 {
+                    mapped = MapTrueTypeCode(ch, face);
+                    if (!face.Metrics(mapped).HasInk)
+                    {
+                        face = LegacyTrueTypeFont;
+                        if (face is not null) mapped = MapTrueTypeCode(ch, face);
+                    }
+                }
+                if (face is not null && face.Metrics(mapped) is { HasInk: true } metrics && _glyphInk.TryGetValue(code, out var ink))
+                {
+                    float scaleY = _capInkSpanPx * HiDpiScale / Math.Max(1f, face.CapInkSpanUnits);
+                    float baseline = (logicalMargin + _capBottomPx) * HiDpiScale + face.CapBottomUnits * scaleY;
+                    float erode = TrueTypeErodePx(face);
                     float span = Math.Max(1, metrics.InkRightUnits - metrics.InkLeftUnits);
                     float scaleX = Math.Clamp((ink.Width * HiDpiScale + 2 * erode) / span, scaleY * 0.75f, scaleY * 1.25f);
                     float center = cursor + ink.Center * HiDpiScale;
                     float origin = center - (metrics.InkLeftUnits + metrics.InkRightUnits) * 0.5f * scaleX;
-                    ttf.RenderGlyph(mapped, origin, baseline, scaleY, color, output, pixelW, pixelH, erode, scaleX);
+                    face.RenderGlyph(mapped, origin, baseline, scaleY, color, output, pixelW, pixelH, erode, scaleX);
                 }
                 else
                 {

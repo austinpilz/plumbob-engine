@@ -15,11 +15,21 @@ public sealed class TrueTypeFont
     private const ushort WindowsEncBmp = 1;
     private const ushort WindowsEncFull = 10;
 
-    private static readonly Lazy<TrueTypeFont?> CachedRegular = new(() => LoadSystemFont(bold: false));
-    private static readonly Lazy<TrueTypeFont?> CachedBold = new(() => LoadSystemFont(bold: true));
+    private const string RegularFontResource = "SimsSDL.Fonts.IBMPlexSansThai-Regular.ttf";
+    private const string BoldFontResource = "SimsSDL.Fonts.IBMPlexSansThai-Bold.ttf";
+
+    private static readonly Lazy<TrueTypeFont?> CachedRegular =
+        new(() => LoadBundledFont(RegularFontResource) ?? SystemRegular);
+    private static readonly Lazy<TrueTypeFont?> CachedBold =
+        new(() => LoadBundledFont(BoldFontResource) ?? SystemBold);
+    private static readonly Lazy<TrueTypeFont?> CachedSystemRegular = new(() => LoadSystemFont(bold: false));
+    private static readonly Lazy<TrueTypeFont?> CachedSystemBold = new(() => LoadSystemFont(bold: true));
 
     public static TrueTypeFont? DefaultRegular => CachedRegular.Value;
     public static TrueTypeFont? DefaultBold => CachedBold.Value ?? CachedRegular.Value;
+
+    internal static TrueTypeFont? SystemRegular => CachedSystemRegular.Value;
+    internal static TrueTypeFont? SystemBold => CachedSystemBold.Value ?? CachedSystemRegular.Value;
 
     private readonly byte[] _data;
     private readonly int _hmtxOffset;
@@ -1040,6 +1050,22 @@ public sealed class TrueTypeFont
         return ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/thai-tlwg/Garuda.ttf",
             "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", "/usr/share/fonts/truetype/unifont/unifont.ttf",
             "/usr/share/fonts/truetype/nanum/NanumGothic.ttf"];
+    }
+
+    private static TrueTypeFont? LoadBundledFont(string resourceName)
+    {
+        try
+        {
+            using Stream? stream = typeof(TrueTypeFont).Assembly.GetManifestResourceStream(resourceName);
+            if (stream is null) return null;
+            using var buffer = new MemoryStream((int)stream.Length);
+            stream.CopyTo(buffer);
+            return new TrueTypeFont(buffer.ToArray());
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static TrueTypeFont? LoadSystemFont(bool bold)
