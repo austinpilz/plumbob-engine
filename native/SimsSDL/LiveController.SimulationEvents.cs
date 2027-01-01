@@ -1298,6 +1298,7 @@ internal sealed partial class LiveController
         }
 
         int stateHouse = state.JsonInt("house") ?? _currentHouse ?? 0;
+        if (state.ContainsKey("familyName")) _discordLot = (stateHouse, state.JsonString("familyName"));
         if (SimlessBuildMode)
         {
             AwayBuyBuildLocked = false;

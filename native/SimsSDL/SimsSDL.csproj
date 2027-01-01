@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Compile Include="../StudioSession.cs" Link="StudioSession.cs" />
+    <PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
     <PackageReference Include="NLayer" Version="3.0.1" />
     <PackageReference Include="StbImageSharp" Version="2.30.16" />
     <PackageReference Include="StbImageWriteSharp" Version="1.16.7" />

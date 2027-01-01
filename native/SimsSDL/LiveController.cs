@@ -1222,6 +1222,7 @@ internal sealed partial class LiveController
         _clientPlugins = null;
         _lotThumbnails?.Dispose();
         _lotThumbnails = null;
+        StopDiscordPresence();
         _audio?.Close();
         _audio = null;
         _lastAudioSceneRevision = -1;

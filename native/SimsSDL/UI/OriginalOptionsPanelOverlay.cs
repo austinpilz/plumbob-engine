@@ -80,6 +80,9 @@ public sealed partial class OriginalOptionsPanelOverlay
         [JsonPropertyName("exportHTML")]
         public bool ExportHTML { get; set; } = false;
 
+        [JsonPropertyName("discordPresence")]
+        public bool DiscordPresence { get; set; }
+
         [JsonPropertyName("sharpText")]
         public bool SharpText { get; set; } = true;
 
@@ -188,7 +191,8 @@ public sealed partial class OriginalOptionsPanelOverlay
         Fullscreen,
         SmoothEdges,
         NeighborLots,
-        WeekendHolidays
+        WeekendHolidays,
+        DiscordPresence
     }
 
     private abstract record PopupTopic
@@ -231,7 +235,8 @@ public sealed partial class OriginalOptionsPanelOverlay
     public static readonly CGPoint SubpanelOrigin = new(220, 50);
 
     private const int BuiltinGraphicsSubpageCount = 3;
-    private const int BuiltinPlaySubpageCount = 3;
+    private const int DiscordSubpage = 3;
+    private static readonly int BuiltinPlaySubpageCount = Client.DiscordPresence.Available ? 4 : 3;
 
     private static readonly Button[] AllButtons = Enum.GetValues<Button>();
     private static readonly DetailSetting[] AllDetailSettings = Enum.GetValues<DetailSetting>();
@@ -356,6 +361,7 @@ public sealed partial class OriginalOptionsPanelOverlay
             0 => "Gameplay",
             1 => "Household",
             2 => "Language & Time",
+            DiscordSubpage when DiscordPage => "Discord",
             _ when ActivePluginSubpage is { } pp => pp.Title,
             _ => "Gameplay",
         },
@@ -620,7 +626,7 @@ public sealed partial class OriginalOptionsPanelOverlay
             ? _strings.OptionString(option.StringIndex(), option.FallbackLabel())
             : option.FallbackLabel();
         static double PlayWidth(PlayOption option) =>
-            option == PlayOption.WeekendHolidays ? 145 : (option.IsColumnA() ? ResetTutorialX - SecondPlayColumnX : SecondPlayColumnX - FirstPlayColumnX) - PlayLabelInset - 2;
+            option == PlayOption.WeekendHolidays ? 145 : option == PlayOption.DiscordPresence ? 220 : (option.IsColumnA() ? ResetTutorialX - SecondPlayColumnX : SecondPlayColumnX - FirstPlayColumnX) - PlayLabelInset - 2;
         var playFont = AllPlayOptions.Any(o => o.Page() == Page.Play && o != PlayOption.WeekendHolidays && _labelFont.TextWidth(UiText.T(Caption(o))) + 6 > PlayWidth(o))
             ? _levelFont : _labelFont;
         foreach (var option in AllPlayOptions)
@@ -643,6 +649,12 @@ public sealed partial class OriginalOptionsPanelOverlay
                 const string body = "Sims get every sixth and seventh day off. Children stay home from school and working Sims get holiday pay. Neighbors have the day off, too.";
                 _playAbout[option] = body;
                 _slidePopups[topic] = MakePopupText(topic, "About Weekend Holidays", body, option.PopupAsset());
+            }
+            else if (option == PlayOption.DiscordPresence)
+            {
+                const string discordBody = "Shows your neighborhood and family names on your Discord profile while you play. Other people can see them. Needs the Discord app on this computer.";
+                _playAbout[option] = discordBody;
+                _slidePopups[topic] = MakePopupText(topic, "About Discord", discordBody, option.PopupAsset());
             }
             else if (option == PlayOption.SharpText)
             {
@@ -845,6 +857,7 @@ public sealed partial class OriginalOptionsPanelOverlay
     }
 
     private bool HouseholdPage => CurrentPage == Page.Play && PlaySubpage == 1;
+    private bool DiscordPage => CurrentPage == Page.Play && PlaySubpage == DiscordSubpage && BuiltinPlaySubpageCount > DiscordSubpage;
 
     private void DrawStepper(List<OriginalGameplayOverlay.Part> pageContent, CGRect minusRect, CGRect valRect,
         CGRect plusRect, string label, int direction, bool enabled)
@@ -1600,17 +1613,23 @@ public sealed partial class OriginalOptionsPanelOverlay
         if (CurrentPage == Page.Graphics)
             return option.GraphicsBuiltinSubpage() == GraphicsSubpage;
         if (CurrentPage == Page.Play)
-            return option == PlayOption.WeekendHolidays ? HouseholdPage : PlaySubpage == 0;
+            return option switch
+            {
+                PlayOption.WeekendHolidays => HouseholdPage,
+                PlayOption.DiscordPresence => DiscordPage,
+                _ => PlaySubpage == 0,
+            };
         return false;
     }
 
     private (double BoxX, double LabelX, double BoxY, double LabelY, double BoxSize) BuiltinOptionPlacement(PlayOption option)
     {
-        if (option == PlayOption.WeekendHolidays)
+        if (option is PlayOption.WeekendHolidays or PlayOption.DiscordPresence)
         {
             var size = _playLabels[option].Size;
             var left = Math.Floor(405 - (size.Width + PlayLabelInset) / 2);
-            return (left, left + PlayLabelInset, 72, 72 + Math.Floor((18 - size.Height) / 2), 18);
+            double top = option == PlayOption.WeekendHolidays ? 72 : 47;
+            return (left, left + PlayLabelInset, top, top + Math.Floor((18 - size.Height) / 2), 18);
         }
         if (option.Page() == Page.Graphics)
         {
@@ -2353,7 +2372,7 @@ public static class OriginalOptionsPanelOverlayExtensions
     public static bool IsImplemented(this OriginalOptionsPanelOverlay.DetailSetting _) => true;
 
     public static OriginalOptionsPanelOverlay.Page Page(this OriginalOptionsPanelOverlay.PlayOption option) =>
-        (int)option < 8 || option == OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays ? OriginalOptionsPanelOverlay.Page.Play : OriginalOptionsPanelOverlay.Page.Graphics;
+        (int)option < 8 || option is OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays or OriginalOptionsPanelOverlay.PlayOption.DiscordPresence ? OriginalOptionsPanelOverlay.Page.Play : OriginalOptionsPanelOverlay.Page.Graphics;
 
     public static int GraphicsBuiltinSubpage(this OriginalOptionsPanelOverlay.PlayOption option) => option switch
     {
@@ -2403,6 +2422,7 @@ public static class OriginalOptionsPanelOverlayExtensions
         14 => -1,
         16 => -1,
         15 => -1,
+        17 => -1,
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, null)
     };
 
@@ -2425,6 +2445,7 @@ public static class OriginalOptionsPanelOverlayExtensions
         14 => "Smooth Edges",
         16 => "Weekend Holidays",
         15 => "Neighbor Lots",
+        17 => "Show on Discord",
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, null)
     };
 
@@ -2447,6 +2468,7 @@ public static class OriginalOptionsPanelOverlayExtensions
         OriginalOptionsPanelOverlay.PlayOption.SmoothEdges => "UIGraphics/CPanel/PopupOptAntiAlias.bmp",
         OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays => "UIGraphics/CPanel/PopupOptFreeWill.bmp",
         OriginalOptionsPanelOverlay.PlayOption.NeighborLots => "UIGraphics/CPanel/PopupOptTransUI.bmp",
+        OriginalOptionsPanelOverlay.PlayOption.DiscordPresence => "UIGraphics/CPanel/PopupOptTransUI.bmp",
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, null)
     };
 
@@ -2473,6 +2495,7 @@ public static class OriginalOptionsPanelOverlayExtensions
         OriginalOptionsPanelOverlay.PlayOption.SmoothEdges => options.SmoothEdges,
         OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays => options.WeekendHolidays == true,
         OriginalOptionsPanelOverlay.PlayOption.NeighborLots => options.NeighborLots,
+        OriginalOptionsPanelOverlay.PlayOption.DiscordPresence => options.DiscordPresence,
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, null)
     };
 
@@ -2533,6 +2556,9 @@ public static class OriginalOptionsPanelOverlayExtensions
                 break;
             case OriginalOptionsPanelOverlay.PlayOption.NeighborLots:
                 copy.NeighborLots = !copy.NeighborLots;
+                break;
+            case OriginalOptionsPanelOverlay.PlayOption.DiscordPresence:
+                copy.DiscordPresence = !copy.DiscordPresence;
                 break;
         }
         return copy;
