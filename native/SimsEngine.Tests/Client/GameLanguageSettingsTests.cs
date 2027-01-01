@@ -1,3 +1,4 @@
+using System.Text.Json;
 using SimsEngine.Formats;
 using SimsEngine.Simulation;
 using SimsSDL;
@@ -64,6 +65,48 @@ public sealed class GameLanguageSettingsTests
         Assert.Equal("เกม The Sims", Assert.Single(font.WrappedLines("เกม_The Sims", 500)));
         Assert.Equal("ผสม 3 อย่าง", Assert.Single(font.WrappedLines("ผสม_3_อย่าง", 500)));
         Assert.Equal(font.TextWidth("เกม The Sims"), font.TextWidth("เกม_The Sims"));
+    }
+
+    [InstalledFact]
+    public void ThaiInterfaceUsesBundledTranslationForUntranslatedText()
+    {
+        var game = TestGameLocator.Locate();
+        Assert.NotNull(game);
+        var content = new GameContent(game, languageCode: 19);
+        try
+        {
+            Assert.NotEqual("Summer", UiText.T("Summer"));
+            var strings = new OriginalUIStrings(content);
+            Assert.Equal(UiText.T("Cancel"), strings.Family(11, "Cancel"));
+            Assert.NotEqual("Cancel", strings.Family(11, "Cancel"));
+            var root = Assert.Single(OriginalPieNode.Build([new SimInteraction(0, 0, false, "Greet.../Hug")]));
+            Assert.Equal(UiText.T("Greet..."), root.Label);
+            Assert.NotEqual("Greet...", root.Label);
+            Assert.Equal(UiText.T("Hug"), Assert.Single(root.Children).Label);
+        }
+        finally
+        {
+            UiText.Activate(1);
+        }
+    }
+
+    [Fact]
+    public void ThaiTranslationCoversEveryEngineString()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "lang");
+        using var portuguese = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "pt-BR.json")));
+        using var thai = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "th.json")));
+        var thaiStrings = thai.RootElement.GetProperty("strings");
+        foreach (var property in portuguese.RootElement.GetProperty("strings").EnumerateObject())
+        {
+            Assert.True(thaiStrings.TryGetProperty(property.Name, out var value), property.Name);
+            Assert.Contains(value.GetString()!, static ch => ch is >= 'ก' and <= '๛');
+        }
+        var englishPatterns = portuguese.RootElement.GetProperty("patterns").EnumerateArray()
+            .Select(static item => item.GetProperty("match").GetString()).ToArray();
+        var thaiPatterns = thai.RootElement.GetProperty("patterns").EnumerateArray()
+            .Select(static item => item.GetProperty("match").GetString()).ToArray();
+        Assert.Equal(englishPatterns, thaiPatterns);
     }
 
     [InstalledFact]
