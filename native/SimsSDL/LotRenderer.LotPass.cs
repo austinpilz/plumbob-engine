@@ -1045,7 +1045,6 @@ public sealed partial class LotRenderer
         }
 
         bool trackPlants = !shadowDepthOnly && scaleOverride is null;
-        if (trackPlants) ListSwayingPlants(scene, origin, scale, canvas, zoom, assetZoom, skipRoofs);
 
         void DrawSprite(LotScene.Sprite sourceSprite, SpritePassMode passMode)
         {
@@ -1762,11 +1761,13 @@ public sealed partial class LotRenderer
         EncodeLotTail(pass, command, scene, viewport, canvas, sampleCount, clipScissor, deferTranslucentAvatars);
     }
 
-    private void ListSwayingPlants(LotScene scene, Vector2 origin, float scale, Vector2 canvas, LotZoom zoom, LotZoom assetZoom, bool skipRoofs)
+    private void AppendSwayingPlants(LotScene scene, SceneViewport view, Vector2 canvas, LotZoom assetZoom)
     {
-        _currPluginDynSprites.Clear();
         if (_wind.Strength <= 0f)
             return;
+        Vector2 origin = view.Origin;
+        float scale = view.Scale;
+        LotZoom zoom = EffectiveVisualZoom;
         foreach (LotScene.Sprite sprite in _surroundingsDecorations)
             Add(sprite);
         foreach (LotScene.Sprite sprite in scene.Sprites)
@@ -1775,7 +1776,7 @@ public sealed partial class LotRenderer
         void Add(LotScene.Sprite sprite)
         {
             if (sprite.Foliage is null || IsPostAmbientOverlaySprite(sprite) || (zoom == LotZoom.Far && sprite.HideAtFarZoom == true) ||
-                (!skipRoofs && scene.RoofsVisible == true && sprite.Junction is { Down: false, Roofed: true }))
+                (scene.RoofsVisible == true && sprite.Junction is { Down: false, Roofed: true }))
                 return;
             int texture = sprite.Texture;
             var rect = new Vector4(sprite.X, sprite.Y, sprite.Width, sprite.Height);

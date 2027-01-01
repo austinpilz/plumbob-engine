@@ -2,6 +2,15 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.13.4] - 2027-01-01
+
+### Performance
+
+- Fixed a slowdown that could freeze the game for several seconds while the camera stayed still, even in a house with just a few Sims.
+- Busy lots like The Velvet Palm take less time to redraw when many Sims and objects move at once. Lighting and shadow settings stay the same.
+
+To update, replace only the app or the unzipped game folder. Keep the data folder listed under **Where your saves are**.
+
 ## [0.13.3] - 2027-01-01
 
 ### Build and Buy
