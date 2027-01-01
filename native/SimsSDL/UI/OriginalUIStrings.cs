@@ -233,6 +233,8 @@ public sealed class OriginalUIStrings
         }
 
         bool hasAdultJob = career.HasJob && !career.IsSchool;
+        if (career.IsHighSchool && index is 0 or 1 && career.Title is { } school && career.JobDescription is { } descriptionText)
+            return (school, descriptionText);
         if (index == 0)
         {
             if (!hasAdultJob)
@@ -444,7 +446,7 @@ public sealed class OriginalUIStrings
 
         return house switch
         {
-            >= 21 and <= 30 => (
+            >= 21 and <= 33 => (
                 Pick(_awayLeaveDowntown, 1, "Leaving?"),
                 Pick(_awayLeaveDowntown, 0, "You have chosen to leave Downtown without saving. You will lose all relationship, fame, and inventory changes that occurred during your visit.  If you would like to save your relationship and inventory changes, please call the taxi from the pay phone to leave this lot.")
             ),

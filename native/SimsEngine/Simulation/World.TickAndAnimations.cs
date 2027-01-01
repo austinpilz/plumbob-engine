@@ -62,6 +62,12 @@ public sealed partial class SimulationWorld
         {
             try
             {
+                if (item is XPerson { Trip: { } trip } pupil)
+                {
+                    if (trip.ReturnTimedOut(Clock.Day * 1440 + Clock.Hour * 60 + Clock.Minute))
+                        OffLotTransit.ReturnFromSchoolTrip(this, pupil);
+                    return true;
+                }
                 if (OffLotTransit.ShouldHoldObjectTick(item))
                 {
                     if (item is XPerson heldPerson && !OffLotTransit.IsHiddenVehiclePassenger(heldPerson.Id))
@@ -83,7 +89,8 @@ public sealed partial class SimulationWorld
                     item is XPerson { ToddlerCarry: { } carry } participant && carry.Suspends(participant) ||
                     item is XPerson collected && ToddlerRemoval?.Suspends(collected) == true ||
                     item.SceneMember?.Holds == true);
-                var completed = outfitTransition || carrying || item is XPerson { MaternityAction: not null } || !SavedExecutionStacks.ContainsKey(item.Id) ||
+                var completed = outfitTransition || carrying || item is XPerson { MaternityAction: not null } or XPerson { PhotoMark: not null } ||
+                    !SavedExecutionStacks.ContainsKey(item.Id) ||
                     TreeRunner.RunRestoredObjectStack(this, item);
                 if (item is XPerson scalingPerson) UpdateAnimatorBodyScale(scalingPerson, tickCounter);
                 if (completed) FinishObjectSimulation(item);
@@ -189,7 +196,15 @@ public sealed partial class SimulationWorld
             var routeHeadingClamped = !firstFollowTick && UpdateAnimatorRootDirection(this, person);
             RouteExecutor.TryBeginRouteTurnRoot(this, person);
             ApplyAnimatorRouteEntryGate(person, routeHeadingClamped);
+            bool turning = person.AnimatorControlState is 4 or 5 && person.CurrentActionRecord?.WalkOnly == true;
             RouteExecutor.TickRouteTurnRootInterpolation(this, person);
+            var firstStep = turning && person.AnimatorControlState == 9;
+            if (firstStep && person.AnimationPlayback is { RouteDriven: true } stride)
+            {
+                person.LastAnimationPlayback = null;
+                stride.PracticeWeight = .05f;
+                stride.FadePracticeWeight(person.AnimatorMilliseconds, person.AnimatorMilliseconds + 150, stride.PracticeWeight, 1f);
+            }
             if (person.AnimatorPoolTile && person.AnimatorRouteTransitionState == 0)
                 person.AnimatorRouteTransitionState = 1;
             switch (person.AnimatorControlState)
@@ -242,8 +257,8 @@ public sealed partial class SimulationWorld
             TickPoolSwimExit(person);
             TickDeferredEndFollow(person);
             RouteExecutor.TickStandingStartRootInterpolation(this, person);
-            RouteExecutor.TickRouteRootMovement(this, person,
-                SavedExecutionStacks.GetValueOrDefault(person.Id));
+            if (!firstStep)
+                RouteExecutor.TickRouteRootMovement(this, person, SavedExecutionStacks.GetValueOrDefault(person.Id));
             TickAnchorRootPinning(person);
             if (!AvatarAnimationRootOnly &&
                 person.NativeRoute is { AnimatorFollowState: -1 } &&
@@ -473,7 +488,8 @@ public sealed partial class SimulationWorld
             current.EventQueue.Clear();
             current.SoundEventQueue.Clear();
             if (current.Clip.IsScene) PutAwayProps(person, current.Clip);
-            if (current.PracticeWeight > LastPracticePruneWeightThreshold)
+            var settled = current.RouteDriven && person.CurrentActionRecord?.WalkOnly == true && current.Clip.Name == "a2o-walking-loop";
+            if (!settled && current.PracticeWeight > LastPracticePruneWeightThreshold)
             {
                 current.RouteDriven = false;
                 current.AllowUnblendedOverride = false;
@@ -496,7 +512,7 @@ public sealed partial class SimulationWorld
     }
 
     // Matches Sims.exe FUN_005926e6.
-    internal void BeginPrimaryAnimation(XPerson person, AvatarAnimationPlayback next)
+    public void BeginPrimaryAnimation(XPerson person, AvatarAnimationPlayback next)
     {
         StopCurrentAnimation(person);
         if (person.AnimatorDiscontinuityPending)
@@ -570,6 +586,8 @@ public sealed partial class SimulationWorld
                 ? RouteExecutor.ArrivalHeading(route)
                 : AvatarDirection.ToObjectDirection(current))
             : AvatarDirection.Toward(deltaX, deltaY);
+        if (person.CurrentActionRecord?.WalkOnly == true && distanceSquared <= 1e-6f &&
+            MathF.Abs(AvatarDirection.ShortestDelta(current, targetDirection)) >= .5f) return false;
         if (person.AnimatorControlState is 9 or 10 && route.AnimatorFollowState == 1 &&
             person.AnimatorRouteTransitionState == 0 && distanceSquared > 0.25f)
         {
@@ -724,9 +742,10 @@ public sealed partial class SimulationWorld
 
         if (route.MotionPath is { Count: > 1 } && !route.MotionTargetIsDestination) return;
         if (person.AnimatorControlState is not (3 or 9 or 10)) return;
-        if (person[ObjectData.RoutePreference] != 0 && !person.Crawls) return;
+        bool walkToMark = person.CurrentActionRecord is { WalkOnly: true, Owner: { } mark } && mark.Id == route.AnchorObjectId;
+        if (person[ObjectData.RoutePreference] != 0 && !person.Crawls && !walkToMark) return;
 
-        var easeToStop = route.MotionTargetIsDestination && person.BeachSwim != null;
+        var easeToStop = route.MotionTargetIsDestination && (person.BeachSwim != null || walkToMark);
         playback.BlendArrivalStride = easeToStop && route.LocomotionFadeEndMils > 0;
         if (route.LocomotionFadeEndMils > 0)
         {

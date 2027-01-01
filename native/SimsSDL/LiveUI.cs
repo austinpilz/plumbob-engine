@@ -35,6 +35,9 @@ public sealed class LiveUI
     internal CatalogSearchOverlay CatalogSearch { get; }
     internal RecolourOverlay Recolour { get; }
     internal EyedropperOverlay Eyedropper { get; } = new();
+    internal VenueButton Venue { get; }
+    internal bool ShowVenueButton => Venue.Label != null && ShowsLot && (Venue.InClub || BuyMode || BuildMode) && !ShowsDisposePanel
+        && !Camera.Visible && !OptionsMode && PluginPanel == null && GameDialog == null && !HelpVisible && !CheatConsole.Visible;
     public OriginalCheatConsoleOverlay CheatConsole { get; }
     public IReadOnlyList<SceneAnimation.OverheadFeedbackDescriptor>? ActiveOverheadFeedback { get; set; }
     public Action<Vector2, float, SceneViewport?, List<UIDraw>>? WeatherLayer { get; set; }
@@ -749,6 +752,7 @@ public sealed class LiveUI
         Font = new SimsBitmapFont(content.Read("UIGraphics/Fonts/variablesans_10.ffn"));
         CatalogFont = new SimsBitmapFont(content.Read("UIGraphics/Fonts/variablesans_08.ffn"));
         CatalogSearch = new CatalogSearchOverlay(content, Device, CatalogFont);
+        Venue = new(content, Device, Font);
         Recolour = new RecolourOverlay(Device, Font);
         MediumFont = TryRead("UIGraphics/Fonts/variablesans_12.ffn") is { } medData
             ? TryFont(medData) ?? Font
@@ -1548,6 +1552,7 @@ public sealed class LiveUI
         {
             parts.AddRange(Gameplay.Parts(logical, PanelMinimized));
         }
+        if (ShowVenueButton) Venue.Draw(logical, parts);
 
         bool quickTips = OptionsPanel.PlayOptions.QuickTips;
         CatalogPopup.QuickTips = quickTips;

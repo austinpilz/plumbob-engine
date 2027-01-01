@@ -40,6 +40,10 @@ internal sealed partial class SimulationServer
         switch (op)
         {
             case "state": result = State(); break;
+            case "setLotType":
+                SetLotType(request);
+                result = State();
+                break;
             case "cursorObjectCreated":
             {
                 var markDirty = !request.TryGetProperty("dirty", out var dirtyValue) || dirtyValue.ValueKind != JsonValueKind.False;
@@ -640,11 +644,16 @@ internal sealed partial class SimulationServer
                         throw new InvalidOperationException("Native action queue rejected the ground interaction.");
                     }
                     retained = true;
+                    CancelDanceRequest(actor);
                     result = new { queued = true, state = State() };
                 }
                 finally { if (!retained) world!.Remove(target.Id); }
                 break;
             }
+            case "nightOut":
+                NightOutAction(request);
+                result = State();
+                break;
             case "interact":
             {
                 var actor = SelectedPerson();
@@ -654,6 +663,25 @@ internal sealed partial class SimulationServer
                     world.OffLotTransit.IsEntityOutsideLotBounds(world, target.Id))
                 {
                     throw new ArgumentException("Target is outside playable lot boundaries.");
+                }
+                if (request.TryGetProperty("outing", out var outing))
+                {
+                    if (outing.GetString() == "plan" && CanPlanNightOut(actor, target))
+                        result = new { nightOut = PlanNightOut(actor) };
+                    else if (outing.GetString() == "dance" && GroupDanceTarget(actor, target))
+                    {
+                        RequestDance(world, night!, actor[PersonData.NeighborId], ClubFloor(target) ? target.Position : null);
+                        result = State();
+                    }
+                    else if ((night != null || BigFlash(target)) && request.TryGetProperty("param0", out var clubParam) &&
+                        clubParam.TryGetInt16(out var value) && ClubActions(actor, target)
+                            .FirstOrDefault(c => c.Action == outing.GetString() && c.Value == value) is { } clubAction)
+                    {
+                        StartClubAction(world, actor, target, clubAction);
+                        result = State();
+                    }
+                    else throw new InvalidOperationException("This Sim can't do that just now.");
+                    break;
                 }
                 if (request.TryGetProperty("plugin", out var visitPack) &&
                     visitPack.ValueKind == JsonValueKind.String && visitPack.GetString() == VisitMenuPack)
@@ -712,6 +740,11 @@ internal sealed partial class SimulationServer
                     (plugins is null || pluginWorld is null || plugins.AllowInteraction(actor.Id, pluginWorld.Describe(target),
                         new(interactionId, candidate.ActionText ?? "", candidate.Parameters[0], false) { FromPlayerMenu = true })));
                 if (choice is null) throw new ArgumentException("Interaction is not currently available");
+                if (night != null && Stage(target) && choice.RawDword10 == DanceInCage)
+                {
+                    LeaveDanceFloor(world, actor);
+                    choice.WalkOnly = true;
+                }
                 if (world!.IsImmediateMenuInteraction(choice))
                 {
                     world.RunImmediateMenuInteraction(actor, choice);
@@ -719,6 +752,12 @@ internal sealed partial class SimulationServer
                 else if (!world.EnqueueInteractionAction(actor, choice))
                 {
                     throw new InvalidOperationException("Native action queue is full or rejected the interaction.");
+                }
+                CancelDanceRequest(actor);
+                if (night != null && ClubMusic(target) && choice.RawDword10 is 2 or 3 or 4 or 7 or >= 11 and <= 15 or >= 19 and <= 28)
+                {
+                    night.RequestedMusic = true;
+                    night.RequestStation = null;
                 }
                 result = State();
                 break;
@@ -1047,9 +1086,27 @@ internal sealed partial class SimulationServer
                 if (!ReferenceEquals(actor, requestedActor)) throw new ArgumentException("Action belongs to another Sim");
                 var token = request.TryGetProperty("token", out var tokenValue) && tokenValue.ValueKind == JsonValueKind.String
                     ? tokenValue.GetString() : null;
+                if (PendingDance(actor) is { } pendingDance && pendingDance.Token == token)
+                {
+                    CancelDanceRequest(actor);
+                    result = State();
+                    break;
+                }
+                if (photoShoot is { } shoot && shoot.Includes(actor.Id) && token == $"photo-{shoot.Start}")
+                {
+                    StopPhotoShoot(world!);
+                    result = State();
+                    break;
+                }
                 if (actor.Conversation is { } chat && token == chat.Token(actor))
                 {
                     chat.Leave(world!, actor);
+                    result = State();
+                    break;
+                }
+                if (actor.Trip is { } trip && token == trip.Token)
+                {
+                    trip.CancelRequested = true;
                     result = State();
                     break;
                 }
@@ -1104,6 +1161,9 @@ internal sealed partial class SimulationServer
                 var cancelActionId = matchedCancel?.RawDword10 ?? -1;
                 if (!world!.CancelInteractionAction(actor, sequence))
                     throw new ArgumentException("Action is no longer cancellable");
+                if (night?.Contest is { } contest && contest.HasStage(cancelTargetId) && contest.HasDancer(actor[PersonData.NeighborId]))
+                    CancelContest(world, night);
+                CancelDanceRequest(actor);
                 if (cancelTargetId != 0 && cancelActionId >= 0)
                     plugins?.NotifyPlayerCancelledAction(actor.Id, cancelTargetId, cancelActionId);
                 result = State();
@@ -1179,7 +1239,8 @@ internal sealed partial class SimulationServer
                 var skin = request.GetProperty("skin").GetString()!;
                 var catalog = HouseholdAppearance.Catalog(game, reg, gender, age, skin, plugins?.AgeCreation);
                 _previewCatalog = (reg, catalog);
-                result = catalog;
+                result = new { catalog.Gender, catalog.Age, catalog.Skin, catalog.Heads, catalog.Bodies,
+                    hair = AvatarSceneGeometry.For(game, reg).CreationHair(age) };
                 break;
             }
             case "appearancePreview":
@@ -1318,7 +1379,7 @@ internal sealed partial class SimulationServer
                                 var house = entryObj["house"]?.GetValue<int>() ?? 0;
                                 var residential = entryObj["residential"]?.GetValue<bool>() == true;
                                 var isExpansionCommunity = !residential && (
-                                    (neighborhoodMode == 2 && house is >= 21 and <= 30) ||
+                                    (neighborhoodMode == 2 && house is >= 21 and <= 33) ||
                                     (neighborhoodMode == 3 && house is >= 40 and <= 49) ||
                                     (neighborhoodMode == 5 && house is >= 81 and <= 89));
                                 if (isExpansionCommunity && entryObj["community"]?.GetValue<bool>() != true)
@@ -1786,6 +1847,9 @@ internal sealed partial class SimulationServer
                 {
                     envelope = JsonSerializer.Deserialize<SaveEnvelope>(File.ReadAllBytes(envelopePath), Json)
                         ?? throw new InvalidDataException("Save file is empty.");
+                    if (envelope.House == PromHouse && (envelope.Runtime?.Prom == null ||
+                        (envelope.SuspendedHome ?? envelope.Runtime.SuspendedHome)?.HomeHouse is not (> 0 and < PromHouse)))
+                        throw new InvalidDataException("This prom save is missing its home lot or invitation.");
                     if (envelope.House > 0)
                         house = envelope.House;
                     var removePacks = request.TryGetProperty("removePacks", out var removeValue) && removeValue.ValueKind == JsonValueKind.True;

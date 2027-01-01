@@ -2183,7 +2183,7 @@ public sealed class LotSurroundings
             return val / norm;
         }
 
-        bool sparseBiome = terrainType == 1 || scene.House is (>= 20 and <= 30) or (>= 81 and <= 89);
+        bool sparseBiome = terrainType == 1 || scene.House is (>= 20 and <= 33) or (>= 81 and <= 89);
         float groveLow = sparseBiome ? 0.088f : 0.048f;
         float groveHigh = sparseBiome ? 0.215f : 0.165f;
 

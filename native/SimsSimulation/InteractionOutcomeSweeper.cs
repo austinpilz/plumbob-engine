@@ -136,7 +136,7 @@ internal static class InteractionOutcomeSweeper
         {
             var lotType = house switch
             {
-                >= 21 and <= 31 => CatalogLotType.Downtown,
+                >= 21 and <= 33 => CatalogLotType.Downtown,
                 >= 40 and <= 49 => CatalogLotType.Vacation,
                 >= 50 and <= 80 => CatalogLotType.Community,
                 >= 81 and <= 89 => CatalogLotType.StudioTown,

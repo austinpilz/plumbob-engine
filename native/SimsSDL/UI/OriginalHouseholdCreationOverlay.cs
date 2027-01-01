@@ -16,9 +16,15 @@ public sealed partial class OriginalHouseholdCreationOverlay
         public string Bio = "";
         public bool Female;
         public string Age = "adult";
-        public bool Child => Age is "child" or "toddler";
+        public bool Child => Age is "child" or "toddler" or "teen";
         public string Skin = "med";
         public string BodyType = "fit";
+        public Dictionary<string, string?> HairByAge = [];
+        public string? HairStyle
+        {
+            get => HairByAge.GetValueOrDefault(Age);
+            set => HairByAge[Age] = value;
+        }
         public int HeadIndex;
         public int BodyIndex;
         public string? HeadChoice;
@@ -30,10 +36,22 @@ public sealed partial class OriginalHouseholdCreationOverlay
         public string Code => (Female ? "f" : "m") + (Child ? "c" : "a") + BodyType;
 
         public HouseholdCreationRequest.Member ToMember() =>
-            new(Name, Bio, Code, Skin, Personality, HeadChoice, BodyChoice, Zodiac, Age is "adult" or "child" ? null : Age);
+            new(Name, Bio, Code, Skin, Personality, HeadChoice, BodyChoice, Zodiac, Age is "adult" or "child" ? null : Age) { HairStyle = this.HairStyle };
 
         public Draft Clone()
         {
+            var selections = new HouseholdAppearanceSelectionCache();
+            foreach (string gender in new[] { "m", "f" })
+            {
+                foreach (string age in new[] { "adult", "child", "toddler", "teen", "elder" })
+                {
+                    if (AppearanceSelections.Selection(gender, age) is { } indices)
+                    {
+                        selections.Remember(indices, gender, age);
+                    }
+                }
+            }
+
             return new Draft
             {
                 Name = Name,
@@ -42,11 +60,12 @@ public sealed partial class OriginalHouseholdCreationOverlay
                 Age = Age,
                 Skin = Skin,
                 BodyType = BodyType,
+                HairByAge = new(HairByAge),
                 HeadIndex = HeadIndex,
                 BodyIndex = BodyIndex,
                 HeadChoice = HeadChoice,
                 BodyChoice = BodyChoice,
-                AppearanceSelections = AppearanceSelections.Clone(),
+                AppearanceSelections = selections,
                 Personality = [.. Personality],
                 Zodiac = Zodiac,
             };
@@ -106,7 +125,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
     private readonly Dictionary<string, OriginalGameplayOverlay.Image> _buttonSheets = new(StringComparer.Ordinal);
     private readonly SimsVectorUiKit.CreationButton _tileButton;
     private readonly List<Draft> _members = [];
-    private readonly Dictionary<string, OriginalGameplayOverlay.Image> _rolloverTipCache = new(StringComparer.Ordinal);
+    private readonly LruCache<string, OriginalGameplayOverlay.Image> _rolloverTipCache = new(64);
 
     private Page _page = Page.Family;
     private Field _field = Field.Family;
@@ -147,6 +166,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
             Personality = data["personality"].EnumerateArray().Select(v => v.GetInt32()).ToArray(),
             Zodiac = sign is >= 1 and <= 12 ? sign : null
         };
+        if (data.TryGetValue("hairStyle", out var hair)) _draft.HairStyle = hair.GetString();
         FocusName();
     }
 
@@ -716,7 +736,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
             foreach (var control in WardrobeControls()) items.Add((control.Label, Scaled(control.Rect)));
             for (int slot = 0; slot < VisibleCount; slot++)
             {
-                string label = $"{(BrowsingHeads ? "Head" : "Outfit")} {slot + 1}";
+                string label = $"{(_browsingHair ? "Hairstyle" : BrowsingHeads ? "Head" : "Outfit")} {slot + 1}";
                 items.Add((label, Scaled(Tile(slot))));
                 if (_favoriteError.Length == 0) items.Add(($"Star {label}", Scaled(StarRect(Tile(slot)))));
             }
@@ -734,7 +754,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
             for (int index = 0; index < _members.Count; index++)
             {
                 Draft member = _members[index];
-                string age = member.Age == "toddler" ? _extraAge!.ToddlerLabel! : member.Age == _extraAge?.Key ? _extraAge.Label : member.Child ? _strings.Sim(1, "Child") : _strings.Sim(0, "Adult");
+                string age = member.Age == "teen" ? _extraAge!.TeenLabel! : member.Age == "toddler" ? _extraAge!.ToddlerLabel! : member.Age == _extraAge?.Key ? _extraAge.Label : member.Child ? _strings.Sim(1, "Child") : _strings.Sim(0, "Adult");
                 string selected = index == _selectedMember ? "✓ " : "";
                 items.Add(($"{selected}{member.Name} · {age}", Scaled(MemberSlot(index))));
             }
@@ -763,7 +783,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
                 : _strings.Sim(25, "Bio for %s").Replace("%s", _draft.Name, StringComparison.Ordinal);
         }
 
-        return key == "toddler" ? _extraAge!.ToddlerLabel! : key == _extraAge?.Key ? _extraAge.Label : _strings.Control(key);
+        return key == "teen" ? _extraAge!.TeenLabel! : key == "toddler" ? _extraAge!.ToddlerLabel! : key == _extraAge?.Key ? _extraAge.Label : _strings.Control(key);
     }
 
     public static CGRect MemberSlot(int index)
@@ -871,7 +891,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
         return accept;
     }
 
-    private bool IsAge(string key) => key is "adult" or "child" || key == _extraAge?.Key || key == "toddler" && _extraAge?.ToddlerLabel != null;
+    private bool IsAge(string key) => key is "adult" or "child" || key == _extraAge?.Key || key == "teen" && _extraAge?.TeenLabel != null || key == "toddler" && _extraAge?.ToddlerLabel != null;
 
     private int SimButtonFrame(string key)
     {
@@ -947,7 +967,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
             {
                 int index = _matches[_first + i];
                 result[PreviewKey(index)] = BrowsingHeads
-                    ? (sim.Gender, sim.Age, sim.Skin, Choices[index].Id, sim.BodyChoice)
+                    ? (sim.Gender, sim.Age, sim.Skin, PreviewHead(index), sim.BodyChoice)
                     : (sim.Gender, sim.Age, sim.Skin, sim.HeadChoice, Choices[index].Id);
             }
             return _visibleChoices = result;
@@ -960,7 +980,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
                 continue;
             }
 
-            result[index + 1] = (member.Female ? "f" : "m", member.Age, member.Skin, head, body);
+            result[index + 1] = (member.Female ? "f" : "m", member.Age, member.Skin, StyledHead(head, member.HairStyle), body);
         }
 
         return result;
@@ -987,8 +1007,8 @@ public sealed partial class OriginalHouseholdCreationOverlay
             return null;
         }
 
-        if (BrowsingHeads) headChoice = Choices[_trying].Id;
-        else if (Browsing) bodyChoice = Choices[_trying].Id;
+        headChoice = BrowsingHeads ? PreviewHead(_trying) : StyledHead(headChoice, _draft.HairStyle);
+        if (Browsing && !BrowsingHeads) bodyChoice = Choices[_trying].Id;
         return (_draft.Female ? "f" : "m", _draft.Age, _draft.Skin, headChoice, bodyChoice);
     }
 
@@ -1568,6 +1588,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
         }
 
         _appearanceCatalog = catalog;
+        if (_draft.HairStyle != null && !catalog.Hair.Any(h => h.Id == _draft.HairStyle)) _draft.HairStyle = null;
         var cached = _draft.AppearanceSelections.Selection(catalog.Gender, catalog.Age);
         int headIndex = HouseholdAppearanceSelectionCache.Sanitized(cached?.Head ?? _draft.HeadIndex, catalog.Heads.Count);
         int bodyIndex = HouseholdAppearanceSelectionCache.Sanitized(cached?.Body ?? _draft.BodyIndex, catalog.Bodies.Count);

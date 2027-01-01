@@ -9,6 +9,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
     private sealed record Lifespan(int ChildDays, int AdultDays, int ElderDays)
     {
         public int SchoolStart => Math.Max(2, ChildDays * 3 / 14);
+        public int TeenStart => ChildDays * 2 / 3;
         public int ElderStart => ChildDays + AdultDays - ElderDays;
     }
 
@@ -72,6 +73,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
 
     public PluginCreationAge CreationAge => new(ElderAge, configuration.ElderLooks.Heads, configuration.ElderLooks.Bodies)
     {
+        TeenOutfits = [.. Enumerable.Range(0, 4).Select(TeenOutfit)],
         ToddlerOutfits = [.. Enumerable.Range(0, 4).Select(ToddlerOutfit)]
     };
 
@@ -79,12 +81,21 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
     {
         var people = PeopleStore.Read(context.NeighborhoodValues);
         foreach (var sim in sims)
-            people.Add(sim.Guid, sim.ToddlerOutfit is { } clothes
+            people.Add(sim.Guid, sim.TeenOutfit is { } look
+                ? new Person(sim.Guid) { Name = sim.Name, Female = sim.Female, Child = true, Days = Span.TeenStart, School = new() { EverydayLook = look, AwaitingParents = true } }
+                : sim.ToddlerOutfit is { } clothes
                 ? new Person(sim.Guid) { Name = sim.Name, Female = sim.Female, Child = true, FromCrib = true, Clothes = clothes }
                 : new Person(sim.Guid) { Name = sim.Name, Female = sim.Female, Elder = true, Days = Span.ElderStart });
         PeopleStore.Write(context.NeighborhoodValues, people);
         familyTree = null;
         related.Clear();
+    }
+
+    public void OnTeenDressed(uint guid, int outfit)
+    {
+        var people = PeopleStore.Read(context.NeighborhoodValues);
+        (people[guid].School ??= new()).EverydayLook = outfit;
+        PeopleStore.Write(context.NeighborhoodValues, people);
     }
 
     public void OnToddlerDressed(uint guid, int outfit)
@@ -136,10 +147,16 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
         RestoreMaternity(context.Simulation);
         RegisterNurseryIcons();
         RegisterFamilyIcons();
+        RegisterYouthIcons();
+        if (context.Simulation.Prom is { } prom) EnterProm(context.Simulation, prom);
     }
 
     private void ResetLot()
     {
+        invitations.Clear();
+        dressed.Clear();
+        promDresser = 0;
+        preparations.Clear();
         if (lastHouse != 0)
         {
             babies.Clear();
@@ -211,16 +228,31 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
     public void OnTick(long update)
     {
         lastUpdate = update;
+        if (preparations.Count != 0) AdvancePreparations();
+        if (invitations.Count != 0) AnswerInvitations(context.Simulation);
         if (babies.Count > 0 && lastHouse != 0 && RememberBabyNames(context.Simulation)) SaveCribs(lastHouse);
         if (context.Simulation.House > 0) ToySounds();
         if (update % EvaluationInterval != 0) return;
         var lot = context.Simulation;
+        var all = lot.House > 0 && !lot.SimlessBuildMode ? lot.AllSims : [];
+        if (lot.AwayLot || all.Any(sim => sim.Visitor))
+        {
+            var styles = PeopleStore.Read(context.NeighborhoodValues);
+            foreach (var guest in all)
+                if ((lot.AwayLot || guest.Visitor) && styles.TryGetValue(guest.Guid, out var savedLook) && savedLook.Hair != null)
+                    lot.SetHairStyle(guest.ObjectId, savedLook.Hair);
+        }
         if (lot.House <= 0 || lot.SimlessBuildMode || lot.AwayLot)
         {
             if (lot.AwayLot && !lot.SimlessBuildMode)
             {
+                if (lot.Prom is { } prom)
+                {
+                    PromTick(lot, prom, all);
+                    return;
+                }
                 var travelers = PeopleStore.Read(context.NeighborhoodValues);
-                foreach (var sim in lot.AllSims)
+                foreach (var sim in all)
                     if (sim.Household && sim.Child && !sim.Dog && !sim.Cat && travelers.TryGetValue(sim.Guid, out var saved))
                         ApplyYouth(sim, StageOf(saved, Span), false, saved);
             }
@@ -237,9 +269,13 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
             if (babies.Count == 0) RestoreCribs(lot);
         }
 
-        var sims = lot.AllSims.Where(sim => sim.Household && !sim.Dog && !sim.Cat && sim.Guid != 0).ToList();
+        var sims = all.Where(sim => sim.Household && !sim.Dog && !sim.Cat && sim.Guid != 0).ToList();
         var people = PeopleStore.Read(context.NeighborhoodValues);
         var span = Span;
+        foreach (var visitor in all)
+            if (visitor is { Visitor: true, Child: true, Dog: false, Cat: false } && visitor.YouthStage != PluginYouthStage.Teen &&
+                people.TryGetValue(visitor.Guid, out var saved) && StageOf(saved, span) == PluginYouthStage.Teen)
+                ApplyYouth(visitor, PluginYouthStage.Teen, false, saved);
         UpdateVisits(lot, sims, people);
         FamilyTick(lot, sims);
         var aging = Aging;
@@ -285,12 +321,15 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
             }
             if (elapsed > 0 && person.Elder && person.Pension > 0 && sim.Career is not { JobType: not 0 })
                 lot.TryPay(person.Pension * elapsed);
+            if (person.Child != sim.Child) person.Hair = null;
+            if (!sim.Child) lot.SetHairStyle(sim.ObjectId, person.Hair);
             if (person.Child && !sim.Child)
             {
                 person.Child = false;
                 person.FromCrib = false;
                 person.Days = Math.Max(person.Days, span.ChildDays);
-                context.ShowNotice(sim.ObjectId, Words.GrownUpTitle, Words.GrownUpMessage(sim.Name));
+                grownUpText = Graduation(lot, person, sim.Name);
+                grownUpSequence++;
             }
             else if (!person.Child && sim.Child)
             {
@@ -324,6 +363,9 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
                 grownUpSequence++;
             }
         }
+        AfterSchool(lot, sims, people);
+        SchoolTick(lot, sims, all, people);
+        OccasionTick(lot, sims);
         if (aging)
         {
             GrowUp(sims, people, span, blowingCandles);
@@ -389,7 +431,13 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
             household.Add(sim.Guid);
             if (people.TryGetValue(sim.Guid, out var known))
             {
-                if (firstVisit && known is { FromCrib: true, Days: 0, FirstParent: 0, SecondParent: 0 })
+                if (known.School is { AwaitingParents: true } school)
+                {
+                    (known.FirstParent, known.SecondParent) = ParentsOfNewborn(sims, people);
+                    school.AwaitingParents = false;
+                    related.Clear();
+                }
+                else if (firstVisit && known is { FromCrib: true, Days: 0, FirstParent: 0, SecondParent: 0 })
                     (known.FirstParent, known.SecondParent) = ParentsOfNewborn(sims, people);
                 continue;
             }
@@ -407,7 +455,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
             {
                 var spread = (sim.Guid * 2654435761u >> 8) / (double)(1 << 24);
                 person.Days = sim.Child
-                    ? span.SchoolStart + (int)(spread * (span.ChildDays - span.SchoolStart))
+                    ? span.SchoolStart + (int)(spread * (span.TeenStart - span.SchoolStart))
                     : span.ChildDays + (int)(spread * span.AdultDays * SeededAdultSpan);
                 if (firstVisit && sim.Child)
                 {
@@ -514,7 +562,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
     public string? OnCheat(string command, string[] args)
     {
         if (command != "age") return null;
-        const string usage = "Usage: age [days|toddler|child|adult|elder]";
+        const string usage = "Usage: age [days|toddler|child|teen|adult|elder]";
         if (args.Length > 1) throw new ArgumentException(usage);
         var lot = context.Simulation;
         if (lot.House <= 0 || lot.SimlessBuildMode || lot.AwayLot) throw new ArgumentException("Select a Sim at home.");
@@ -533,6 +581,7 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
         {
             "toddler" => 0,
             "child" => span.SchoolStart,
+            "teen" => span.TeenStart,
             "adult" => span.ChildDays,
             "elder" => span.ElderStart,
             _ when numeric && days is >= -10000 and <= 10000 => (int)Math.Clamp((long)person.Days + days, 0, int.MaxValue),
@@ -549,6 +598,11 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
             if (elder && sim.Career is { IsSchool: false, Salary: > 0 } career && context.TryRetire(sim.ObjectId))
                 person.Pension = career.Salary.Value / 2;
             if (!elder) person.Pension = 0;
+            if (person.Child != child)
+            {
+                person.Hair = null;
+                lot.SetHairStyle(sim.ObjectId, null);
+            }
             person.Elder = elder;
             person.Child = child;
             person.FromCrib = false;
@@ -577,6 +631,11 @@ public sealed partial class GenerationsPlugin : ISimsPlugin
 
     public void OnPanelAction(string panelId, string action)
     {
+        if (panelId == PromPanel)
+        {
+            ChoosePromOutfit(action);
+            return;
+        }
         if (panelId == TreePanel)
         {
             RefocusTree(action);

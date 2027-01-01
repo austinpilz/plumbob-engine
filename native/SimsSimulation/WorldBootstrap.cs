@@ -175,9 +175,9 @@ internal sealed record WorldBootstrap(
         Mark("career catalog load");
         Neighborhoods.LoadScriptVariables(world, neighborhood, neighborhoodPath);
         world.ActiveLotNumber = house;
-        var isNonResidentialLot =
+        var isNonResidentialLot = house == SimulationServer.PromHouse ||
             (house > 0 && Neighborhoods.IsCommunityLot(userData, checked((short)house))) ||
-            house is (>= 21 and <= 31) or (>= 40 and <= 49) or (>= 81 and <= 89) or (>= 93 and <= 99);
+            house is (>= 21 and <= 33) or (>= 40 and <= 49) or (>= 81 and <= 89) or (>= 93 and <= 99);
         if (house > 0 && !isNonResidentialLot) world.ResidentialStrayFamily = NeighborhoodEdits.StrayFamilyId;
         var savedCurrentFamily = unchecked((ushort)world[SimulationGlobal.CurrentFamily]);
         var familyId = world.WalkOrder.OfType<XPerson>()
@@ -228,6 +228,7 @@ internal sealed record WorldBootstrap(
         if (activeFamily is not null)
             world.NeighborInteractionManagerTypeKeys.AddRange(activeFamily.Members.Select(guid => unchecked((int)guid)));
         world.MenuTextSources = MenuTextSources.Load(world, gameRoot, language, neighborhood);
+        if (house == SimulationServer.PromHouse) world.StateClasses.Add(new(house, 2));
         world.StateClasses.AddRange(Neighborhoods.StateClasses(userData));
         world[SimulationGlobal.CurrentFamily] = homeFamily;
         world[SimulationGlobal.CurrentHouse] = checked((short)house);
@@ -498,6 +499,9 @@ public static class ExpansionBootstrap
             item.Attributes[HelpSystemLotLoadedAttribute] = 0;
     }
 
+    private static bool CommunityTraffic(int guid) =>
+        guid is VillageControllerGuid or VillageNpcControllerGuid or NeighborhoodPedMarkerGuid or VisitorTrolleyGuid;
+
     public static void EnsureGlobalSimObjects(SimulationWorld world, ObjectRegistry registry)
     {
         PruneCommunityOnlyObjectsOnNonCommunityLot(world);
@@ -511,6 +515,7 @@ public static class ExpansionBootstrap
             var masterId = entry.Definition[ObjdField.MasterId];
 
             var guid = unchecked((int)entry.Guid);
+            if (world.ActiveLotNumber == SimulationServer.PromHouse && CommunityTraffic(guid)) continue;
             var existing = world.WalkOrder.Where(item => item.TypeRecord?.Key == guid).ToArray();
             if (existing.Length > 1)
             {
@@ -552,15 +557,14 @@ public static class ExpansionBootstrap
     private static void PruneCommunityOnlyObjectsOnNonCommunityLot(SimulationWorld world)
     {
         var lotNumber = checked((short)world.ActiveLotNumber);
-        if (lotNumber <= 0 || world.StateClass(lotNumber) == 2 || lotNumber is >= 93 and <= 98)
+        if (lotNumber <= 0 || lotNumber is >= 93 and <= 98 || lotNumber != SimulationServer.PromHouse && world.StateClass(lotNumber) == 2)
             return;
 
         var staleIds = new List<short>();
         foreach (var item in world.WalkOrder)
         {
             var key = item.TypeRecord?.Key ?? 0;
-            if (key is VillageControllerGuid or VillageNpcControllerGuid or NeighborhoodPedMarkerGuid or VisitorTrolleyGuid)
-                staleIds.Add(item.Id);
+            if (CommunityTraffic(key)) staleIds.Add(item.Id);
         }
         foreach (var id in staleIds)
             world.KillObject(id);

@@ -72,7 +72,22 @@ internal sealed partial class SimulationServer
                 entry = entry.Entry,
             });
         var join = JoinChoice(actor, target);
-        object[] entries = [.. nativeEntries, .. pluginEntries, .. VisitMenuEntries(actor, clicked), .. PhoneMenuEntries(actor, target)];
+        object[] entries = BigFlash(target) || IsBouncer(night, target) ? [.. pluginEntries] : [.. nativeEntries, .. pluginEntries, .. VisitMenuEntries(actor, clicked), .. PhoneMenuEntries(actor, target)];
+        if (CanPlanNightOut(actor, target))
+            entries = [.. entries, new
+            {
+                name = "Night Out...", interaction = 0, param0 = 0, global = false, objectID = target.Id, outing = "plan"
+            }];
+        else if (GroupDanceTarget(actor, target))
+            entries = [.. entries, new
+            {
+                name = "Dance Together", interaction = 0, param0 = 0, global = false, objectID = target.Id, outing = "dance"
+            }];
+        if (night != null || BigFlash(target))
+            entries = [.. entries, .. ClubActions(actor, target).Select(c => new
+            {
+                name = c.Label, interaction = 0, param0 = c.Value, global = false, objectID = target.Id, outing = c.Action
+            })];
         if (actor == target && world.WalkAfterMissedRide(actor) is { } walk)
             entries = [new
             {

@@ -219,6 +219,9 @@ public sealed record SceneLighting
     [JsonPropertyName("phase")]
     public int? Phase { get; init; }
 
+    [JsonPropertyName("nightLighting")]
+    public bool NightLighting { get; init; }
+
     [JsonPropertyName("vehicles")]
     public IReadOnlyList<SimsNative.Plugins.PluginVehiclePose>? Vehicles { get; init; }
 
@@ -623,6 +626,9 @@ public sealed record AudioEvent
     [JsonPropertyName("voiceEffect")]
     public string? VoiceEffect { get; init; }
 
+    [JsonPropertyName("speakers")]
+    public short[]? Speakers { get; init; }
+
     [JsonPropertyName("pitchScale")]
     public float? PitchScale { get; init; }
 
@@ -646,6 +652,8 @@ public sealed record AudioEvent
                 || !float.IsFinite(pan) || pan < -1 || pan > 1
                 || (PitchScale is float pitchScale && (!float.IsFinite(pitchScale) || pitchScale <= 0f || pitchScale > 4f))
                 || Group is not ("FX" or "VOX" or "MUSIC" or "AMBIENCE")
+                || Speakers != null && (Speakers is not [> 0, > 0] || Speakers[0] == Speakers[1] ||
+                    Group != "VOX" || Loop != false || OwnerID is not > 0)
                 || (OwnerID ?? -1) < -32768 || (OwnerID ?? -1) > 32767)
             {
                 throw new ContentError("Invalid audio playback parameters");

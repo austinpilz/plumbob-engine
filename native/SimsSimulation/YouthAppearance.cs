@@ -201,7 +201,145 @@ internal sealed partial class AvatarSceneGeometry
             "rgba", width, height, outfit.Shape.Base + "-" + skin);
     }
 
-    private static Vector3 YouthSize(YouthStage stage) => stage switch
+    private readonly Dictionary<(Mesh, string), Mesh> haircuts = [];
+
+    private Mesh FittedHaircut(Mesh face, string style)
+    {
+        if (!face.Name.Equals("xskin-c006fc_nerd-HEAD-HEAD", StringComparison.OrdinalIgnoreCase) ||
+            face.Vertices.Count != 77 || face.Faces.Count != 142 || face.Bindings.Count != 1) return face;
+        if (haircuts.TryGetValue((face, style), out var cached)) return cached;
+        var donor = style switch
+        {
+            "bob" => "c007fc_round",
+            "long" => "c001fc_amanda",
+            "pony" => "c008fc_pony",
+            _ => null
+        };
+        if (donor == null) return face;
+        Mesh hair;
+        try { hair = ReadMesh(skins, $"xskin-{donor}-HEAD-HEAD"); }
+        catch (InvalidDataException) { return face; }
+        if (hair.Vertices.Count != (style == "long" ? 81 : 79) ||
+            hair.Faces.Count != (style == "long" ? 144 : style == "bob" ? 140 : 130)) return face;
+
+        // Both rings run from the right jaw across the forehead to the left jaw.
+        int[] jaw = [0, 5, 13, 45, 3, 14, 46, 12, 7, 6];
+        int[] seam = style == "pony" ? [67, 5, 13, 26, 54, 25, 24, 12, 7, 6] : [0, 5, 15, 51, 3, 16, 52, 14, 9, 6];
+        static bool Facial(Mesh m, MeshFace f)
+        {
+            bool Front(int i) => m.Vertices[i].Position is { X: <= .330f, Z: >= .010f };
+            return Front(f.A) && Front(f.B) && Front(f.C);
+        }
+        var vertices = new List<MeshVertex>();
+        var uvs = new List<Vector2>();
+        var triangles = new List<MeshFace>();
+        var indices = new Dictionary<(bool, int), int>();
+        int Corner(bool donorPart, int i)
+        {
+            if (indices.TryGetValue((donorPart, i), out var index)) return index;
+            if (donorPart && Array.IndexOf(seam, i) is var slot && slot >= 0)
+                return Corner(false, jaw[slot]);
+            var mesh = donorPart ? hair : face;
+            var vertex = mesh.Vertices[i];
+            var uv = mesh.TextureCoordinates[i];
+            if (donorPart && style is "bob" or "long" && uv.Y > .625f)
+            {
+                // Below the ears, the neck widens into both sides of the wrapped hair texture.
+                var edge = MathF.Round(uv.X);
+                uv = new(edge + (uv.X - edge) * .72f, .625f + (uv.Y - .625f) * .54f);
+            }
+            if (donorPart && style == "pony" && i == 0)
+            {
+                vertex = face.Vertices[0];
+                uv = face.TextureCoordinates[0] - Vector2.UnitX;
+            }
+            indices[(donorPart, i)] = index = vertices.Count;
+            vertices.Add(vertex);
+            uvs.Add(uv);
+            return index;
+        }
+        foreach (var mesh in new[] { face, hair })
+        {
+            bool fromHair = mesh == hair;
+            foreach (var f in mesh.Faces)
+                if (Facial(mesh, f) != fromHair)
+                    triangles.Add(new(Corner(fromHair, f.A), Corner(fromHair, f.B), Corner(fromHair, f.C)));
+        }
+        return haircuts[(face, style)] = face with
+        {
+            Name = face.Name + "-" + style, Faces = triangles, Vertices = vertices,
+            TextureCoordinates = uvs, Bindings = [face.Bindings[0] with { VertexCount = vertices.Count }]
+        };
+    }
+
+    private readonly Dictionary<(Mesh, bool), Mesh> teenHeads = [];
+
+    private Mesh TeenHead(Mesh source, bool female)
+    {
+        if (teenHeads.TryGetValue((source, female), out var cached)) return cached;
+        Mesh child, adult;
+        try
+        {
+            child = ReadMesh(skins, female ? "xskin-c006fc_nerd-HEAD-HEAD" : "xskin-c002mc_sht-HEAD-HEAD");
+            adult = ReadMesh(skins, female ? "xskin-c001fa_mercedes-HEAD-HEAD" : "xskin-c003ma_romancrew-HEAD-HEAD");
+        }
+        catch (InvalidDataException) { return teenHeads[(source, female)] = source; }
+        if (child.Vertices.Count == 0 || adult.Vertices.Count == 0) return source;
+
+        // HEAD local axes are height, width and depth. Match landmarks across different triangulations.
+        Vector3[] landmarks = [
+            new(-.09f, .05f, .32f), new(-.09f, .11f, .19f), new(.08f, 0, .31f),
+            new(.13f, .01f, .38f), new(.12f, .16f, .22f), new(.20f, .18f, .16f),
+            new(.22f, .04f, .25f), new(.31f, 0, .26f), new(.29f, .15f, .20f)
+        ];
+        static Vector3 Nearest(Mesh mesh, Vector3 target) =>
+            mesh.Vertices.MinBy(v => Vector3.DistanceSquared(v.Position, target)).Position;
+        var pairs = landmarks.Select(p =>
+        {
+            var from = Nearest(child, p);
+            var to = Nearest(adult, p);
+            return (Point: from, Delta: to - from);
+        }).ToArray();
+        var scale = YouthSize(YouthStage.Teen);
+        Vector3 Morph(Vector3 p)
+        {
+            var point = p with { Y = MathF.Abs(p.Y) };
+            var delta = Vector3.Zero;
+            var total = 0f;
+            foreach (var pair in pairs)
+            {
+                var d = .004f + Vector3.DistanceSquared(point, pair.Point);
+                var weight = 1f / (d * d);
+                delta += pair.Delta * weight;
+                total += weight;
+            }
+            delta /= total;
+            delta.Y *= Math.Clamp(p.Y / .14f, -1, 1);
+            var front = Math.Clamp((p.Z - .02f) / .14f, 0, 1);
+            var adultPoint = p * new Vector3(1.09f, 1.07f, 1.05f);
+            adultPoint = Vector3.Lerp(adultPoint, p + delta, front * front * (3 - 2 * front));
+            return Vector3.Lerp(p, adultPoint, .65f) / scale;
+        }
+
+        MeshVertex Blend(MeshVertex v)
+        {
+            var p = Morph(v.Position);
+            var dx = Morph(v.Position + .001f * Vector3.UnitX) - p;
+            var dy = Morph(v.Position + .001f * Vector3.UnitY) - p;
+            var dz = Morph(v.Position + .001f * Vector3.UnitZ) - p;
+            var n = Vector3.Cross(dy, dz) * v.Normal.X + Vector3.Cross(dz, dx) * v.Normal.Y +
+                    Vector3.Cross(dx, dy) * v.Normal.Z;
+            return new(p, n.LengthSquared() > 0 ? Vector3.Normalize(n) : v.Normal);
+        }
+
+        return teenHeads[(source, female)] = source with
+        {
+            Name = source.Name + (female ? "-teen-f" : "-teen-m"),
+            Vertices = source.Vertices.Select(Blend).ToArray()
+        };
+    }
+
+    internal static Vector3 YouthSize(YouthStage stage) => stage switch
     {
         YouthStage.Toddler => new(.79f, .68f, .79f),
         YouthStage.Teen => new(1.14f, 1.16f, 1.14f),

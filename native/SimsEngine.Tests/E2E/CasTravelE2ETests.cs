@@ -20,6 +20,39 @@ namespace SimsEngine.Tests.E2E;
 public sealed class CasTravelE2ETests
 {
     [Fact]
+    public void CasHairSurvivesMoveInWithoutGenerations()
+    {
+        using var profile = E2EHarness.CreateIsolatedProfile(E2EHarness.RequireGameDir(9), 9);
+        using var server = E2EHarness.StartServer(profile, house: 9);
+        JsonElement Run(string command, object args)
+        {
+            var response = server.HandleJson(command, args);
+            Assert.True(response.GetProperty("ok").GetBoolean(), response.ToString());
+            return response.GetProperty("result");
+        }
+        var catalog = Run("appearanceCatalog", new { gender = "f", age = "adult", skin = "med" });
+        var style = catalog.GetProperty("hair").EnumerateArray().Single(h => h.GetProperty("texture").GetString() == "Crew Cut")
+            .GetProperty("id").GetString()!;
+        var head = "c002fa_ponytail|c002famed_mom";
+        var body = catalog.GetProperty("bodies")[0].GetProperty("id").GetString()!;
+        var members = new[] { new { name = "Ann", code = "fafit", skin = "med", headChoice = head, bodyChoice = body, hairStyle = style } };
+        Run("createHousehold", new { familyName = "Plum", moveIn = true, house = 9, members });
+        Run("save", new { canonical = true });
+        Run("openLot", new { house = 9 });
+        var sim = server.World!.WalkOrder.OfType<XPerson>().Single(IsHousehold);
+        var registry = server.World.ObjectRegistry!;
+        var geometry = AvatarSceneGeometry.For(profile.GameDir, registry);
+        var preview = SimsSimulation.HouseholdAppearancePreview.CreatePreviewPerson(profile.GameDir, registry,
+            "f", "adult", "med", head + "|hair=" + style, body);
+        int[] Faces(XPerson person) => geometry.BuildHeadMeshes(person, 1, 0, (_, _) => 0, new SimsSimulation.LotCamera(0, 128, 128), portrait: true)
+            .Select(m => m.Faces.Length).ToArray();
+        Assert.Equal(style, AvatarSceneGeometry.SavedHair(registry.Find(unchecked((uint)sim.TypeRecord!.Key))!.File));
+        Assert.Equal(Faces(preview), Faces(sim));
+        preview.HairStyle = null;
+        Assert.False(Faces(preview).SequenceEqual(Faces(sim)));
+    }
+
+    [Fact]
     public void NeighborVisitSaveAndReturnPreserveHostLot()
     {
         using var profile = E2EHarness.CreateIsolatedProfile(E2EHarness.RequireGameDir(5, 7), 5, 7);

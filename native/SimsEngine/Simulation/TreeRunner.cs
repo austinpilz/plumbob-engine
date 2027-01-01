@@ -239,6 +239,14 @@ public static class TreeRunner
                 result = true;
                 return true;
             }
+            if (opcode == 8320 && caller.TreeId == 8283 && me is XPerson guest &&
+                guest.GuestStayUntilTick > world.Clock.Ticks && guest[PersonData.GreetStatus] == 1 &&
+                guest[PersonData.PersonType] == 1 && PersonAgeCategory.IsChild(guest) &&
+                guest.Motives[(int)Motive.Hunger] > -70 && guest.Motives[(int)Motive.Bladder] > -70)
+            {
+                result = true;
+                return true;
+            }
             if (opcode is >= 256 and < 4096 && world.GlobalSubroutineInterceptor is { } interceptor &&
                 interceptor(opcode, me, caller.StackObject, parameters?.ToArray()) is bool overridden)
             {

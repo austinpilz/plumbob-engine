@@ -26,6 +26,8 @@ internal sealed class Person(uint guid)
     public bool Partied { get; set; }
     public int Pension { get; set; }
     public int HungryMinutes { get; set; }
+    public string? Hair { get; set; }
+    public SchoolYear? School { get; set; }
     public Pregnancy? Pregnancy { get; set; }
     public int MaternityLeave { get; set; }
     public string Name { get; set; } = "";
@@ -82,6 +84,8 @@ internal static class PeopleStore
                 Carrier = fields.Length > 8 && uint.TryParse(fields[8], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var carrier) ? carrier : 0,
                 HungryMinutes = fields.Length > 9 && int.TryParse(fields[9], NumberStyles.None, CultureInfo.InvariantCulture, out var hungry) ? hungry : 0,
                 MaternityLeave = fields.Length > 10 && int.TryParse(fields[10], NumberStyles.None, CultureInfo.InvariantCulture, out var leave) ? leave : 0,
+                Hair = fields.Length > 13 && fields[13].Length > 0 ? fields[13] : null,
+                School = fields.Length > 12 ? SchoolYear.Read(fields[12]) : null,
                 Pregnancy = fields.Length > 11 ? Pregnancy.Read(fields[11]) : null,
                 Pension = fields.Length > 7 && int.TryParse(fields[7], NumberStyles.None, CultureInfo.InvariantCulture, out var pension)
                     ? pension
@@ -97,7 +101,7 @@ internal static class PeopleStore
         var current = new StringBuilder();
         foreach (var person in people.Values.OrderBy(person => person.Guid))
         {
-            var maternity = person.Pregnancy != null || person.MaternityLeave > 0;
+            var maternity = person.Pregnancy != null || person.MaternityLeave > 0 || person.School != null || person.Hair != null;
             var line = string.Join(FieldSeparator,
                 person.Guid.ToString("x8", CultureInfo.InvariantCulture),
                 person.Days.ToString(CultureInfo.InvariantCulture),
@@ -113,7 +117,9 @@ internal static class PeopleStore
                 (person.Carrier == 0 && person.HungryMinutes == 0 && !maternity ? "" : FieldSeparator + person.Carrier.ToString("x8", CultureInfo.InvariantCulture)) +
                 (person.HungryMinutes == 0 && !maternity ? "" : FieldSeparator + person.HungryMinutes.ToString(CultureInfo.InvariantCulture)) +
                 (!maternity ? "" : FieldSeparator + person.MaternityLeave.ToString(CultureInfo.InvariantCulture)) +
-                (person.Pregnancy == null ? "" : FieldSeparator + person.Pregnancy.Write()) + RecordSeparator;
+                (person.Pregnancy == null && person.School == null && person.Hair == null ? "" : FieldSeparator + (person.Pregnancy?.Write() ?? "")) +
+                (person.School == null && person.Hair == null ? "" : FieldSeparator + (person.School?.Write() ?? "")) +
+                (person.Hair == null ? "" : FieldSeparator + person.Hair) + RecordSeparator;
             if (current.Length > 0 && current.Length + line.Length > ChunkLength)
             {
                 chunks.Add(current.ToString());

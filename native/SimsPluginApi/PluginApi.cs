@@ -85,6 +85,7 @@ public interface ISimsPlugin
     bool AreRelatives(uint firstGuid, uint secondGuid) => false;
 
     /// <summary>API version 8: an age this pack adds to Create a Sim, or null. Only the first pack that has one is asked.</summary>
+    void OnTeenDressed(uint guid, int outfit) => throw new NotSupportedException();
     void OnToddlerDressed(uint guid, int outfit) { }
     PluginCreationAge? CreationAge => null;
 
@@ -216,6 +217,7 @@ public partial interface IPluginContext
         throw new NotSupportedException("Sim suit resolution needs API 4");
 
     /// <summary>Sets or clears a transient Sim body appearance override, optionally playing the classic clothes-change spin.</summary>
+    bool SetSimAccessory(short simId, string? appearance, string slot = "") => false;
     void SetSimAppearanceOverride(short simId, string? bodySuitSpec, bool animateSpin = true) =>
         throw new NotSupportedException("Sim appearance overrides need API 4");
 
@@ -709,7 +711,10 @@ public sealed record PluginQueuedAction(
     string Name,
     string? EnglishName,
     short Priority,
-    bool Autonomous);
+    bool Autonomous)
+{
+    public short? PartnerId { get; init; }
+}
 
 /// <summary>API version 6: career or school schedule, performance, and next-promotion requirements for a Sim.</summary>
 public sealed record PluginSimCareer(
@@ -780,6 +785,11 @@ public sealed record PluginSimProfile(
     IReadOnlyList<PluginQueuedAction> ActionQueue)
 {
     public bool EverydayClothes { get; init; }
+    public bool EverydayOutfitSelected { get; init; }
+    public string? ActiveAnimation { get; init; }
+    public float ActivePhase { get; init; } = -1;
+    public bool OnSchoolTrip { get; init; }
+    public bool ReturningEarly { get; init; }
     public PluginYouthStage YouthStage { get; init; }
     /// <summary>API version 6: Sim gender flag (0 male, 1 female).</summary>
     public short Gender { get; init; }
@@ -808,7 +818,10 @@ public sealed record PluginSimRelationship(
     int Lifetime,
     bool MutualFriend,
     bool Crush,
-    bool Love);
+    bool Love)
+{
+    public uint TargetGuid { get; init; }
+}
 
 /// <summary>API version 6: context of a single autonomous decision pass for a Sim.</summary>
 public sealed record PluginAutonomyContext(
@@ -1064,6 +1077,7 @@ public sealed record PluginLotRenderState(
     public bool CanCacheBuildLighting { get; init; }
     public PluginPlacementOverlay? PlacementOverlay { get; init; }
     public bool VanillaLightingSuppressed { get; init; }
+    public bool NightLighting { get; init; }
     public Vector3 OutdoorLightTint { get; init; } = Vector3.One;
 }
 

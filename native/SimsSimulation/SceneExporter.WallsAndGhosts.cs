@@ -1321,7 +1321,7 @@ internal static partial class SceneExporter
             faces.Add((x - (1 - side), y - side, level, side + 2));
         }
         TryBuildWallPaintGhost(lot, world, gameRoot, directory, state, revision, level, wallMode,
-            LotWalls.Read(lot, level), faces, orientation, lotSize, out var preview, styles);
+            LotWalls.Read(lot, level), faces, orientation, lotSize, out var preview, styles, registry);
         return preview;
     }
 
@@ -1339,7 +1339,7 @@ internal static partial class SceneExporter
         int cameraOrientation,
         int lotSize,
         out object? wallPreview,
-        IReadOnlyDictionary<(int Level, int X, int Y, int Side), WallStyleArt>? doorStyles = null)
+        IReadOnlyDictionary<(int Level, int X, int Y, int Side), WallStyleArt>? doorStyles = null, ObjectRegistry? registry = null)
     {
         wallPreview = null;
         if (state.Revision != revision ||
@@ -1379,8 +1379,8 @@ internal static partial class SceneExporter
             return cmp != 0 ? cmp : a.U.CompareTo(b.U);
         });
 
-        var dynamicWallFiles = DynamicWallEntries(gameRoot);
         var lotWallMap = ReadLotMaterialMap(lot, WalmType);
+        var dynamicWallFiles = WithPackMaterials(registry, DynamicWallEntries(gameRoot), lotWallMap);
         var wallRooms = world.LotRoomMaps.TryGetValue(wallLevel, out var wallRoomMap) ? wallRoomMap : null;
         var cutawayMask = kept.CutawayMask;
         var objectStyles = kept.ObjectStyles;
@@ -1734,6 +1734,20 @@ internal static partial class SceneExporter
 
     private static IffFile? TryOpenOptionalArtwork(string path) =>
         optionalArtworkFiles.GetOrAdd(path, static p => File.Exists(p) ? OpenArtwork(p) : null);
+
+    private static Dictionary<int, DynamicMaterialEntry> WithPackMaterials(ObjectRegistry? registry,
+        Dictionary<int, DynamicMaterialEntry> installed, Dictionary<ushort, string> lotMap)
+    {
+        if (registry == null) return installed;
+        Dictionary<int, DynamicMaterialEntry>? combined = null;
+        foreach (var (id, name) in lotMap)
+        {
+            if (registry.PackMaterial(name) is not { } open) continue;
+            combined ??= new(installed);
+            combined[id] = new(id, name, null, open);
+        }
+        return combined ?? installed;
+    }
 
     private static Dictionary<int, DynamicMaterialEntry> DynamicFloorEntries(string gameRoot) =>
         dynamicFloors.GetOrAdd(gameRoot, static gr => FloorCatalog.DynamicEntries(gr).ToDictionary(static e => e.PatternId));

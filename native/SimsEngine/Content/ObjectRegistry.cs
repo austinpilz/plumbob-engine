@@ -180,7 +180,10 @@ public sealed class ObjectRegistry
         if (!string.IsNullOrEmpty(peopleFolder))
             updatedFolders.Add((ObjectScan.People, peopleFolder));
         var refreshed = new ObjectRegistry(merged, byGuid, updatedFolders, Archives.ToList(), Unreadable.ToList(),
-            GameEditionMask, UiText, GameRoot, _archiveCachePin);
+            GameEditionMask, UiText, GameRoot, _archiveCachePin)
+        {
+            PackMaterials = new(PackMaterials, StringComparer.OrdinalIgnoreCase)
+        };
         refreshed.RegisterCharacterFolders(_characterFolders);
         return refreshed;
     }
@@ -257,6 +260,14 @@ public sealed class ObjectRegistry
 
     public void RegisterCharacterFolders(IEnumerable<string> folders) =>
         _characterFolders.AddRange(folders.Except(_characterFolders, StringComparer.OrdinalIgnoreCase).ToArray());
+
+    private Dictionary<string, Lazy<IffFile>> PackMaterials { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public void RegisterPackMaterial(string path) =>
+        PackMaterials.TryAdd(Path.GetFileName(path), new(() => IffFile.Open(path)));
+
+    public Func<IffFile>? PackMaterial(string name) =>
+        PackMaterials.TryGetValue(name, out var file) ? () => file.Value : null;
 
     public void RegisterLinkedObjects(IEnumerable<string> paths)
     {

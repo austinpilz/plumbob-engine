@@ -549,6 +549,7 @@ internal sealed partial class SimulationServer
         var age = person[PersonData.PersonAge];
         var female = (person[PersonData.Gender] & 1) != 0;
         var school = PersonAgeCategory.IsChild(person) && person.Youth != YouthStage.Toddler;
+        var highSchool = school && person.Youth == YouthStage.Teen;
         int[]? Requirements(int levelIndex)
         {
             if (career?.CareerExists(type) != true || career.JobData(type, (short)levelIndex, 0) is null) return null;
@@ -568,14 +569,15 @@ internal sealed partial class SimulationServer
             level = (int)level,
             performance = (int)performance,
             age = (int)age,
-            atWorkSchool = (int)person[PersonData.IsPersonAtWorkSchool],
+            atWorkSchool = person.Trip != null ? 1 : (int)person[PersonData.IsPersonAtWorkSchool],
             school,
-            track = career?.TrackName(type),
-            title = career?.JobText(type, level, JobTextKind.Title, female, language),
-            jobDescription = career?.JobText(type, level, JobTextKind.Description, female, language),
+            track = highSchool ? "high-school" : career?.TrackName(type),
+            title = highSchool ? "High School" : career?.JobText(type, level, JobTextKind.Title, female, language),
+            jobDescription = highSchool ? "Classes run from 8 AM to 3 PM. Choose an elective at home. An A- or better at graduation earns a §500 scholarship." :
+                career?.JobText(type, level, JobTextKind.Description, female, language),
             salary = career?.JobData(type, level, 1),
-            startHour = career?.JobData(type, level, 12),
-            endHour = career?.JobData(type, level, 13),
+            startHour = highSchool ? 8 : career?.JobData(type, level, 12),
+            endHour = highSchool ? 15 : career?.JobData(type, level, 13),
             currentLevelRequirements = Requirements(level),
             nextLevelRequirements = Requirements(level + 1),
             performanceLabel = career?.GradeString(ratingIndex, language),
@@ -785,6 +787,7 @@ internal sealed partial class SimulationServer
         roofSelected = SelectedRoofState(),
         simlessBuildMode = world is not null && world[SimulationGlobal.SimlessBuildMode] != 0,
         catalogLot = (int)CurrentCatalogLotType(),
+        lotType = VenueState(),
         mapEdit = world?.MapEdit == true,
         canUndo = undoStack.Count > 0,
         canRedo = redoStack.Count > 0,
@@ -1139,8 +1142,12 @@ internal sealed partial class SimulationServer
             queued.Add(DescribeAction(current, person, true));
         if (person.Conversation is { } chat && person.CurrentActionRecord?.Owner == null)
             AddCare(chat.Partner(person), ConversationLabel(false), chat.Token(person), person.NativeRoute == null, false);
+        if (person.Trip is { } trip)
+            AddCare(person, trip.Title, trip.Token, true, trip.CancelRequested);
         if (person.MaternityAction is { } maternity)
             AddCare(person, maternity.Title, "maternity", true, false, false);
+        if (person.PhotoMark != null && photoShoot is { } shoot && world?.ObjectById(shoot.Camera) is { } camera)
+            AddObject(camera, "Take Picture", $"photo-{shoot.Start}", true);
         if (person.ToddlerCarry is { ShowingCare: true, Title: { } title } care)
             AddCare(person == care.Actor ? care.Child : care.Actor, title, care.Token, care.Frame > 0, care.Cancelling, !care.Finishing);
         if (person.Huggle is { } hug)
@@ -1172,7 +1179,16 @@ internal sealed partial class SimulationServer
                 if (action.Owner is not null && action.Secondary is not null) queued.Add(DescribeAction(action, person, false));
             }
         }
+        if (PendingDance(person) is { } dance)
+            AddObject(dance.Target, dance.Name, dance.Token, false);
         return queued.ToArray();
+
+        void AddObject(XObject item, string name, string token, bool active) =>
+            queued.Add(new
+            {
+                name, callee = item.Id, token, active, visible = true, cancellable = true, cancelRequested = false,
+                icon = images?.Icon(world!, item)
+            });
     }
 
     private object DescribeAction(ActionQueueSlot action, XPerson person, bool active) => new

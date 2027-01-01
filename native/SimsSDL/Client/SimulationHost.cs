@@ -97,7 +97,18 @@ public static class SimulationHost
         }
 
         if (language is { } code)
+        {
             SimsSimulation.NeighborhoodPopulation.Ensure(profilePath, userDataPath, installRoot, code);
+            try
+            {
+                SimsSimulation.SimulationServer.InstallDowntownWest(profilePath, installRoot, code, DowntownMap.Generate);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                or InvalidDataException or ContentError or SimsEngine.Formats.ResourceFormatException)
+            {
+                AppLog.Warn($"Downtown expansion skipped for neighborhood {neighborhood}. {ex.Message}");
+            }
+        }
         return (profilePath, userDataPath);
     }
 

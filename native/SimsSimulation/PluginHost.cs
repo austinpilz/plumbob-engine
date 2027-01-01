@@ -629,7 +629,11 @@ internal sealed class PluginHost : IDisposable
             Guard(plugin, "GetMenuEntries", () =>
             {
                 var limit = plugin.Descriptor.ApiVersion < 7 ? MaxMenuEntries :
-                    plugin.Instance is IPluginProductArt ? 22 : target.IsPerson ? 16 : MaxMenuEntries;
+                    plugin.Instance is IPluginProductArt || world is PluginWorld { Prom: not null } &&
+                    OwnsProductArt(plugin.Descriptor.PackId, target.Guid) ? 22 : target.IsPerson ? 16 : MaxMenuEntries;
+                if (plugin.Instance.CreationAge?.TeenOutfits.Length > 0 && !target.IsPerson &&
+                    target.Name.Contains("Mirror", StringComparison.OrdinalIgnoreCase) && world is PluginWorld lot)
+                    limit += lot.HairStyles(simId).Count;
                 var offered = (plugin.Instance.GetMenuEntries(simId, target) ?? []).Take(limit + 1).ToArray();
                 if (offered.Length > limit) throw new InvalidDataException($"GetMenuEntries returned more than {limit} entries");
                 var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -880,9 +884,16 @@ internal sealed class PluginHost : IDisposable
 
     internal AgeCreation? AgeCreation => AgeOffer() is { } offer ? new(offer.Age, offer.Plugin.Context.YouthOutfit) : null;
 
-    internal void DressToddler(SimsEngine.Simulation.XPerson toddler, uint guid, int outfit)
+    internal void DressYouth(SimsEngine.Simulation.XPerson toddler, uint guid, int outfit)
     {
         if (AgeOffer() is not { } offer) throw new InvalidOperationException("No pack offers this age.");
+        if (toddler.Youth == SimsEngine.Simulation.YouthStage.Teen)
+        {
+            var teenLook = offer.Plugin.Context.YouthOutfit(offer.Age.TeenOutfits[outfit]);
+            offer.Plugin.Instance.OnTeenDressed(guid, outfit);
+            AvatarSceneGeometry.DressYouth(toddler, toddler.Youth, teenLook);
+            return;
+        }
         var clothes = offer.Plugin.Context.YouthOutfit(offer.Age.ToddlerOutfits[outfit]);
         offer.Plugin.Instance.OnToddlerDressed(guid, outfit);
         AvatarSceneGeometry.DressYouth(toddler, SimsEngine.Simulation.YouthStage.Toddler, clothes);
@@ -1244,6 +1255,9 @@ internal sealed class PluginHost : IDisposable
             if (host.world is not { } world) throw new InvalidOperationException("No plugin world is available");
             return world.ResolveSimSuit(simId, categoryPrefix, bodyStringIndex);
         }
+
+        public bool SetSimAccessory(short simId, string? appearance, string slot = "") =>
+            WorldForApi7("Sim accessories") is PluginWorld lot && lot.SetSimAccessory(simId, descriptor.PackId + ":" + slot, appearance);
 
         public void SetSimAppearanceOverride(short simId, string? bodySuitSpec, bool animateSpin = true)
         {

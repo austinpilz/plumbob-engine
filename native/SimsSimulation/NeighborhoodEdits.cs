@@ -209,7 +209,7 @@ internal static class NeighborhoodEdits
         var chunkId = checked((ushort)(house + 2000));
         var fileNames = house switch
         {
-            >= 21 and <= 31 => new[] { "DTDesc.iff", "NeighborhoodDesc.iff", "Desc.iff" },
+            >= 21 and <= 33 => new[] { "DTDesc.iff", "NeighborhoodDesc.iff", "Desc.iff" },
             >= 40 and <= 49 => new[] { "VIDesc.iff", "NeighborhoodDesc.iff", "Desc.iff" },
             >= 81 and <= 89 => new[] { "STDesc.iff", "NeighborhoodDesc.iff", "Desc.iff" },
             >= 90 and <= 99 => new[] { "MTDesc.iff", "NeighborhoodDesc.iff", "Desc.iff" },
@@ -480,6 +480,7 @@ internal static class NeighborhoodEdits
         // Lakes and other water stay: they are part of the land, not something the family built.
         var water = LotWater.Read(lot);
 
+        lot = LotVenue.Write(lot, null);
         world[SimulationGlobal.LotHasHouse] = 0;
         world[SimulationGlobal.IsTutorialHouseNoYes] = 0;
         world[SimulationGlobal.FilterFlagsForTransitScreen] = 0;

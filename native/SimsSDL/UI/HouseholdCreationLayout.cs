@@ -68,7 +68,10 @@ internal sealed class HouseholdCreationLayout
             At(Well("remaining"), Wells.Remaining),
             At(Well("bio"), Wells.Biography),
             At(PreviewWell("preview"), Wells.Preview),
-            extra?.ToddlerLabel is { } toddler
+            extra?.TeenLabel is { } teen && extra.ToddlerLabel is { } little
+                ? SelectorGroup(Selector("toddler", little, "toddler", "age"), Selector("child", "Child", "ageChild", "age"),
+                    Selector("teen", teen, "ageTeen", "age"), Selector("adult", "Adult", "ageAdult", "age"), Selector(extra.Key, extra.Label, "ageExtra", "age")).At(396, 101, 160)
+                : extra?.ToddlerLabel is { } toddler
                 ? SelectorGroup(Selector("toddler", toddler, "toddler", "age"), Selector("child", "Child", "ageChild", "age"),
                     Selector("adult", "Adult", "ageAdult", "age"), Selector(extra.Key, extra.Label, "ageExtra", "age")).At(396, 101, 160)
                 : extra != null

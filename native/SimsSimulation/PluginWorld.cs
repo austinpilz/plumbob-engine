@@ -33,6 +33,26 @@ internal sealed partial class PluginWorld(
 
     private readonly Dictionary<uint, short> youthIds = [];
 
+    private readonly Dictionary<uint, short> styledSims = [];
+
+    public IReadOnlyList<PluginMenuEntry> HairStyles(short simId) =>
+        World.ObjectById(simId) is XPerson sim && !PersonAgeCategory.IsPet(sim) &&
+        registry() is { GameRoot: { } path } assets ? AvatarSceneGeometry.For(path, assets).HairMenu(sim) : [];
+
+    public void SetHairStyle(short simId, string? style)
+    {
+        if (World.ObjectById(simId) is not XPerson sim || sim.TypeRecord == null ||
+            PersonAgeCategory.IsPet(sim) || style is { Length: > 32 }) return;
+        var guid = unchecked((uint)sim.TypeRecord.Key);
+        sim.HairStyle = style;
+        if (style == null) styledSims.Remove(guid);
+        else styledSims[guid] = simId;
+    }
+
+    internal string? LiveHair(uint guid) =>
+        styledSims.TryGetValue(guid, out var id) && world()?.ObjectById(id) is XPerson person &&
+        unchecked((uint)(person.TypeRecord?.Key ?? 0)) == guid ? person.HairStyle : null;
+
     internal YouthStage LiveYouth(uint guid) =>
         youthIds.TryGetValue(guid, out var id) && world()?.ObjectById(id) is XPerson person &&
         unchecked((uint)(person.TypeRecord?.Key ?? 0)) == guid && PersonAgeCategory.IsChild(person)
@@ -174,7 +194,9 @@ internal sealed partial class PluginWorld(
 
     public void SetYouthStage(short simId, PluginYouthStage stage, AvatarSceneGeometry.YouthOutfit? outfit, bool celebrate)
     {
-        var person = HouseholdSim(simId);
+        var person = !celebrate && stage == PluginYouthStage.Teen &&
+            World.ObjectById(simId) is XPerson visitor && visitor[PersonData.PersonType] < 2
+            ? visitor : HouseholdSim(simId);
         if (!PersonAgeCategory.IsChild(person)) return;
         if (stage == PluginYouthStage.Toddler && person.ToddlerClips == null && registry() is { GameRoot: { } root } catalog)
         {
@@ -485,6 +507,30 @@ internal sealed partial class PluginWorld(
         }
     }
 
+    internal int? QueueWalk(XPerson sim, int x, int y, int level, string title, bool autonomous, bool walk = false)
+    {
+        if (World.ObjectFactory?.Invoke(0x7c4) is not { } target) return null;
+        World.Add(target);
+        bool retained = false;
+        try
+        {
+            World.InitializeCreatedObject(target);
+            World.SetObjectPosition(target, new ObjectPosition(x * 16 + 8, y * 16 + 8, level));
+            var choice = InteractionMenus.Read(World, sim, target).FirstOrDefault(c => c.ActionText != null &&
+                (!walk || c.RawDword10 == 2 && c.Parameters[0] == 0) &&
+                !World.IsImmediateMenuInteraction(c) && interactionAllowed(sim.Id, Describe(target), DescribeInteraction(sim, target, c)));
+            if (choice == null) return null;
+            if (autonomous) choice.Threshold = AutonomousPriority;
+            choice.ActionText = title;
+            choice.WalkOnly = walk;
+            choice.Flags |= 0x80;
+            if (!World.EnqueueInteractionAction(sim, choice)) return null;
+            retained = true;
+            return sim.ActionQueue.First(slot => slot.Owner == target).Sequence;
+        }
+        finally { if (!retained) World.Remove(target.Id); }
+    }
+
     private PluginInteraction DescribeInteraction(XPerson sim, XObject target, ActionQueueSlot action)
     {
         var tableEntry = World.EffectiveInteractions(target)?.Interactions
@@ -555,6 +601,7 @@ internal sealed partial class PluginWorld(
         var clicked = World.ObjectById(objectId);
         if (clicked is null) return null;
         var target = InteractionMenus.Target(World, clicked);
+        if (sim.Trip != null) return null;
         var choice = InteractionMenus.Read(World, sim, target).FirstOrDefault(action =>
             action.RawDword10 == interactionId && action.Parameters[0] == param0);
         if (choice is null || !interactionAllowed(simId, Describe(target), DescribeInteraction(sim, target, choice))) return null;
@@ -769,7 +816,7 @@ internal sealed partial class PluginWorld(
             name,
             english,
             priority,
-            priority <= AutonomousPriority);
+            priority <= AutonomousPriority) { PartnerId = (slot.Secondary as XPerson)?.Id };
     }
 
     private PluginSimCareer? DescribeCareer(XPerson person, int cachedFamilyFriends)
@@ -894,7 +941,7 @@ internal sealed partial class PluginWorld(
                     Sheltered: shelter.IsSheltered(person.Position),
                     Sitting: person[PersonData.Sitting] != 0,
                     Asleep: person.Motives[(int)Motive.SleepState] < 0,
-                    AtWorkOrSchool: person[PersonData.IsPersonAtWorkSchool] != 0 || person[PersonData.JobData] != 0,
+                    AtWorkOrSchool: person.Trip != null || person[PersonData.IsPersonAtWorkSchool] != 0 || person[PersonData.JobData] != 0,
                     Priority: Math.Max(person[PersonData.Priority], person.ActivePriority),
                     NonInterruptible: person.Huggle != null || person.Play != null || person[PersonData.NonInterruptible] != 0,
                     RouteResult: person[PersonData.RouteResult],
@@ -916,6 +963,12 @@ internal sealed partial class PluginWorld(
                     ActionQueue: queue)
                 {
                     EverydayClothes = person[PersonData.CurrentOutfit] == 0 && person.PresentationCharacter == null,
+                    EverydayOutfitSelected = person[PersonData.CurrentOutfit] == 0,
+                    ActiveAnimation = person.AnimationPlayback?.Clip.Name,
+                    ActivePhase = person.AnimationPlayback is { Clip.FrameCount: > 1 } anim
+                        ? Math.Clamp(anim.Frame / (anim.Clip.FrameCount - 1f), 0f, 1f) : -1f,
+                    OnSchoolTrip = person.Trip != null,
+                    ReturningEarly = person.Trip?.CancelRequested == true,
                     YouthStage = isChild ? (PluginYouthStage)person.Youth : PluginYouthStage.Child,
                     Gender = (short)(gender & 1),
                     FemalePreference = person[PersonData.FemalePreferenceHotDate],
@@ -969,7 +1022,7 @@ internal sealed partial class PluginWorld(
                 Lifetime: lifetime,
                 MutualFriend: mutual,
                 Crush: crush,
-                Love: love));
+                Love: love) { TargetGuid = unchecked((uint)target.TypeRecordKey) });
         }
         return list;
     }
@@ -1128,6 +1181,24 @@ internal sealed partial class PluginWorld(
         if (world()?.ObjectById(simId) is not XPerson person)
             return null;
         return resolveSimSuit?.Invoke(person, categoryPrefix, bodyStringIndex);
+    }
+
+    public bool SetSimAccessory(short simId, string pack, string? appearance)
+    {
+        var lot = World;
+        if (lot.ObjectById(simId) is not XPerson sim || PersonAgeCategory.IsPet(sim)) return false;
+        if (appearance == null)
+        {
+            if (sim.PackAccessories?.Remove(pack) != true) return true;
+        }
+        else
+        {
+            sim.PackAccessories ??= [];
+            if (sim.PackAccessories.GetValueOrDefault(pack) == appearance) return true;
+            sim.PackAccessories[pack] = appearance;
+        }
+        lot.DisplayRefreshRequested = true;
+        return true;
     }
 
     public void SetSimAppearanceOverride(short simId, string? bodySuitSpec, bool animateSpin = true) =>

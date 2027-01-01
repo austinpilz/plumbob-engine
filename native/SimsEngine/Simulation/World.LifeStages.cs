@@ -102,6 +102,24 @@ public sealed partial class SimulationWorld
         CreateMessageDialog(person, person, title, message, UiTextString(142, 0) ?? "OK", null, null, awaitsResponse: false);
     }
 
+    public static bool CanStartStageGesture(XPerson person) =>
+        person.CurrentActionRecord?.Owner == null && person.ActionQueueCurrent == person.ActionQueueEnd &&
+        person.PendingActionRequests.Count == 0 && person.NativeRoute == null && person.NativeRouteParents.Count == 0 &&
+        !person.NativeOutfitTransitionActive && person[PersonData.Sitting] == 0 && person[ObjectData.ContainerId] <= 0 &&
+        person.PrimaryAnimationWaiting && person.AnimationPlayback?.Clip.Name is { } idle &&
+        (idle == "c2o-sated" || idle.StartsWith("c2o-idle", StringComparison.Ordinal));
+
+    public bool TryStageGesture(XPerson person, AvatarAnimationClip clip)
+    {
+        if (!CanStartStageGesture(person)) return false;
+        BeginPrimaryAnimation(person, new(clip with { Events = [] }, false, false, person.AnimatorMilliseconds)
+        {
+            Interruptible = true,
+        });
+        person.AnimatorPracticeScaleEnabled = false;
+        return true;
+    }
+
     public bool IsIdleInMainLoop(XPerson person)
     {
         if (person.NativeOutfitTransitionActive || person.NativeRoute is not null || person.NativeRouteParents.Count != 0 ||

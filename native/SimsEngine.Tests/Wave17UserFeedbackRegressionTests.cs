@@ -1733,8 +1733,11 @@ public sealed class Wave17UserFeedbackRegressionTests
             Assert.Contains(dynamicEntries, e => e.FileName.Equals("cc_brick.wll", StringComparison.OrdinalIgnoreCase) && catalog.Price(e.PatternId) == 7);
             Assert.Contains(dynamicEntries, e => e.FileName.Equals("ep1_stucco.wll", StringComparison.OrdinalIgnoreCase) && catalog.Price(e.PatternId) == 9);
 
-            var pageJson = JsonSerializer.SerializeToElement(WallCatalogPage.Page(gameRoot, language: 1, offset: 0, count: 16, sessionDir));
-            Assert.Equal(3, pageJson.GetProperty("total").GetInt32());
+            var pageJson = JsonSerializer.SerializeToElement(WallCatalogPage.Page(gameRoot, language: 1, offset: 0, count: 32, sessionDir));
+            var finishes = dynamicEntries.Where(e => e.FileName.StartsWith("palm-", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(17, finishes.Length);
+            Assert.All(finishes, entry => Assert.True(entry.PatternId > 257));
+            Assert.Equal(3 + finishes.Length, pageJson.GetProperty("total").GetInt32());
             var names = pageJson.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString()!).ToArray();
             Assert.Contains("Drywall", names);
             Assert.Contains("CC Brick", names);

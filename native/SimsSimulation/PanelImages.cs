@@ -15,12 +15,13 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
     public bool SharpPortraits { get; set; }
     public Func<ObjectEntry, IReadOnlyList<AvatarSceneGeometry.PosedHeadMesh>?>? HeadMeshes { get; set; }
     public Func<uint, YouthStage>? LiveYouth { get; init; }
-    private readonly Dictionary<(IffFile File, ushort Id, YouthStage Stage, bool Sharp), object?> sharp = new();
+    public Func<uint, string?>? LiveHair { get; init; }
+    private readonly Dictionary<(IffFile File, ushort Id, YouthStage Stage, string? Hair, bool Sharp), object?> sharp = new();
 
     private object? Sharp(ObjectEntry entry, ushort id)
     {
         var stage = LiveYouth?.Invoke(entry.Guid) ?? YouthStage.Child;
-        return !SharpPortraits && stage == YouthStage.Child ? null : Drawn(entry, id, stage);
+        return !SharpPortraits && stage == YouthStage.Child && LiveHair?.Invoke(entry.Guid) == null ? null : Drawn(entry, id, stage);
     }
 
     private object? Drawn(ObjectEntry entry, ushort id) =>
@@ -29,7 +30,7 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
     private object? Drawn(ObjectEntry entry, ushort id, YouthStage stage)
     {
         if (HeadMeshes is null) return null;
-        var key = (entry.File, id, stage, SharpPortraits);
+        var key = (entry.File, id, stage, LiveHair?.Invoke(entry.Guid), SharpPortraits);
         if (sharp.TryGetValue(key, out var cached)) return cached;
         if (sharp.Count > 512) sharp.Clear();
         object? result = null;

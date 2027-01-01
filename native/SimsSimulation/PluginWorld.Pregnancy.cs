@@ -15,7 +15,7 @@ internal sealed partial class PluginWorld
             World.GlobalSprites = sprites.WithAddedChunk(ResourceType.Spr1, PacifierIcon.Id, PacifierIcon.Sprite);
     }
 
-    public int HomeMinute => World.Clock.Day * 1440 + Hours * 60 + Minutes;
+    public int HomeMinute => World.Clock.Day * 1440 + World.Clock.Hour * 60 + World.Clock.Minute;
 
     private XObject? DoubleBed(XPerson mother, XPerson father, short id)
     {

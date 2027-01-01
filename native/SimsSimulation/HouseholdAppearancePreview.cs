@@ -40,13 +40,20 @@ internal static class HouseholdAppearancePreview
         catalog ??= HouseholdAppearance.Catalog(game, registry, gender, age, skin, ages);
         var body = catalog.Bodies.SingleOrDefault(choice => string.Equals(choice.Id, bodyChoice, StringComparison.OrdinalIgnoreCase))
             ?? throw new ArgumentException("Selected clothing is not available for this Sim's gender, age and skin");
+        string? style = null;
+        int split = headChoice.LastIndexOf("|hair=", StringComparison.Ordinal);
+        if (split >= 0)
+        {
+            style = AvatarSceneGeometry.For(game, registry).CheckHair(age, headChoice[(split + 6)..]);
+            headChoice = headChoice[..split];
+        }
         var head = catalog.Heads.SingleOrDefault(choice => string.Equals(choice.Id, headChoice, StringComparison.OrdinalIgnoreCase))
             ?? throw new ArgumentException("Selected head is not available for this Sim's gender, age and skin");
 
-        AvatarSceneGeometry.YouthOutfit? toddlerOutfit = null;
-        if (age == "toddler")
+        AvatarSceneGeometry.YouthOutfit? youthOutfit = null;
+        if (age is "toddler" or "teen")
         {
-            toddlerOutfit = ages!.Outfit(body.Texture);
+            youthOutfit = ages!.Outfit(body.Texture);
             body = HouseholdAppearance.Catalog(game, registry, gender, "child", skin).Bodies[0];
         }
 
@@ -58,7 +65,7 @@ internal static class HouseholdAppearancePreview
         var bodyItem = bodyPipe >= 0 ? body.Id[..bodyPipe] : body.Id;
         var bodyTexture = body.Texture;
 
-        var child = age is "child" or "toddler";
+        var child = age is "child" or "toddler" or "teen";
         var code = child ? 'u' : gender.Length > 0 && (gender[0] == 'm' || gender[0] == 'M') ? 'm' : 'f';
         var handTexture = "huao" + skin;
 
@@ -74,15 +81,16 @@ internal static class HouseholdAppearancePreview
         var character = new PersonCharacter(0, 0, parts, [], [string.Empty, string.Empty, string.Empty], 3, new float[9]);
         var person = new XPerson(1, new short[XObject.DefinitionCount])
         {
-            SavedCharacter = character,
+            SavedCharacter = character, HairStyle = style,
             Position = new ObjectPosition(64 * 16, 64 * 16, 1)
         };
         person[PersonData.PersonAge] = (short)(child ? 9 : 27);
         person[ObjectData.Direction] = 3;
-        if (toddlerOutfit != null)
+        if (youthOutfit != null)
         {
-            AvatarSceneGeometry.DressYouth(person, YouthStage.Toddler, toddlerOutfit);
-            person.LooksUp = true;
+            person[PersonData.Gender] = (short)(gender == "f" ? 1 : 0);
+            AvatarSceneGeometry.DressYouth(person, age == "teen" ? YouthStage.Teen : YouthStage.Toddler, youthOutfit);
+            person.LooksUp = age == "toddler";
         }
         return person;
     }
@@ -101,7 +109,7 @@ internal static class HouseholdAppearancePreview
         if (nativeParts.Count == 0 || nativeParts.Sum(part => part.Vertices.Length) > 250_000)
             throw new InvalidDataException("The selected Sim appearance produced invalid preview geometry");
 
-        return Write(session, nativeParts, age switch { "toddler" => ToddlerHeight, "child" => ChildHeight, _ => AdultHeight });
+        return Write(session, nativeParts, age switch { "toddler" => ToddlerHeight, "child" => ChildHeight, "teen" => ChildHeight * AvatarSceneGeometry.YouthSize(YouthStage.Teen).Y, _ => AdultHeight });
     }
 
     private const float ToddlerHeight = .54f, ChildHeight = .72f, AdultHeight = .94f;

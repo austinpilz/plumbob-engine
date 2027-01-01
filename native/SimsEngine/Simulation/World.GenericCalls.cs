@@ -97,6 +97,8 @@ public sealed partial class SimulationWorld
         }
     }
 
+    public void StoreTraveler(XPerson person) => StoreGenericSimsCall11State(InteractionExecutorScope(person), person);
+
     private static void StoreGenericSimsCall11State(InteractionScopeTable scope, XObject source)
     {
         scope.RemoveEntriesWithKey(2);
@@ -984,6 +986,22 @@ public sealed partial class SimulationWorld
         return ClockManager.ObjectCallbacksLastEvaluation;
     }
 
+    public void SetNightLighting(bool enabled)
+    {
+        if (Clock.NightLighting == enabled) return;
+        Clock.NightLighting = enabled;
+        SyncTimeOfDay();
+        if (RoomManagerRecordsLoaded) RefreshDirtyRoomRecords();
+    }
+
+    private void SyncTimeOfDay()
+    {
+        if (this[SimulationGlobal.TimeOfDay] == Clock.TimeOfDay) return;
+        this[SimulationGlobal.TimeOfDay] = checked((short)Clock.TimeOfDay);
+        if (!RoomManagerRecordsLoaded) return;
+        foreach (var roomId in PersonRoomMotiveEntries.Keys.ToArray()) RefreshRoomRecord(roomId);
+    }
+
     internal void AdvanceClock(bool advanceGameTime = true, bool simulationTickCompleted = true)
     {
         var result = Clock.Tick(advanceGameTime, simulationTickCompleted);
@@ -994,11 +1012,7 @@ public sealed partial class SimulationWorld
             this[SimulationGlobal.Hour] = checked((short)Clock.Hour);
             this[SimulationGlobal.Minute] = checked((short)Clock.Minute);
             this[SimulationGlobal.Second] = checked((short)Clock.Second);
-            var phaseChanged = this[SimulationGlobal.TimeOfDay] != Clock.TimeOfDay;
-            this[SimulationGlobal.TimeOfDay] = checked((short)Clock.TimeOfDay);
-            if (phaseChanged && RoomManagerRecordsLoaded)
-                foreach (var roomId in PersonRoomMotiveEntries.Keys.ToArray())
-                    RefreshRoomRecord(roomId);
+            SyncTimeOfDay();
         }
 
         if (!result.DayChanged)

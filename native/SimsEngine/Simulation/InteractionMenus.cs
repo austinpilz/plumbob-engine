@@ -298,7 +298,7 @@ public static class InteractionMenus
 
     public static IReadOnlyList<ActionQueueSlot> Read(SimulationWorld world, XPerson person, XObject clicked)
     {
-        if (world.OffLotTransit.IsEntityOutsideLotBounds(world, clicked.Id))
+        if (person.Trip != null || world.OffLotTransit.IsEntityOutsideLotBounds(world, clicked.Id))
             return [];
         var target = Target(world, clicked);
         if (world.OffLotTransit.IsEntityOutsideLotBounds(world, target.Id))

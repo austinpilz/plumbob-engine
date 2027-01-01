@@ -631,6 +631,9 @@ internal sealed partial class LiveController
 
             CGRect reportFundsRect = OriginalGameplayOverlay.FundsRect.OffsetBy(0, LogicalCanvas.Height - 150);
             var combinedPanelAndUniversal = new List<(string Label, CGRect Rect)>();
+            if (Ui.ShowVenueButton)
+                combinedPanelAndUniversal.Add((Ui.Venue.InClub ? "Nightclub" : "Lot Type",
+                    ScriptScreenRect(VenueButton.Bounds(LogicalCanvas))));
             foreach ((string label, CGRect rect) in panel ?? Ui.Gameplay.Controls(LogicalCanvas, panelMinimized: Ui.PanelMinimized))
             {
                 combinedPanelAndUniversal.Add((label, ScriptScreenRect(rect)));
@@ -956,6 +959,11 @@ internal sealed partial class LiveController
                 return;
             }
 
+            if (OverVenueButton(point))
+            {
+                Ui.Venue.Hovered = Ui.Venue.Pressed = PrimaryGesture = true;
+                return;
+            }
             if (PressCatalogFinish(point) || PressRecolour(point) || PressCatalogSearch(point) || PressEyedropper(point)) return;
 
             if (deleting && (!Ui.ObjectEditing || Ui.Buy.Selection.Target is null) && DeleteBuildObject(point))
@@ -1022,6 +1030,11 @@ internal sealed partial class LiveController
 
     public void Drag(CGPoint point)
     {
+        if (Ui.Venue.Pressed)
+        {
+            Ui.Venue.Hovered = OverVenueButton(point);
+            return;
+        }
         if (Ui.Gameplay.TrackingAction)
         {
             Pointer = point;
@@ -1173,6 +1186,16 @@ internal sealed partial class LiveController
 
     public void Release(CGPoint point)
     {
+        if (Ui.Venue.Pressed)
+        {
+            Ui.Venue.Pressed = PrimaryGesture = Ui.Venue.Hovered = false;
+            if (OverVenueButton(point))
+            {
+                if (_clubVisit != null) ShowClub(_clubVisit);
+                else EditVenue();
+            }
+            return;
+        }
         if (Ui.Gameplay.TrackingAction)
         {
             PrimaryGesture = false;
@@ -1411,12 +1434,18 @@ internal sealed partial class LiveController
         switch (pluginPanel.HitTest(point, _canvas, Scale))
         {
             case OriginalPluginPanelOverlay.Hit.Close:
-                if (pluginPanel.Description.Hud) Ui.HudStrips.Remove(pluginPanel);
+                if (pluginPanel.LocalAction is { } close) close("cancel");
+                else if (pluginPanel.Description.Hud) Ui.HudStrips.Remove(pluginPanel);
                 else Ui.PluginPanel = null;
                 PlayUISound("ui_click");
                 break;
             case OriginalPluginPanelOverlay.Hit.Action hitAction:
                 PlayUISound("ui_click");
+                if (pluginPanel.LocalAction is { } action)
+                {
+                    action(hitAction.Value);
+                    break;
+                }
                 _ = Send("pluginAction", new Dictionary<string, object?>
                 {
                     ["packId"] = pluginPanel.PackId,
@@ -2399,6 +2428,8 @@ internal sealed partial class LiveController
                 return;
             }
 
+            Ui.Venue.Hovered = OverVenueButton(point);
+            if (Ui.Venue.Hovered) return;
             if (Ui.PluginPanel is { } pluginPanel && !Ui.SoundOptions.IsVisible)
             {
                 Ui.Gameplay.ClearInventoryHover();

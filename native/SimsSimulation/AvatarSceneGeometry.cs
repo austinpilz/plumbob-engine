@@ -328,6 +328,8 @@ internal sealed partial class AvatarSceneGeometry
         public CensorBounds? Censor;
         public LastStep? Landing;
         public SandStep LeftShoe, RightShoe;
+        public TreadPlant LeftTread, RightTread;
+        public TurnPlant LeftPivot, RightPivot;
         public (long Updates, float RootX, float RootY, float RootDirection, int Level, int ControlState) LastTickRoot;
         public (long Updates, float RootX, float RootY, float RootDirection, int Level, int ControlState) PrevTickRoot;
     }
@@ -381,7 +383,7 @@ internal sealed partial class AvatarSceneGeometry
         Vector3? attachmentRoot = null, float? inheritedRootDirection = null, int headIndicatorKind = 0,
         float subTickAlpha = 0f, long updates = 0, ISimulationCareerHost? careerHost = null,
         IReadOnlyList<uint>? heldPropGuids = null, bool poseOnly = false, SceneExporter.VertexArena? vertexArena = null, bool portrait = false, bool worldSpace = false,
-        bool onSteps = false, Func<Skeleton, IReadOnlyList<BonePose>>? studioPose = null)
+        bool onSteps = false, Func<Skeleton, IReadOnlyList<BonePose>>? studioPose = null, bool promStage = false)
     {
         if (headMeshes == null && person.ToddlerCarry is { Frame: > 26 } lift && lift.Child == person &&
             TryStateFor(lift.Actor)?.CarrierRig == null)
@@ -427,6 +429,9 @@ internal sealed partial class AvatarSceneGeometry
                 AddPair(replacement != null && appearances.ContainsKey(replacement) ? (replacement, string.Empty) : extraPart, RoleExtra);
             }
         }
+        if (!portrait && headMeshes is null && person.PackAccessories is { Count: > 0 } accessories)
+            foreach (var name in accessories.Values)
+                if (seenExtraParts.Add(name)) AddPair((name, string.Empty), RoleExtra);
         if (extraPartStart == 0 && appearances.Count > 0)
         {
             var fallbackMarker = PersonFallbackMarker(person);
@@ -509,6 +514,8 @@ internal sealed partial class AvatarSceneGeometry
                      (item.Role == RoleHead && item.TextureFilter.Equals("BODY", StringComparison.OrdinalIgnoreCase) &&
                       (!hasSkullSkin || binding.Mesh.Contains(SkullSkin, StringComparison.OrdinalIgnoreCase))));
                 var requestedTexture = useOverride ? item.Texture! : mesh.Texture;
+                if (useOverride && item.Role == RoleBody && requestedTexture.Contains("{skin}", StringComparison.Ordinal))
+                    requestedTexture = requestedTexture.Replace("{skin}", YouthSkin(person, headTexture), StringComparison.Ordinal);
                 if (item.Role == RoleHand && youth != YouthStage.Child) requestedTexture = YouthHand(requestedTexture, YouthSkin(person, headTexture));
                 TextureSource texture;
                 try { texture = ReadTexture(requestedTexture); }
@@ -526,8 +533,24 @@ internal sealed partial class AvatarSceneGeometry
                     mesh = YouthModel(youthHead!, youthHead!.Shape.Faces?.ContainsKey(texture.Sha1Hex) == true);
                     texture = ToddlerFace(texture, youthHead!.Shape.Faces);
                 }
+                else if (youth != YouthStage.Toddler && binding.Bone.Equals("HEAD", StringComparison.OrdinalIgnoreCase) &&
+                         (item.Role == RoleHead || isExtraPart))
+                {
+                    if (youth == YouthStage.Teen && item.Role != RoleHead)
+                        mesh = TeenHead(mesh, (person[PersonData.Gender] & 1) != 0);
+                }
                 bindingsList.Add((binding, mesh, texture));
             }
+            if (item.Role == RoleHead && youth != YouthStage.Toddler && person.PresentationCharacter == null &&
+                (person.HairStyle ?? DefaultHair(person)) is { } style)
+                ApplyHair(bindingsList, style);
+            if (item.Role == RoleHead && youth == YouthStage.Teen)
+                for (int i = 0; i < bindingsList.Count; i++)
+                {
+                    var (part, headMesh, image) = bindingsList[i];
+                    if (part.Bone.Equals("HEAD", StringComparison.OrdinalIgnoreCase))
+                        bindingsList[i] = (part, TeenHead(headMesh, (person[PersonData.Gender] & 1) != 0), image);
+                }
             var bindings = bindingsList.ToArray();
             if (bindings.Length == 0)
                 continue;
@@ -615,11 +638,26 @@ internal sealed partial class AvatarSceneGeometry
         if (skullMeshes is { Count: 0 }) skullMeshes = headBindings;
         var scale = person.AnimatorBodyScale;
         var size = headMeshes is null ? YouthSize(youth) : Vector3.One;
-        var rootTransform = Matrix4x4.CreateScale(size) * facingMatrix * Matrix4x4.CreateScale(scale / 3f) *
+        var sizing = Matrix4x4.CreateScale(size);
+        if (headMeshes is null && youth == YouthStage.Teen && person[PersonData.Sitting] != 0 &&
+            SocialGestures.Occupant(person) == null && skeletonInfo.IndexByNameIgnoreCase is { } indices &&
+            indices.TryGetValue("PELVIS", out var seatHip) && indices.TryGetValue("L_LEG1", out var leftKnee) &&
+            indices.TryGetValue("R_LEG1", out var rightKnee))
+        {
+            var hip = pose[seatHip].WorldTranslation;
+            var knees = (pose[leftKnee].WorldTranslation + pose[rightKnee].WorldTranslation) * .5f;
+            var seated = Math.Clamp((2.26f - hip.Y) / .25f, 0, 1);
+            var pivot = Vector3.Lerp(new(hip.X, 0, hip.Z), new(knees.X, hip.Y, knees.Z), seated);
+            sizing = Matrix4x4.CreateScale(size, pivot);
+        }
+        var rootTransform = sizing * facingMatrix * Matrix4x4.CreateScale(scale / 3f) *
                            Matrix4x4.CreateTranslation(AvatarCoordinates.RootTranslation(tileX, tileY, altitude));
         if (headMeshes == null && !portrait && studioPose == null && pose is BonePose[] stride)
         {
-            FinishStride(person, skeleton, stride, rootTransform, rootDirection, subTickAlpha);
+            bool atProm = promStage && youth == YouthStage.Teen && level == 1 && attachmentRoot == null;
+            FinishStride(person, skeleton, stride, rootTransform, rootDirection, subTickAlpha, atProm);
+            if (atProm)
+                rootTransform = CrossPromSteps(person, skeleton, stride, rootTransform, elevation, rootDirection, subTickAlpha);
         }
         var boneMatrices = s_boneMatrixScratch;
         if (boneMatrices is null || boneMatrices.Length < pose.Count)
@@ -1462,19 +1500,14 @@ internal sealed partial class AvatarSceneGeometry
                 var fallbackHead = BodyString(values, 2);
                 if (fallbackHead.Length > 0) head = ParseSuitSpecification(fallbackHead);
             }
-            // Restore idle hands from body strings 17-18 for gesture 0 in case saved state omitted them while carrying.
-            if (defaultLeftHand.Length > 0)
-                leftHand = ParseSuitSpecification(defaultLeftHand);
-            if (defaultRightHand.Length > 0)
-                rightHand = ParseSuitSpecification(defaultRightHand);
         }
 
         var currentOutfit = (person.AnimatorBodyStringMode & 6) != 0 ? 0 : (int)person[PersonData.CurrentOutfit];
-        if (currentOutfit != 0 && (person.PresentationCharacter is null || currentOutfit is 1 or 2 or 4 or 5 or 17 or 18))
-        {
-            if (defaultLeftHand.Length > 0) leftHand = ParseSuitSpecification(defaultLeftHand);
-            if (defaultRightHand.Length > 0) rightHand = ParseSuitSpecification(defaultRightHand);
-        }
+        var defaultHands = person.PresentationCharacter is null || currentOutfit is 1 or 2 or 4 or 5 or 17 or 18;
+        if (defaultLeftHand.Length > 0 && (defaultHands || IsUnsetPart(leftHand.Item1)))
+            leftHand = ParseSuitSpecification(defaultLeftHand);
+        if (defaultRightHand.Length > 0 && (defaultHands || IsUnsetPart(rightHand.Item1)))
+            rightHand = ParseSuitSpecification(defaultRightHand);
 
         var leftGesture = (int)person[PersonData.HandGestureLeft];
         var rightGesture = (int)person[PersonData.HandGestureRight];

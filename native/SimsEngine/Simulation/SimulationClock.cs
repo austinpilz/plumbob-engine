@@ -21,7 +21,9 @@ public sealed class SimulationClock
     public int Hour { get; private set; }
     public int Minute { get; private set; }
     public int Second { get; private set; }
-    public int TimeOfDay => Hour < 6 ? 2 : Hour == 6 ? 3 : Hour < 18 ? 0 : Hour == 18 ? 1 : 2;
+    public bool NightLighting { get; internal set; }
+    public int LightingMinutes => NightLighting ? 0 : Hour * 60 + Minute;
+    public int TimeOfDay => NightLighting || Hour < 6 ? 2 : Hour == 6 ? 3 : Hour < 18 ? 0 : Hour == 18 ? 1 : 2;
 
     public void Restore(int hour, int minute, int second)
     {

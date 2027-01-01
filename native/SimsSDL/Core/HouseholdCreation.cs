@@ -96,6 +96,9 @@ public sealed class HouseholdCreationRequest : IEquatable<HouseholdCreationReque
         [JsonPropertyName("zodiac")]
         public int? Zodiac { get; }
 
+        [JsonPropertyName("hairStyle")]
+        public string? HairStyle { get; init; }
+
         [JsonPropertyName("headChoice")]
         public string? HeadChoice { get; }
 
@@ -145,7 +148,7 @@ public sealed class HouseholdCreationRequest : IEquatable<HouseholdCreationReque
                 Encoding.UTF8.GetByteCount(Bio) > 2048 ||
                 ContainsControlRune(Bio, allowNewline: true) ||
                 !IsValidCode(Code) ||
-                (Age is not null && (!PluginCreationAge.IsKey(Age) || Code[1] != (Age == "toddler" ? 'c' : 'a'))) ||
+                (Age is not null && (!PluginCreationAge.IsKey(Age) || Code[1] != (Age is "toddler" or "teen" ? 'c' : 'a'))) ||
                 Skin is not ("lgt" or "med" or "drk") ||
                 !IsValidChoice(HeadChoice) ||
                 !IsValidChoice(BodyChoice) ||
@@ -219,6 +222,7 @@ public sealed class HouseholdCreationRequest : IEquatable<HouseholdCreationReque
             Skin == other.Skin &&
             Age == other.Age &&
             Zodiac == other.Zodiac &&
+            HairStyle == other.HairStyle &&
             HeadChoice == other.HeadChoice &&
             BodyChoice == other.BodyChoice &&
             Personality.SequenceEqual(other.Personality);
@@ -234,6 +238,7 @@ public sealed class HouseholdCreationRequest : IEquatable<HouseholdCreationReque
             hash.Add(Skin);
             hash.Add(Age);
             hash.Add(Zodiac);
+            hash.Add(HairStyle);
             hash.Add(HeadChoice);
             hash.Add(BodyChoice);
             foreach (int trait in Personality)
@@ -352,6 +357,9 @@ public sealed class HouseholdAppearanceCatalog : IEquatable<HouseholdAppearanceC
     [JsonPropertyName("skin")]
     public string Skin { get; }
 
+    [JsonPropertyName("hair")]
+    public IReadOnlyList<Choice> Hair { get; init; } = [];
+
     [JsonPropertyName("heads")]
     public IReadOnlyList<Choice> Heads { get; }
 
@@ -378,6 +386,7 @@ public sealed class HouseholdAppearanceCatalog : IEquatable<HouseholdAppearanceC
         Gender == other.Gender &&
         Age == other.Age &&
         Skin == other.Skin &&
+        Hair.SequenceEqual(other.Hair) &&
         Heads.SequenceEqual(other.Heads) &&
         Bodies.SequenceEqual(other.Bodies);
 
@@ -389,6 +398,7 @@ public sealed class HouseholdAppearanceCatalog : IEquatable<HouseholdAppearanceC
         hash.Add(Gender);
         hash.Add(Age);
         hash.Add(Skin);
+        foreach (Choice style in Hair) hash.Add(style);
         foreach (Choice head in Heads)
         {
             hash.Add(head);

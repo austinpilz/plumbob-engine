@@ -47,7 +47,10 @@ public class CatalogThumbnailAntialiasingTests
                 ("PALT", 0, PaletteBytes(210, 56, 190)), ("SPR2", 513, SpriteWithTransparentBorder(0))));
 
             var page = JsonSerializer.SerializeToElement(FloorCatalogPage.Page(root.FullName, 1, 0, 10, root.FullName));
-            var item = Assert.Single(page.GetProperty("items").EnumerateArray());
+            var items = page.GetProperty("items").EnumerateArray().ToArray();
+            var item = Assert.Single(items, entry => entry.GetProperty("file").GetString() == "pink.flr");
+            Assert.Equal(256, item.GetProperty("id").GetInt32());
+            Assert.Equal(5, items.Count(entry => entry.GetProperty("file").GetString()!.StartsWith("palm-", StringComparison.Ordinal)));
             foreach (var field in new[] { "icon", "preview" })
             {
                 var name = item.GetProperty(field).GetProperty("file").GetString()!;

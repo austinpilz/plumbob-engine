@@ -1328,6 +1328,9 @@ internal sealed partial class SimulationServer
             return new { applied = false, command = undo ? "UNDO" : "REDO", insufficientFunds = true, canUndo = undoStack.Count > 0, canRedo = redoStack.Count > 0, budget = budget.ReadFamilyBudget() };
         switch (edit)
         {
+            case NightclubBuild build:
+                RestoreClubBuild(undo ? build.Before : build.After);
+                break;
             case ArchitectureEdit arch:
                 if (!undo && arch.DemolishedOpenings is { Count: > 0 } redoDemolish)
                 {
@@ -1433,6 +1436,7 @@ internal sealed partial class SimulationServer
         }
         source.Pop();
         (undo ? redoStack : undoStack).Push(edit);
+        if (edit is NightclubBuild) Write(new { type = "state", state = State() });
         return new { applied = true, command = undo ? "UNDO" : "REDO", charge, canUndo = undoStack.Count > 0, canRedo = redoStack.Count > 0, budget = budget.ReadFamilyBudget() };
     }
 
@@ -2482,7 +2486,7 @@ internal sealed partial class SimulationServer
                             {
                                 usedFastPath = SceneExporter.TryBuildWallPaintGhost(
                                     previewMaterialLot ?? lot, current, game, sceneDir, animationState, revision, level, wallMode,
-                                    previewWalls, changedWalls, cameraOrientation, LotWidth, out wallPreview);
+                                    previewWalls, changedWalls, cameraOrientation, LotWidth, out wallPreview, registry: registry);
                                 if (!usedFastPath)
                                 {
                                     ghost = null;

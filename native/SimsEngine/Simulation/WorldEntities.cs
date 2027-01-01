@@ -943,8 +943,12 @@ public sealed class XPerson(short id, short[] definition, int attributes = 0) : 
     public SimManner? Manner { get; set; }
     public float WalkingPace { get; set; } = 1f;
     public YouthStage? PendingYouth { get; set; }
+    public Dictionary<string, string>? PackAccessories { get; set; }
+    public string? HairStyle { get; set; }
+    public int GuestStayUntilTick { get; set; }
+    public SchoolTrip? Trip { get; set; }
     public YouthStage Youth { get; set; }
-    internal short RouteWalkStyle => ToddlerCarry?.Actor == this || Youth == YouthStage.Toddler ||
+    internal short RouteWalkStyle => CurrentActionRecord?.WalkOnly == true || ToddlerCarry?.Actor == this || Youth == YouthStage.Toddler ||
         MaternityStage >= 2 && !AnimatorPoolTile && this[global::SimsEngine.Simulation.PersonData.IsSwimming] == 0 ? (short)0 : this[ObjectData.WalkStyle];
     public int? CribReleaseTime { get; internal set; }
     public ToddlerCarry? ToddlerCarry { get; set; }
@@ -984,6 +988,7 @@ public sealed class XPerson(short id, short[] definition, int attributes = 0) : 
     public bool BirthReady { get; set; }
     public BeachSwim? BeachSwim { get; set; }
     public MaternityAction? MaternityAction { get; internal set; }
+    public PhotoMark? PhotoMark { get; internal set; }
     public float StrideScale => Youth == YouthStage.Toddler && !Crawls ? ToddlerStride : 1f;
     public float AnimatorWalkingLean { get; set; }
     public bool? AnimatorHeadSeekRegistrationsAvailable { get; set; }
@@ -1375,6 +1380,8 @@ public sealed class ActionQueueSlot
     public float Attenuation { get; init; }
     public int Sequence { get; set; }
     public string? ActionText { get; set; }
+    public bool FinishAtIdle { get; set; }
+    public bool WalkOnly { get; set; }
     public MotiveAdvertisement[]? EvaluatedAdvertisements { get; set; }
 
     public static ActionQueueSlot FromSaved(PersonAction action, SimulationWorld world)
@@ -1417,6 +1424,8 @@ public sealed class ActionQueueSlot
         Attenuation = Attenuation,
         Sequence = Sequence,
         ActionText = ActionText,
+        FinishAtIdle = FinishAtIdle,
+        WalkOnly = WalkOnly,
         EvaluatedAdvertisements = EvaluatedAdvertisements?.ToArray(),
     };
 }

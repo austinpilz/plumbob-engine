@@ -11,6 +11,7 @@ internal sealed partial class AvatarSceneGeometry
     private struct SandStep
     {
         public Vector3 Toe, Adjustment;
+        public Vector3? Heel;
         public float Heading, Twist;
         public int PlantTime;
         public bool Loaded;

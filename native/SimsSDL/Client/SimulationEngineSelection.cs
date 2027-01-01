@@ -112,7 +112,7 @@ public static class AwayLotLocks
             return (false, false);
         }
 
-        var inAwayRange = (house >= 21 && house <= 31) ||
+        var inAwayRange = (house >= 21 && house <= 33) ||
                           (house >= 40 && house <= 49) ||
                           (house >= 50 && house <= 99);
         var isAwayVisit = homeHouse is { } home && house != home && inAwayRange;
@@ -133,7 +133,7 @@ public static class AwayLotLocks
 
         return currentHouse switch
         {
-            >= 21 and <= 30 => 2,
+            >= 21 and <= 33 => 2,
             >= 40 and <= 49 => 3,
             >= 81 and <= 89 => 5,
             >= 90 and <= 99 => 7,

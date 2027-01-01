@@ -18,7 +18,7 @@ public sealed partial class SimulationWorld
             if (sim.Youth == YouthStage.Toddler || PersonAgeCategory.IsPet(sim) || school != PersonAgeCategory.IsChild(sim) ||
                 sim.TypeRecord is not { } type || !ActivePersonRecordKeys.Contains(type.Key) ||
                 sim[PersonData.IsPersonAtWorkSchool] != 0 || sim[ObjectData.Hidden] != 0 ||
-                sim.MaternityLeave || sim[PersonData.IsGhost] != 0) continue;
+                sim.Trip != null || sim.MaternityLeave || sim[PersonData.IsGhost] != 0) continue;
             if (!school && (sim[PersonData.JobType] <= 0 ||
                 CareerHost?.JobData(sim[PersonData.JobType], sim[PersonData.JobPromotionLevel], 12) != Clock.Hour)) continue;
             _missedRides[sim.Id] = (Clock.Day, Clock.Hour, school);
@@ -29,7 +29,7 @@ public sealed partial class SimulationWorld
     {
         if (!_missedRides.TryGetValue(sim.Id, out var ride) || ride.Day != Clock.Day || ride.Hour != Clock.Hour ||
             sim.CurrentActionRecord is { Owner.TypeRecord.Key: YouthInteractions.CarPortal, ActionTree: 4102 or 4116 } ||
-            IsDayOff() || sim.MaternityLeave || sim[PersonData.IsPersonAtWorkSchool] != 0 ||
+            IsDayOff() || sim.MaternityLeave || sim.Trip != null || sim[PersonData.IsPersonAtWorkSchool] != 0 ||
             sim[ObjectData.Hidden] != 0 || sim[PersonData.IsGhost] != 0 ||
             ride.School != PersonAgeCategory.IsChild(sim) || !ride.School && (sim[PersonData.JobType] <= 0 ||
                 CareerHost?.JobData(sim[PersonData.JobType], sim[PersonData.JobPromotionLevel], 12) != ride.Hour)) return null;

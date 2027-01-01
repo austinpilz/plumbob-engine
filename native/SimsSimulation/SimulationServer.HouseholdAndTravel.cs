@@ -479,9 +479,9 @@ internal sealed partial class SimulationServer
                 ? ageProp.GetString()!.ToLowerInvariant() : "";
             var isChild = (m.TryGetProperty("child", out var chProp) && chProp.ValueKind == JsonValueKind.True) ||
                 (code.Length >= 2 && char.ToLowerInvariant(code[1]) == 'c') ||
-                code.StartsWith("child", StringComparison.OrdinalIgnoreCase) || age == "child";
+                code.StartsWith("child", StringComparison.OrdinalIgnoreCase) || age is "child" or "teen";
             var extraAge = age is "" or "adult" or "child" ? null
-                : plugins?.AgeCreation is { } offer && (isChild ? age == "toddler" && offer.Looks.ToddlerOutfits.Length > 0 : offer.Looks.Key == age) ? offer
+                : plugins?.AgeCreation is { } offer && (isChild ? age == "teen" ? offer.Looks.TeenOutfits.Length > 0 : age == "toddler" && offer.Looks.ToddlerOutfits.Length > 0 : offer.Looks.Key == age) ? offer
                 : throw new ArgumentException("No pack offers this age.");
             var isFemale = (code.Length >= 1 && char.ToLowerInvariant(code[0]) == 'f') ||
                 (string.IsNullOrEmpty(code) && m.TryGetProperty("gender", out var gProp) && gProp.ValueKind == JsonValueKind.String &&
@@ -489,7 +489,8 @@ internal sealed partial class SimulationServer
             var personality = m.TryGetProperty("personality", out var p) && p.ValueKind == JsonValueKind.Array
                 ? p.EnumerateArray().Select(v => checked((short)v.GetInt32())).ToArray()
                 : [500, 500, 500, 500, 500];
-            return (Name: name, Bio: bio, Code: code, Skin: skin, Child: isChild, ExtraAge: extraAge, Female: isFemale, HeadChoice: headChoice, BodyChoice: bodyChoice, Zodiac: zodiac, Personality: personality);
+            var hair = m.TryGetProperty("hairStyle", out var haircut) ? haircut.GetString() : null;
+            return (ExtraAge: extraAge, Hair: hair, Name: name, Bio: bio, Code: code, Skin: skin, Child: isChild, Age: age, Female: isFemale, HeadChoice: headChoice, BodyChoice: bodyChoice, Zodiac: zodiac, Personality: personality);
         }).ToArray();
 
         if (!members.Any(member => !member.Child))
@@ -645,7 +646,8 @@ internal sealed partial class SimulationServer
             var strChunk = templateIff.Find(ResourceType.Parse("STR#"), 200);
             var strTable = strChunk is not null ? StringTable.Read(templateIff, strChunk) : null;
             var genderCode = isFemale ? "f" : "m";
-            var ageCode = member.ExtraAge == null ? (isChild ? "child" : "adult") : isChild ? "toddler" : member.ExtraAge.Looks.Key;
+            var ageCode = member.ExtraAge == null ? (isChild ? "child" : "adult") : isChild ? member.Age : member.ExtraAge.Looks.Key;
+            var hairstyle = member.Hair == null ? null : AvatarSceneGeometry.For(game, registry!).CheckHair(ageCode, member.Hair);
             var extraCatalog = member.ExtraAge is { } offered ? HouseholdAppearance.Catalog(game, registry, genderCode, ageCode, member.Skin, offered) : null;
             if (extraCatalog != null &&
                 (member.HeadChoice is { } head && !extraCatalog.Heads.Any(choice => choice.Id.Equals(head, StringComparison.OrdinalIgnoreCase)) ||
@@ -653,19 +655,21 @@ internal sealed partial class SimulationServer
                 throw new ArgumentException("Selected appearance is not available for this age.");
             var savedBody = member.BodyChoice;
             var savedCatalog = extraCatalog;
-            if (ageCode == "toddler")
+            if (ageCode is "toddler" or "teen")
             {
                 savedCatalog = HouseholdAppearance.Catalog(game, registry, genderCode, "child", member.Skin);
                 savedBody = savedCatalog.Bodies[newGuid % savedCatalog.Bodies.Length].Id;
             }
             if (extraCatalog != null)
                 createdSims.Add(new(newGuid, member.Name, isFemale) { ToddlerOutfit =
-                    ageCode == "toddler" ? HouseholdAppearance.ToddlerOutfit(extraCatalog, member.BodyChoice) : null });
+                    ageCode == "toddler" ? HouseholdAppearance.YouthOutfitIndex(extraCatalog, member.BodyChoice) : null,
+                    TeenOutfit = ageCode == "teen" ? HouseholdAppearance.YouthOutfitIndex(extraCatalog, member.BodyChoice) : null });
             var strBytes = HouseholdAppearance.BuildCharacterBodyStrings(strTable, game, registry, isChild, isFemale,
                 savedBody, member.HeadChoice ?? extraCatalog?.Heads[0].Id, member.Skin, savedCatalog);
 
             var newCharIff = templateIff.WithChunkDataResized(ResourceType.Parse("OBJD"), 128, objdBytes);
             newCharIff = newCharIff.WithAddedOrReplacedChunk(ResourceType.Ctss, 2000, ctssBytes);
+            newCharIff = AvatarSceneGeometry.SaveHair(newCharIff, hairstyle);
             newCharIff = strChunk is not null
                 ? newCharIff.WithChunkDataResized(strChunk.Type, strChunk.Id, strBytes)
                 : newCharIff.WithAddedOrReplacedChunk(ResourceType.Parse("STR#"), 200, strBytes);
@@ -678,6 +682,7 @@ internal sealed partial class SimulationServer
                     var headChoice = !string.IsNullOrWhiteSpace(member.HeadChoice) ? member.HeadChoice! : catalog.Heads[0].Id;
                     var bodyChoice = !string.IsNullOrWhiteSpace(member.BodyChoice) ? member.BodyChoice! : catalog.Bodies[0].Id;
                     var previewPerson = HouseholdAppearancePreview.CreatePreviewPerson(game, registry, genderCode, ageCode, member.Skin, headChoice, bodyChoice, member.ExtraAge);
+                    previewPerson.HairStyle = hairstyle;
                     var headMeshes = AvatarSceneGeometry.For(game, registry).BuildHeadMeshes(previewPerson, 1, 0, (_, _) => 0, new LotCamera(0, 128, 128));
                     newCharIff = SimPortrait.WithPortraits(newCharIff, headMeshes);
                 }
@@ -896,7 +901,7 @@ internal sealed partial class SimulationServer
 
     private bool IsAwayLot(string userData, short targetHouse) =>
         suspendedHomeLot is not null && suspendedHomeLot.HomeHouse != targetHouse ||
-        targetHouse is (>= 21 and <= 30) or (>= 40 and <= 49) or (>= 81 and <= 89) or (>= 93 and <= 99) ||
+        targetHouse is (>= 21 and <= 33) or (>= 40 and <= 49) or (>= 81 and <= 89) or (>= 93 and <= 99) ||
         (!string.IsNullOrEmpty(userData) && Neighborhoods.IsCommunityLot(userData, targetHouse));
 
     private short EffectiveHomeHouse =>
@@ -1017,6 +1022,7 @@ internal sealed partial class SimulationServer
         ushort? loadedFamilyChunkId, Family? loadedFamily, SaveRuntimeMetadata runtime, SaveEnvelope? envelope = null)
     {
         var savedHome = envelope?.SuspendedHome ?? runtime.SuspendedHome;
+        SetProm(loadedHouse == PromHouse && savedHome != null ? runtime.Prom : null);
         if (savedHome is not null)
         {
             suspendedHomeLot = new SuspendedHomeLot(savedHome.HomeHouse, savedHome.HomeFamilyChunkId,
@@ -1084,6 +1090,7 @@ internal sealed partial class SimulationServer
             }
         }
         committedVacationState = loadedFamilyChunkId is { } committedChunkId ? (committedChunkId, diskField0x13C) : null;
+        ResetVenue(runtime.Night);
 
         if (loadedHouse is >= 40 and <= 49 &&
             suspendedHomeLot is not null &&
@@ -1100,29 +1107,14 @@ internal sealed partial class SimulationServer
     {
         SharpPortraits = sharpPortraits,
         HeadMeshes = entry => PortraitHeadMeshes(entry)?.Meshes,
+        LiveHair = guid => pluginWorld?.LiveHair(guid),
         LiveYouth = guid => pluginWorld?.LiveYouth(guid) ?? YouthStage.Child,
     };
 
     private (List<AvatarSceneGeometry.PosedHeadMesh> Meshes, XPerson? Live)? PortraitHeadMeshes(ObjectEntry entry)
     {
         if (registry is null || string.IsNullOrEmpty(game)) return null;
-        var live = world?.WalkOrder.OfType<XPerson>().FirstOrDefault(p => unchecked((uint)(p.TypeRecord?.Key ?? 0)) == entry.Guid);
-        var target = live is { SavedCharacter: not null } ? live : CreatePortraitPersonFromEntry(entry, language);
-        if (target is null) return null;
-        var savedPresentation = target.PresentationCharacter;
-        var savedOutfit = target[PersonData.CurrentOutfit];
-        try
-        {
-            target.PresentationCharacter = null;
-            target[PersonData.CurrentOutfit] = 0;
-            var meshes = AvatarSceneGeometry.For(game, registry).BuildHeadMeshes(target, 1, 0, static (_, _) => 0, new LotCamera(0, 128, 128), portrait: true);
-            return meshes.Count == 0 ? null : (meshes, live);
-        }
-        finally
-        {
-            target.PresentationCharacter = savedPresentation;
-            target[PersonData.CurrentOutfit] = savedOutfit;
-        }
+        return SimPortrait.HeadMeshes(entry, world, language, AvatarSceneGeometry.For(game, registry));
     }
 
     private bool RefreshPendingPersonPortraits()
@@ -1486,21 +1478,27 @@ internal sealed partial class SimulationServer
         }
     }
 
-    internal bool TryApplyPendingLotSwitch(SimulationWorld sourceWorld, SimulationWorld.LotSwitchRequest request)
+    internal bool TryApplyPendingLotSwitch(SimulationWorld sourceWorld, SimulationWorld.LotSwitchRequest request,
+        NightOut? outing = null, PluginPromNight? prom = null)
     {
+        if (prom != null && !ReferenceEquals(pluginWorld?.PendingProm, prom)) return false;
+        var leavingProm = pluginWorld?.Prom;
+        if (leavingProm != null && request.RawTargetHouse != -1) return false;
         var userData = Neighborhoods.UserData(profile);
         var (travellingFamilyChunkId, travellingFamily) = ResolveTravellingFamily(sourceWorld, request);
         var isReturnHome = request.RawTargetHouse == -1;
         var targetHouse = isReturnHome
             ? (suspendedHomeLot?.HomeHouse ?? checked((short)(travellingFamily?.HouseNumber ?? 0)))
             : request.RawTargetHouse;
-        if (targetHouse <= 0) return false;
+        if (targetHouse <= 0 || (targetHouse == PromHouse) != (prom != null)) return false;
 
-        var destPath = Path.Combine(userData, "Houses", $"House{targetHouse:D2}.iff");
+        var destPath = prom != null ? Path.Combine(game, "TemplateUserData", "Houses", "House09.iff") :
+            Path.Combine(userData, "Houses", $"House{targetHouse:D2}.iff");
         var returningHome = isReturnHome && suspendedHomeLot is { } suspended && suspended.HomeHouse == targetHouse
             ? suspended
             : null;
         if (returningHome is null && !File.Exists(destPath)) return false;
+        var gym = prom != null ? PromGym.Build(IffFile.Open(destPath)) : null;
 
         var traveller = request.PersonGuid != 0
             ? sourceWorld.WalkOrder.OfType<XPerson>().FirstOrDefault(p => p.TypeRecord?.Key == request.PersonGuid)
@@ -1513,7 +1511,7 @@ internal sealed partial class SimulationServer
         var willSuspendHome = !isReturnHome && suspendedHomeLot is null && lot is not null;
         var away = !isReturnHome && (willSuspendHome ||
                                      (suspendedHomeLot is not null && suspendedHomeLot.HomeHouse != targetHouse) ||
-                                     targetHouse is (>= 21 and <= 30) or (>= 40 and <= 49) or (>= 50 and <= 89) or (>= 93 and <= 99) ||
+                                     targetHouse is (>= 21 and <= 33) or (>= 40 and <= 49) or (>= 50 and <= 89) or (>= 93 and <= 99) ||
                                      Neighborhoods.IsCommunityLot(userData, targetHouse));
         Write(new
         {
@@ -1582,6 +1580,14 @@ internal sealed partial class SimulationServer
         var clonedScopes = sourceWorld.InteractionScopes.ToDictionary(pair => pair.Key, pair => pair.Value.Clone());
         var (arrivalHour, arrivalMinute) = ConsumeArrivalClock(clonedScopes, targetHouse);
         var travelScopeKeys = CollectTravelScopeKeys(sourceSlots, clonedScopes);
+        if ((prom ?? leavingProm) is { } dance)
+        {
+            travelScopeKeys = [unchecked((int)dance.Student)];
+            if (dance.Date != 0) travelScopeKeys.Add(unchecked((int)dance.Date));
+            var minute = Math.Max(19 * 60, sourceWorld.Clock.Hour * 60 + sourceWorld.Clock.Minute);
+            arrivalHour = minute / 60;
+            arrivalMinute = minute % 60;
+        }
 
         RemoveTileCursor();
         ResetAppearanceTransitions();
@@ -1617,7 +1623,7 @@ internal sealed partial class SimulationServer
             images?.SetRegistry(registry);
         }
 
-        var preloadedLot = returningHome is null ? null : new IffFile(returningHome.LotBytes, destPath);
+        var preloadedLot = returningHome is null ? gym : new IffFile(returningHome.LotBytes, destPath);
         var setup = WorldBootstrap.Load(game, destPath, language, () => speed == 0, targetHouse,
             autonomyForced: sourceWorld.AutonomyForced ?? false,
             activeFamilyChunkId: travellingFamilyChunkId,
@@ -1738,11 +1744,25 @@ internal sealed partial class SimulationServer
                 .ToArray();
             RestorePersonAnimationRuntime(world, animationsToRestore);
             RestoreDialogRecords(world, returningHome.Runtime.Dialogs);
+            if (night != null && returningHome.Runtime.ClockTicks is { } homeTicks)
+                world.Clock.RestoreProgress(homeTicks, returningHome.Runtime.ClockDay ?? 0);
             suspendedHomeLot = null;
         }
 
         if (returningHome is { OldTownDays: > 0 } trip)
             world.AdvanceCalendarAfterVisit(trip.OldTownDays);
+        if (prom != null || leavingProm != null)
+        {
+            world.Clock.RestoreProgress(sourceWorld.Clock.Ticks, sourceWorld.Clock.Day);
+            SetProm(prom);
+            if (prom != null)
+            {
+                FurnishPromGym(world);
+                AdmitStudents(world, sourceWorld, prom);
+            }
+            else if (leavingProm != null)
+                ReturnStudents(world, sourceWorld, leavingProm);
+        }
 
         if (arrivalHour is { } h && arrivalMinute is { } m)
         {
@@ -1772,6 +1792,8 @@ internal sealed partial class SimulationServer
         SyncSelectedSimFlags(world, selectedSim);
         autoSpeedSaved = -1;
 
+        ResetVenue(outing, sourceWorld.Clock.Day);
+        if (outing != null && world.WalkOrder.Any(ClubMusic)) RequestDance(world, outing, outing.Host);
         var resumeSpeed = returningHome is { Speed: > 0 } ? returningHome.Speed : (sourceSpeed > 0 ? sourceSpeed : 1);
         lastRunningSpeed = resumeSpeed;
         SetSimulationSpeed(resumeSpeed);
@@ -1881,13 +1903,13 @@ internal sealed partial class SimulationServer
             case "buy":
                 if (house is >= 40 and <= 49) return "station_vacation";
                 if (house is >= 81 and <= 89) return "station_superstar";
-                if (house is >= 21 and <= 30) return "station_dtbuy";
+                if (house is >= 21 and <= 33) return "station_dtbuy";
                 if (house is >= 93 and <= 99 || (house is >= 90 and <= 99 && isCommunityLot)) return "music_magictown";
                 if (house is >= 90 and <= 92) return "music_magictown_buy";
                 if (isCommunityLot) return "station_unleashed";
                 return "bkground_buy1";
             case "build":
-                if (house is >= 40 and <= 49 or >= 81 and <= 89 or >= 21 and <= 30 or >= 93 and <= 99 ||
+                if (house is >= 40 and <= 49 or >= 81 and <= 89 or >= 21 and <= 33 or >= 93 and <= 99 ||
                     (house is >= 90 and <= 99 && isCommunityLot))
                     return "";
                 if (isCommunityLot) return "station_unleashed";

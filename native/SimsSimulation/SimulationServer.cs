@@ -23,7 +23,9 @@ internal sealed partial class SimulationServer
     internal sealed record SaveRuntimeMetadata(int Version, int Speed, PersonAnimationRuntimeSnapshot[]? PersonAnimations = null,
         string? LotSha256 = null, SavedDialogSnapshot[]? Dialogs = null, int? Budget = null,
         IReadOnlyList<int>? RestrictedActivePersonKeys = null, SavedSuspendedHomeLot? SuspendedHome = null,
-        int? ClockTicks = null, int? ClockDay = null);
+        int? ClockTicks = null, int? ClockDay = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NightOut? Night = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SimsNative.Plugins.PluginPromNight? Prom = null);
 
     internal sealed record SavedSuspendedHomeLot(short HomeHouse, ushort? HomeFamilyChunkId, string LotState,
         SaveRuntimeMetadata Runtime, int Speed, int OldTownDays = 0);
@@ -232,6 +234,7 @@ internal sealed partial class SimulationServer
         }
         audio = new HitAudioRuntime(Path.Combine(session, "audio"), profile, Write, game)
         {
+            VoiceSpeakers = PromSpeakersFor,
             SuppressActiveDuplicates = true
         };
         this.dataRoot = Path.GetFullPath(Path.Combine(profile, "..", "..", ".."));
@@ -418,6 +421,9 @@ internal sealed partial class SimulationServer
         target.PlaySoundEvent = (name, owner, pan, zoom) =>
         {
             if (!ReferenceEquals(world, target) || audio is null) return false;
+            if (KeepClubTrack(target, audio, name, owner)) return true;
+            var promLaugh = house == PromHouse && name.Equals("dance_alone_vox", StringComparison.OrdinalIgnoreCase);
+            if (promLaugh && HoldPromDanceVoice(target, audio)) return true;
             char? voiceCode = null;
             int? pianoSkill = null;
             if (target.ObjectById(owner) is XPerson person)
@@ -432,6 +438,7 @@ internal sealed partial class SimulationServer
             }
 
             var played = audio.PlayForSimulationObject(name, owner, pan, zoom, voiceCode, pianoSkill, plugins?.SoundResources(name));
+            if (played && promLaugh) nextPromDanceVoice = target.Clock.Ticks + 300;
             if (played) target.PositionalSoundOwners.Add(owner);
             return played;
         };
@@ -823,6 +830,7 @@ internal sealed partial class SimulationServer
             }
             var userData = Neighborhoods.UserData(profile);
             var (effectiveHouse, redirectedFamilyChunkId) = ResolveVacationRedirect(userData, house);
+            CheckOrdinaryLot(house, effectiveHouse);
             house = effectiveHouse;
             var path = Path.Combine(userData, "Houses", $"House{house:D2}.iff");
             if (!File.Exists(path)) return new SimulationServer(output, session, profile, game, house, null, null, null, null, $"Lot {house} not found.", language, installRoot: installRoot, packOverlay: packOverlay);
@@ -883,7 +891,9 @@ internal sealed partial class SimulationServer
             ScoreAutonomyChoice, DirectsAutonomyForPerson, SelectAutonomyChoice);
 
     private float ScoreAutonomyChoice(XPerson person, XObject target, short actionIndex, string actionName, float score) =>
-        VisitBlocksAutonomy(person, target) ? 0f
+        pluginWorld?.Prom != null && pluginWorld.HoldForProm(person, target) ||
+        BigFlash(target) || photoShoot is { } shoot && (shoot.Includes(person.Id) || shoot.Includes(target.Id)) ||
+        night?.Evening != null && HoldForDance(night, person, target) || VisitBlocksAutonomy(person, target) ? 0f
         : plugins is null
             ? score
             : plugins.ScoreAutonomy(new SimsNative.Plugins.PluginAutonomyChoice(person.Id, IsHouseholdPerson(person), target.Id,
@@ -1255,20 +1265,20 @@ internal sealed partial class SimulationServer
         }
         var (withObjects, _) = world.WriteSavedLotObjectsTo(lot);
         var saved = world.WriteSavedSimulationStateTo(withObjects);
+        if (canEditVenue && LotVenue.Read(saved) != venue) saved = LotVenue.Write(saved, venue);
         var saveSpeed = speed > 0 ? speed : lastRunningSpeed;
         var savedSuspendedHome = suspendedHomeLot is { } suspendedHome
             ? new SavedSuspendedHomeLot(suspendedHome.HomeHouse, suspendedHome.HomeFamilyChunkId,
                 Convert.ToBase64String(suspendedHome.LotBytes), suspendedHome.Runtime, suspendedHome.Speed, suspendedHome.OldTownDays)
             : null;
-        var runtimeMetadata = CaptureRuntimeMetadata(world, saved.Bytes.Span, saveSpeed, savedSuspendedHome);
+        var runtimeMetadata = CaptureRuntimeMetadata(world, saved.Bytes.Span, saveSpeed, savedSuspendedHome) with { Night = night, Prom = pluginWorld?.Prom };
         var runtimeJson = JsonSerializer.SerializeToUtf8Bytes(runtimeMetadata, Json);
 
         var neighborhoodUserData = Neighborhoods.UserData(profile);
         var housePath = Path.Combine(neighborhoodUserData, "Houses", $"House{house:D2}.iff");
         var ordinarySimulationMode = world[SimulationGlobal.SimlessBuildMode] == 0;
-        // A neighbor's home that the household is only visiting goes back to how it was: never write it.
-        var skipCanonicalLotWrite = IsVisitingNeighborHome || (ordinarySimulationMode &&
-            (house is >= 20 and <= 30 or >= 81 and <= 89 or >= 93 and <= 98 ||
+        var skipCanonicalLotWrite = house == PromHouse || IsVisitingNeighborHome || (ordinarySimulationMode &&
+            (house is >= 20 and <= 33 or >= 81 and <= 89 or >= 93 and <= 98 ||
              (house is >= 40 and <= 49
                  ? activeFamilyChunkId is null or 0
                  : Neighborhoods.IsCommunityLot(neighborhoodUserData, house))));
@@ -1369,8 +1379,10 @@ internal sealed partial class SimulationServer
         ResetAppearanceTransitions();
         audio?.Reset();
         audio?.SetMusicModeActive(false);
+        SetProm(null);
         world = null;
         notifiedPluginWorld = null;
+        ResetVenue();
         lot = null;
         house = 0;
         activeFamilyChunkId = null;
@@ -1442,9 +1454,10 @@ internal sealed partial class SimulationServer
     {
         memberInstantiation = null;
         AtomicSaveCommitter.RecoverIfNeeded(profile);
-        CloseLotInternal(save: false);
         var userData = Neighborhoods.UserData(profile);
         var (effectiveHouse, redirectedFamilyChunkId) = ResolveVacationRedirect(userData, requestedHouse);
+        CheckOrdinaryLot(requestedHouse, effectiveHouse);
+        CloseLotInternal(save: false);
         var path = Path.Combine(userData, "Houses", $"House{effectiveHouse:D2}.iff");
         if (!File.Exists(path)) throw new FileNotFoundException($"Lot {effectiveHouse} not found.");
         var runtime = ReadSavedRuntimeMetadata(CanonicalRuntimePath(path), File.ReadAllBytes(path));
@@ -1640,11 +1653,14 @@ internal sealed partial class SimulationServer
             if (world.Clock.Day > previousDay && suspendedHomeLot is { } home && world.FanSeasons is not null &&
                 IsOldTownShop(Neighborhoods.UserData(profile), house))
                 suspendedHomeLot = home with { OldTownDays = home.OldTownDays + 1 };
+            if (AdvanceProm(world)) return true;
             if (world.PendingLotSwitch is { } pendingLotSwitch)
             {
                 world.PendingLotSwitch = null;
                 if (TryApplyPendingLotSwitch(world, pendingLotSwitch)) return true;
             }
+            if (photoShoot is { } shoot) RunPhotoShoot(world, shoot);
+            if (night != null) RunNightclub(world, night);
             if (RefreshPendingPersonPortraits())
             {
                 saveDirty = true;
@@ -1837,7 +1853,7 @@ internal sealed partial class SimulationServer
         var userData = Path.GetDirectoryName(neighborhoodPath) ?? Neighborhoods.UserData(profile);
         return house switch
         {
-            >= 21 and <= 31 => CatalogLotType.Downtown,
+            >= 21 and <= 33 => CatalogLotType.Downtown,
             >= 40 and <= 49 => CatalogLotType.Vacation,
             >= 81 and <= 89 => CatalogLotType.StudioTown,
             >= 93 and <= 99 => CatalogLotType.MagicTown,
