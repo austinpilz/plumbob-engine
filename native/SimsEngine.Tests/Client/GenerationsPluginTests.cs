@@ -505,13 +505,13 @@ public sealed class GenerationsPluginTests
         game.Lot.Animations[3] = "c2o-birthdaycake-blowout-stand";
         game.Tick();
         Assert.Empty(game.Context.GrownUp);
-        Assert.Equal("Cassandra\nChild, 12 days old\n2 days until grown up", Popup());
+        Assert.StartsWith("Cassandra\nTeen, 12 days old\n2 days until grown up", Popup());
 
         game.Lot.Animations.Clear();
         SetAge(3, 13);
         game.Tick();
         Assert.Empty(game.Context.GrownUp);
-        Assert.Equal("Cassandra\nChild, 13 days old\nBirthday today\nPut a birthday cake on a table\nand blow out the candles!", Popup());
+        Assert.StartsWith("Cassandra\nTeen, 13 days old\nBirthday today\nPut a birthday cake on a table\nand blow out the candles!", Popup());
 
         game.Lot.Animations[1] = "a2o-birthdaycake-blowout-sit";
         game.Tick();

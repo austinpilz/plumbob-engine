@@ -227,7 +227,7 @@ public sealed class OffLotTransitManager
     {
         if (objectId >= SyntheticIdBase)
             return true;
-        if (_heldPassengers.Contains(objectId))
+        if (_heldPassengers.Contains(objectId) || world.ObjectById(objectId) is XPerson { Trip: not null })
             return true;
         int dim = world.ActiveLotDimension;
         if (_approachingPeople.TryGetValue(objectId, out var appPerson))
@@ -265,8 +265,19 @@ public sealed class OffLotTransitManager
         return false;
     }
 
+    public void ReturnFromSchoolTrip(SimulationWorld world, XPerson person)
+    {
+        if (person.Trip == null) return;
+        _departingPeople.RemoveAll(p => p.Person == person);
+        _seenVisiblePeople.Remove(person.Id);
+        _baselinePeople.Remove(person.Id);
+        person.Trip = null;
+        person.AnimatorControlState = 3;
+        world.StopCurrentAnimation(person);
+    }
+
     private static bool IsVisibleOnLot(XObject item) =>
-        item.Position.X >= 0 && item.Position.Y >= 0 && item.Position.Height >= 1 && item[ObjectData.Hidden] == 0;
+        item is not XPerson { Trip: not null } && item.Position.X >= 0 && item.Position.Y >= 0 && item.Position.Height >= 1 && item[ObjectData.Hidden] == 0;
 
     private static (float Fx, float Fy) ForwardVector(short direction) => (direction & 6) switch
     {
@@ -704,7 +715,7 @@ public sealed class OffLotTransitManager
             _liveBorderPeople.Remove(pid);
             _seenVisiblePeople.Remove(pid);
 
-            if (world.ObjectById(pid) is XPerson stillOnLot && stillOnLot.Position.X >= 0 && stillOnLot.Position.Y >= 0)
+            if (world.ObjectById(pid) is XPerson { Trip: null } stillOnLot && stillOnLot.Position.X >= 0 && stillOnLot.Position.Y >= 0)
                 continue;
 
             int ltx = (int)MathF.Floor(snap.TileX);

@@ -70,7 +70,7 @@ public readonly record struct PluginSelectorFrame(int X, int Y, int Width, int H
 
     public static bool IsFilter(string? shape) => InventoryIndex(shape) >= 0 || RelationshipIndex(shape) >= 0;
 
-    public static bool IsAgeRow(string? shape) => shape is "toddler" or "ageChild" or "ageAdult" or "ageExtra";
+    public static bool IsAgeRow(string? shape) => shape is "toddler" or "ageChild" or "ageTeen" or "ageAdult" or "ageExtra";
     public static bool IsPicker(string? shape) => shape is "addFamily" or "deleteFamily" or "moveIn";
     public static bool IsFamily(string? shape) => shape is "addPerson" or "deletePerson" or "editPerson";
 
@@ -91,10 +91,11 @@ public readonly record struct PluginSelectorFrame(int X, int Y, int Width, int H
         "editPerson" => new(1, 208, 137, 99, "UIGraphics/Nbhd/EditPersonBtn.bmp"),
         "child" => new(10, 10, 92, 90, "UIGraphics/Nbhd/DesignCharChildBtn.bmp"),
         "adult" => new(101, 0, 57, 100, "UIGraphics/Nbhd/DesignCharAdultBtn.bmp"),
-        "toddler" => new(0, 25, 46, 75, "plumbob:toddler"),
-        "ageChild" => new(47, 6, 36, 94, "plumbob:ageChild"),
-        "ageAdult" => new(84, 1, 36, 99, "plumbob:ageAdult"),
-        "ageExtra" => new(121, 0, 39, 100, "plumbob:ageExtra"),
+        "toddler" => new(0, 25, 41, 75, "plumbob:toddler"),
+        "ageChild" => new(42, 10, 27, 90, "plumbob:ageChild"),
+        "ageTeen" => new(70, 4, 28, 96, "plumbob:ageTeen"),
+        "ageAdult" => new(99, 1, 29, 99, "plumbob:ageAdult"),
+        "ageExtra" => new(129, 0, 31, 100, "plumbob:elder"),
         "light" => new(0, 101, 55, 71, "UIGraphics/Nbhd/DesignCharLightBtn.bmp"),
         "medium" => new(56, 101, 46, 71, "UIGraphics/Nbhd/DesignCharMediumBtn.bmp"),
         "dark" => new(103, 101, 57, 71, "UIGraphics/Nbhd/DesignCharDarkBtn.bmp"),

@@ -484,7 +484,8 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
 
         bool shadowsOn = _shadows && scene.ShadowsEnabled;
         bool aoOn = _ao;
-        bool cycleOn = _cycle;
+        bool cycleOn = _cycle || scene.NightLighting;
+        int minutes = scene.NightLighting ? 0 : _minutes;
 
         static float Q128(float v) => MathF.Round(v * 128f) / 128f;
         float wStep = scene.Speed >= 3 ? 32f : 128f;
@@ -522,10 +523,10 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             _view.PanStreakFrames++;
             _view.NextSunFrames = 0;
             _view.Speed3HoldElapsed = 0f;
-            if (_view.LatchedMinutes < 0 || Math.Abs(_minutes - _view.LatchedMinutes) > 5 || _view.PanStreakFrames > 240)
+            if (_view.LatchedMinutes < 0 || Math.Abs(minutes - _view.LatchedMinutes) > 5 || _view.PanStreakFrames > 240)
             {
-                _view.LatchedMinutes = _minutes;
-                _view.TargetMinutes = _minutes;
+                _view.LatchedMinutes = minutes;
+                _view.TargetMinutes = minutes;
                 _view.NextMinutes = -1;
                 _view.LatchedCover = rawCover;
                 _view.LatchedRain = rawRain;
@@ -539,10 +540,10 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             _view.PanStreakFrames = 0;
             float realDt = MathF.Min((float)scene.DeltaSeconds / Math.Max(1, scene.Speed), 0.1f);
             _view.Speed3HoldElapsed += realDt;
-            if (_view.LatchedMinutes < 0 || _view.Speed3HoldElapsed >= 0.30f || Math.Abs(_minutes - _view.LatchedMinutes) > 30)
+            if (_view.LatchedMinutes < 0 || _view.Speed3HoldElapsed >= 0.30f || Math.Abs(minutes - _view.LatchedMinutes) > 30)
             {
                 _view.Speed3HoldElapsed = 0f;
-                _view.TargetMinutes = (_minutes / 5) * 5;
+                _view.TargetMinutes = (minutes / 5) * 5;
                 _view.WeatherDue = true;
             }
         }
@@ -554,9 +555,9 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 _view.FrameSeconds += ((float)scene.DeltaSeconds / scene.Speed - _view.FrameSeconds) * 0.1f;
             // Preparing the next sun position takes a frame per band, so slow computers move the sun less often.
             int minStep = Math.Clamp((int)MathF.Ceiling(2f * (SunBands + 1) * _view.FrameSeconds), scene.Speed == 2 ? 2 : 1, 4);
-            int since = Math.Abs(_minutes - _view.TargetMinutes);
+            int since = Math.Abs(minutes - _view.TargetMinutes);
             if (_view.TargetMinutes < 0 || Math.Min(since, 1440 - since) >= minStep)
-                _view.TargetMinutes = (_minutes / minStep) * minStep;
+                _view.TargetMinutes = (minutes / minStep) * minStep;
             _view.WeatherDue = true;
         }
         if (!activelyPanning)

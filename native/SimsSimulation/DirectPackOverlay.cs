@@ -10,6 +10,10 @@ public sealed class DirectPackOverlay
             item.Key.StartsWith("downloads/", StringComparison.OrdinalIgnoreCase) &&
             item.Key.EndsWith(".iff", StringComparison.OrdinalIgnoreCase) && File.Exists(item.Value))
             .OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase).Select(item => item.Value));
+        foreach (var (key, path) in ResourcePaths)
+            if (key.StartsWith("downloads/", StringComparison.OrdinalIgnoreCase) &&
+                Path.GetExtension(key).ToLowerInvariant() is ".flr" or ".wll" && File.Exists(path))
+                registry.RegisterPackMaterial(path);
         registry.RegisterCharacterFolders(ResourcePaths.Where(item =>
             item.Key.StartsWith("downloads/", StringComparison.OrdinalIgnoreCase) &&
             Path.GetExtension(item.Key).ToLowerInvariant() is ".bcf" or ".cmx" or ".cfp" or ".skn" or ".scenes" && File.Exists(item.Value))

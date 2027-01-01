@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "0.12.6",
+    [string]$Version = "0.13.0",
     [string]$SdlDir = $env:SDL3_DIR,
     [string]$GameDir = $env:SIMS_GAME_DIR
 )

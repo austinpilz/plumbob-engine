@@ -2027,7 +2027,7 @@ internal sealed partial class LiveController
 
     private void SyncSimulatorBlock()
     {
-        bool blocked = Ui.GameDialog?.Editor != null || Ui.HelpVisible || (!_windowActive && !Ui.OptionsPanel.PlayOptions.SimInBackground);
+        bool blocked = Ui.GameDialog?.Editor != null || Ui.PluginPanel?.LocalAction != null || Ui.HelpVisible || (!_windowActive && !Ui.OptionsPanel.PlayOptions.SimInBackground);
         _ = Send("blockSimulator", new Dictionary<string, object?> { ["blocked"] = blocked });
     }
 
@@ -2059,6 +2059,7 @@ internal sealed partial class LiveController
         }
 
         Ui.Album.Close();
+        _returnFromAlbum = false;
         Ui.Camera.Visible = false;
         PendingPhoto = null;
         _pendingPhotoIsAutomatic = false;
@@ -2250,6 +2251,7 @@ internal sealed partial class LiveController
             try
             {
                 Ui.Album.Perform(action);
+                if (_returnFromAlbum && !Ui.Album.Visible) LeaveCameraMode();
                 PlayUISound("ui_click");
             }
             catch

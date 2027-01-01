@@ -2,6 +2,31 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.13.0] - 2027-01-01
+
+### Nightclubs
+
+- Take friends Downtown to **The Velvet Palm**. Dance together, enter a dance contest or pose for a picture. Keep an eye out for celebrities.
+- Pick a theme for your own nightclub or let the music change each night. Look for **Lot Type** in Buy or Build Mode on a community lot.
+- Downtown extends west with two vacant lots. Existing lots stay where they are. Neighborhoods that already use the new addresses or have a custom Downtown map keep their layout.
+
+### Generations
+
+- Choose **Teen** in Create a Sim or turn on Aging to watch children grow into teens. High school runs from 8 AM to 3 PM. Pick an elective, take a paper route or ask for a later curfew. Graduate with an A- or better to earn a §500 scholarship.
+- In the last two days of high school, click your teen to accept a prom invitation. Ask a classmate to go together, practice a speech in the mirror or try on formalwear at a dresser.
+- Leave between 6:30 and 8 PM to join the dance in the school gym. Meet DJ Detention, vote for prom royalty and cheer the winner on stage. Winners bring their crown home.
+
+### Create a Sim
+
+- Open **Heads** and choose **Hairstyles** to try a different cut while keeping the same face. The picker works with Generations turned off.
+
+### Other changes
+
+- Buy Mode reuses catalog pictures and looks up item details faster.
+- Fixed the placement grid under 3D grass, the Old Town calendar with Seasons, custom food overrides and repeated pathfinding on vacation.
+- Windows updates can replace and restore language files.
+- Discord can show Plumbob Engine while you play. Sharing details about your game is optional.
+
 ## [0.12.6] - 2027-01-01
 
 ### Buy Mode

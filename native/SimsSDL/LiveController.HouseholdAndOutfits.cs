@@ -786,6 +786,7 @@ internal sealed partial class LiveController
                             ["skin"] = member.Skin,
                             ["personality"] = member.Personality,
                         };
+                        if (member.HairStyle is { } style) fields["hairStyle"] = style;
                         if (member.Age is { } age) fields["age"] = age;
                         if (member.HeadChoice is { } headChoice)
                         {

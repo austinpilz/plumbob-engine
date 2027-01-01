@@ -43,12 +43,34 @@ public sealed partial class OriginalHouseholdCreationOverlay
     internal string? FavoritesPath { get; set; }
     internal bool Browsing => _trying >= 0;
     internal bool BrowsingHeads { get; private set; }
+    private bool _browsingHair;
+    private int _pendingHead, _pendingHair;
+    private bool HasHairPicker => BrowsingHeads && _appearanceCatalog!.Hair.Count > 1;
+    private int TryingHead => _browsingHair ? _pendingHead : _trying;
+    private int TryingHair => _browsingHair ? _trying : _pendingHair;
+    private string? StyleAt(int index) => index > 0 ? _appearanceCatalog!.Hair[index].Id : null;
+    private static string StyledHead(string head, string? style) => style == null ? head : head + "|hair=" + style;
+    private string PreviewHead(int index) => StyledHead(_appearanceCatalog!.Heads[_browsingHair ? _pendingHead : index].Id,
+        StyleAt(_browsingHair ? index : _pendingHair));
+
+    private void SwitchHairPicker()
+    {
+        if (_browsingHair) _pendingHair = _trying;
+        else _pendingHead = _trying;
+        _browsingHair = !_browsingHair;
+        _trying = _browsingHair ? _pendingHair : _pendingHead;
+        _search.Reset("");
+        _favoritesOnly = false;
+        _missingThumbnails.Clear();
+        FindChoices(true);
+    }
+
     private int CurrentIndex => BrowsingHeads ? _draft.HeadIndex : _draft.BodyIndex;
-    private int PreviewKey(int index) => -1 - 2 * index - (BrowsingHeads ? 1 : 0);
+    private int PreviewKey(int index) => _browsingHair ? -1000000 - index : -1 - 2 * index - (BrowsingHeads ? 1 : 0);
     private bool CanBrowse => _page == Page.Sim && _appearanceCatalog is { Heads.Count: > 0, Bodies.Count: > 0 }
         && _draft.HeadChoice != null && _draft.BodyChoice != null;
-    private IReadOnlyList<HouseholdAppearanceCatalog.Choice> Choices => BrowsingHeads ? _appearanceCatalog!.Heads : _appearanceCatalog!.Bodies;
-    private string FavoriteKey(int index) => (BrowsingHeads ? "head|" : "") + Choices[index].Id + "|" + Choices[index].Texture;
+    private IReadOnlyList<HouseholdAppearanceCatalog.Choice> Choices => _browsingHair ? _appearanceCatalog!.Hair : BrowsingHeads ? _appearanceCatalog!.Heads : _appearanceCatalog!.Bodies;
+    private string FavoriteKey(int index) => _browsingHair ? "hair|" + Choices[index].Id : (BrowsingHeads ? "head|" : "") + Choices[index].Id + "|" + Choices[index].Texture;
     private bool Starred(int index) => _favorites.Contains(FavoriteKey(index));
     private int VisibleCount => Math.Min(PageSize, _matches.Count - _first);
     private CGRect Tile(int slot) => new(Tray.X + 19 + slot % Columns * 84,
@@ -88,6 +110,12 @@ public sealed partial class OriginalHouseholdCreationOverlay
         ClearHover();
         _previewChoice = preview;
         BrowsingHeads = heads;
+        _browsingHair = false;
+        _pendingHead = _draft.HeadIndex;
+        _pendingHair = 0;
+        if (HasHairPicker && _draft.HairStyle != null)
+            for (int i = 1; i < _appearanceCatalog!.Hair.Count; i++)
+                if (_appearanceCatalog.Hair[i].Id == _draft.HairStyle) _pendingHair = i;
         _trying = CurrentIndex;
         _favoritesOnly = false;
         _search.Reset("");
@@ -111,7 +139,8 @@ public sealed partial class OriginalHouseholdCreationOverlay
         {
             if (_favoritesOnly && !Starred(i)) continue;
             var choice = Choices[i];
-            if (choice.Texture.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            if (_browsingHair && choice.BodyType.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                choice.Texture.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 choice.Id.Contains(query, StringComparison.OrdinalIgnoreCase)) _matches.Add(i);
         }
         int target = keepPage ? Math.Min(_first, _matches.Count - 1) : reveal || query.Length == 0 ? _matches.IndexOf(_trying) : 0;
@@ -166,13 +195,16 @@ public sealed partial class OriginalHouseholdCreationOverlay
     private void CloseWardrobe(bool accept)
     {
         if (accept && _missingPreview) return;
-        bool restore = !accept && (_trying != CurrentIndex || _missingPreview);
+        bool restore = !accept && (_missingPreview || (BrowsingHeads
+            ? TryingHead != _draft.HeadIndex || StyleAt(TryingHair) != _draft.HairStyle
+            : _trying != CurrentIndex));
         if (accept)
         {
             if (BrowsingHeads)
             {
-                _draft.HeadIndex = _trying;
-                _draft.HeadChoice = Choices[_trying].Id;
+                _draft.HeadIndex = TryingHead;
+                _draft.HeadChoice = _appearanceCatalog!.Heads[TryingHead].Id;
+                _draft.HairStyle = StyleAt(TryingHair);
             }
             else
             {
@@ -184,6 +216,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
         }
         _trying = -1;
         BrowsingHeads = false;
+        _browsingHair = false;
         _missingThumbnails.Clear();
         _missingPreview = false;
         _visibleChoices = null;
@@ -196,7 +229,8 @@ public sealed partial class OriginalHouseholdCreationOverlay
     {
         yield return ("done", _strings.OkButton(), DoneRect);
         yield return ("cancel", _strings.CancelButton(), CancelRect);
-        yield return ("filter", _favoritesOnly ? (BrowsingHeads ? "All Heads" : "All Outfits") : "Favorites", Filter);
+        if (HasHairPicker) yield return ("hairPicker", _browsingHair ? "Heads" : "Hairstyles", new(Stage.MidX - 81, Search.Y, 162, Search.Height));
+        yield return ("filter", _favoritesOnly ? (_browsingHair ? "All Hairstyles" : BrowsingHeads ? "All Heads" : "All Outfits") : "Favorites", Filter);
         if (_favoriteError.Length == 0) yield return ("favorite", FavoriteAction(_trying), Favorite);
         if (_first > 0) yield return ("back", "Previous Page", Back);
         if (_first + PageSize < _matches.Count) yield return ("forward", "Next Page", Forward);
@@ -219,6 +253,14 @@ public sealed partial class OriginalHouseholdCreationOverlay
         return null;
     }
 
+    private void TryChoice(int index)
+    {
+        if (_trying == index && !_missingPreview) return;
+        _missingPreview = false;
+        _trying = index;
+        RequestPreviewForCurrentSelection(_previewChoice);
+    }
+
     private void WardrobeClick(CGPoint point)
     {
         var hit = WardrobeHit(point);
@@ -230,6 +272,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
             case "cancel": CloseWardrobe(false); break;
             case "forward": PageChoices(1); break;
             case "back": PageChoices(-1); break;
+            case "hairPicker": SwitchHairPicker(); break;
             case "filter": _favoritesOnly = !_favoritesOnly; FindChoices(true); break;
             case "favorite": ToggleFavorite(_trying); break;
             case "clear": _search.Reset(""); FindChoices(true); break;
@@ -240,11 +283,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
                     ToggleFavorite(_matches[_first + star]);
                     break;
                 }
-                int index = _matches[_first + Array.IndexOf(Slots, hit)];
-                if (_trying == index && !_missingPreview) break;
-                _missingPreview = false;
-                _trying = index;
-                RequestPreviewForCurrentSelection(_previewChoice);
+                TryChoice(_matches[_first + Array.IndexOf(Slots, hit)]);
                 break;
         }
     }
@@ -254,7 +293,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
         bool hover = key == _hoveredControl;
         bool pressed = hover && _pressedControl == key;
         int state = ClassicUi.ButtonState(hover, pressed);
-        if (key == "filter")
+        if (key is "filter" or "hairPicker")
         {
             const float visibleRows = PlumbobUI.ButtonHeight - 2;
             ClassicUi.DrawDialogButton(area, state, _smallButton, part =>
@@ -281,12 +320,12 @@ public sealed partial class OriginalHouseholdCreationOverlay
         void Label(string text, CGRect bounds, int size = 10) =>
             add(_captions.Draw(text, bounds, new(size, "center"), DefaultTextColor));
 
-        string title = BrowsingHeads ? "SELECT A HEAD" : "SELECT AN OUTFIT";
-        if (_favoritesOnly) title = BrowsingHeads ? "FAVORITE HEADS" : "FAVORITE OUTFITS";
+        string title = _browsingHair ? "SELECT A HAIRSTYLE" : BrowsingHeads ? "SELECT A HEAD" : "SELECT AN OUTFIT";
+        if (_favoritesOnly) title = _browsingHair ? "FAVORITE HAIRSTYLES" : BrowsingHeads ? "FAVORITE HEADS" : "FAVORITE OUTFITS";
         Label(title, new(0, 6, 800, 32), 16);
         Label("Search", new(12, 44, 86, 38), 12);
         _classic.DrawSearch(add, Search, SearchContents, _search.Text, "", _search, _wardrobePointer, _search.Text.Length > 0);
-        if (!string.IsNullOrWhiteSpace(_draft.Name)) Label(_draft.Name, new(Stage.X, 42, Stage.Width, 43), 14);
+        if (!HasHairPicker && !string.IsNullOrWhiteSpace(_draft.Name)) Label(_draft.Name, new(Stage.X, 42, Stage.Width, 43), 14);
         bool sharp = SimsBitmapFont.SharpTextEnabled;
         add(new(_wells.Frame("tray", (int)Tray.Width, (int)Tray.Height, sharp), Tray));
         add(new(_wells.Frame("stage", (int)Stage.Width, (int)Stage.Height, sharp, preview: true), Stage));
@@ -295,14 +334,14 @@ public sealed partial class OriginalHouseholdCreationOverlay
         if (_matches.Count == 0)
         {
             bool emptyFavorites = _favoritesOnly && _favoriteError.Length == 0 && string.IsNullOrWhiteSpace(_search.Text);
-            string message = emptyFavorites ? "No favorites yet." : BrowsingHeads ? "No matching heads." : "No matching outfits.";
+            string message = emptyFavorites ? "No favorites yet." : _browsingHair ? "No matching hairstyles." : BrowsingHeads ? "No matching heads." : "No matching outfits.";
             Label(message, emptyFavorites ? Tray.OffsetBy(0, -13) : Tray, 12);
             if (emptyFavorites)
-                Label(BrowsingHeads ? "Click the star to save a head." : "Click the star to save an outfit.", Tray.OffsetBy(0, 13));
+                Label(_browsingHair ? "Click the star to save a hairstyle." : BrowsingHeads ? "Click the star to save a head." : "Click the star to save an outfit.", Tray.OffsetBy(0, 13));
         }
         else
         {
-            string noun = BrowsingHeads ? "head" : "outfit";
+            string noun = _browsingHair ? "hairstyle" : BrowsingHeads ? "head" : "outfit";
             string count = _matches.Count == 1 ? $"1 {noun}" : _matches.Count <= PageSize ? $"{_matches.Count} {noun}s"
                 : $"{_first + 1}–{_first + VisibleCount} of {_matches.Count}";
             Label(count, new(332, 543, 136, 34));
@@ -323,7 +362,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
                     add(button.Face);
                     add(button.Label);
                     break;
-                case "filter": case "favorite":
+                case "filter": case "hairPicker": case "favorite":
                     FavoriteControl(add, area, key, label);
                     break;
             }

@@ -30,8 +30,8 @@ internal sealed partial class SimulationServer
         var context = new InteractionBehaviorRuntimeContext();
         WardrobeSuitService.PopulateContextFromEntry(registry, entry, language, context, false);
         var gender = sim[PersonData.Gender] == 1 ? "f" : "m";
-        var ages = PersonAgeCategory.IsChild(sim) && sim.Youth == YouthStage.Toddler && sim.PendingYouth == null ? plugins?.AgeCreation : null;
-        var age = ages != null ? "toddler" : PersonAgeCategory.IsChild(sim) ? "child" : "adult";
+        var ages = PersonAgeCategory.IsChild(sim) && sim.Youth is YouthStage.Toddler or YouthStage.Teen && sim.PendingYouth == null ? plugins?.AgeCreation : null;
+        var age = ages != null ? sim.Youth == YouthStage.Teen ? "teen" : "toddler" : PersonAgeCategory.IsChild(sim) ? "child" : "adult";
         var skin = context.StringAt(15)?.ToLowerInvariant() switch { "med" => "med", "drk" => "drk", _ => "lgt" };
         var traits = EditorTraits.Select(field => (int)sim[field]).ToArray();
         if (update is not { } request)
@@ -48,8 +48,9 @@ internal sealed partial class SimulationServer
                 applied = true, code = "edit_char", objectID = sim.Id, guid = entry.Guid,
                 gender, age, skin, name = world.SimDisplayName(sim), bio = values[1].ReplaceLineEndings("\n"),
                 personality = traits, zodiac = (int)sim[PersonData.Zodiac],
+                hairStyle = AvatarSceneGeometry.SavedHair(file),
                 headIndex = Index(choices.Heads, 3),
-                bodyIndex = ages == null ? Index(choices.Bodies, 2) : Array.FindIndex(ages.Looks.ToddlerOutfits,
+                bodyIndex = ages == null ? Index(choices.Bodies, 2) : Array.FindIndex(age == "teen" ? ages.Looks.TeenOutfits : ages.Looks.ToddlerOutfits,
                     outfit => AvatarSceneGeometry.WearingYouth(sim, ages.Outfit(outfit)))
             };
         }
@@ -73,14 +74,14 @@ internal sealed partial class SimulationServer
             var choice = options.FirstOrDefault(c => c.Id == id) ?? throw new ArgumentException("Invalid appearance.");
             context.SetString(slot, choice.Replacement);
         }
-        int? toddlerOutfit = null;
+        int? youthOutfit = null;
         if (ages == null) SetChoice(2, "bodyChoice", catalog.Bodies);
         else
         {
             if (member.GetProperty("bodyChoice").GetString() is { } worn)
             {
-                toddlerOutfit = HouseholdAppearance.ToddlerOutfit(catalog, worn);
-                if (toddlerOutfit < 0) throw new ArgumentException("Invalid appearance.");
+                youthOutfit = HouseholdAppearance.YouthOutfitIndex(catalog, worn);
+                if (youthOutfit < 0) throw new ArgumentException("Invalid appearance.");
             }
             if (skin != newSkin)
             {
@@ -93,6 +94,8 @@ internal sealed partial class SimulationServer
             }
         }
         SetChoice(3, "headChoice", catalog.Heads);
+        if (member.TryGetProperty("hairStyle", out var hair))
+            file = AvatarSceneGeometry.SaveHair(file, AvatarSceneGeometry.For(game, registry).CheckHair(age, hair.GetString()));
         context.SetString(15, newSkin);
         values[0] = name;
         values[1] = bio;
@@ -109,7 +112,7 @@ internal sealed partial class SimulationServer
                 z.TryGetInt16(out short sign) && sign is >= 1 and <= 12 ? sign : Neighborhoods.ComputeExportZodiac(neighbor.PersonData) ?? 1;
             neighbor.PersonData[(int)PersonData.Zodiac] = sim[PersonData.Zodiac] = (short)zodiac;
         }
-        if (toddlerOutfit is { } clothes) plugins!.DressToddler(sim, entry.Guid, clothes);
+        if (youthOutfit is { } clothes) plugins!.DressYouth(sim, entry.Guid, clothes);
         world.SavePersonRecord(sim);
         saveDirty = true;
         Export();

@@ -9,7 +9,7 @@ internal static class SceneLighting
     internal record RGB(byte R, byte G, byte B);
     internal readonly record struct Room(int Id, bool Outside, int Ambient, int Daylight, byte R, byte G, byte B);
     internal record State(RGB Outside, Room[] Rooms, RGB Backdrop, int Minutes, int Phase, Light[]? Lights = null,
-        Window[]? Windows = null, SimsNative.Plugins.PluginVehiclePose[]? Vehicles = null);
+        Window[]? Windows = null, SimsNative.Plugins.PluginVehiclePose[]? Vehicles = null, bool NightLighting = false);
     internal record Light(float X, float Y, float Toward, int Strength, int Level, bool Fire = false);
     internal record Window(int X, int Y, int Level, int Side = -1);
 
@@ -218,12 +218,12 @@ internal static class SceneLighting
     }
 
     internal static int EffectiveMinutes(SimulationWorld world) =>
-        PreviewMinutes ?? world.Clock.Hour * 60 + world.Clock.Minute;
+        world.Clock.NightLighting ? world.Clock.LightingMinutes : PreviewMinutes ?? world.Clock.LightingMinutes;
 
     // Mesma regra de SimulationClock.TimeOfDay.
     internal static int EffectivePhase(SimulationWorld world)
     {
-        if (PreviewMinutes is not int minutes)
+        if (world.Clock.NightLighting || PreviewMinutes is not int minutes)
             return world.Clock.TimeOfDay;
         var hour = minutes / 60;
         return hour < 6 ? 2 : hour == 6 ? 3 : hour < 18 ? 0 : hour == 18 ? 1 : 2;
@@ -273,7 +273,7 @@ internal static class SceneLighting
             ? previousRooms
             : rooms.AsSpan(0, count).ToArray();
         return new State(new RGB(outside, outside, outside), built, Backdrop(phase, house),
-            EffectiveMinutes(world), phase);
+            EffectiveMinutes(world), phase, NightLighting: world.Clock.NightLighting);
     }
 
     private static float ClampSpriteLight(float room, int phase) =>

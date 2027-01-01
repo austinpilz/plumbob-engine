@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using SimsEngine.Content;
 using SimsEngine.Formats;
 
 namespace SimsEngine.Simulation;
@@ -50,6 +51,14 @@ public sealed partial class SimulationWorld
             CheckCandidateFootprintAgainstWall = true,
             MinProximity = 32, OptimalProximity = 32, MaxProximity = 32
         };
+    }
+
+    public bool TrySetProductArt(XObject product, uint art)
+    {
+        if (product is XPerson || ObjectById(product.Id) != product ||
+            ObjectRegistry?.Find(art) is not { Scan: ObjectScan.Downloads }) return false;
+        product.ProductArt = art;
+        return true;
     }
 
     internal void AssignProductArt(XObject actor, XObject? source, XObject product)

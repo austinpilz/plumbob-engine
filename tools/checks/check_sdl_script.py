@@ -8562,6 +8562,42 @@ flows = {
     """,
 }
 
+flows["cas-hair"] = flows["wardrobe"].split("        control Wardrobe")[0] + """
+        control Heads
+        waitfor preview 900
+        control Head 4
+        waitfor preview 300
+        control Hairstyles
+        waitfor preview 1200
+        control Hairstyle 3
+        waitfor preview 300
+        move 5 5
+        shot {shots}/cas-hair-grid.png
+        control OK
+        waitfor preview 300
+        shot {shots}/cas-hair-applied.png
+        control Heads
+        control Hairstyles
+        waitfor preview 1200
+        control Hairstyle 1
+        waitfor preview 300
+        key escape
+        waitfor preview 300
+        shot {shots}/cas-hair-cancel.png
+        control Done
+        waitfor quiet
+        waitfor preview 300
+        shot {shots}/cas-hair-family.png
+        control Done
+        waitfor scene 900
+        waitfor lot 60000
+        zoom near
+        centresim 0
+        wait 60
+        shot {shots}/cas-hair-home.png
+        quit
+"""
+flows["generations-create-teen"] = flows["generations-create-toddler"].replace("Toddler", "Teen").replace("generations-create-toddler-", "generations-create-teen-")
 flows["wardrobe-bitmap"] = flows["wardrobe"].replace("/wardrobe-", "/wardrobe-bitmap-")
 flows["neighborhood-picker-bitmap"] = flows["neighborhood-picker"].replace("towns-", "towns-bitmap-")
 flows["ui-large"] = flows["ui-small"].replace("small-", "large-")
@@ -8739,7 +8775,7 @@ quit
     before = {path: path.stat().st_mtime_ns for path in expected if path.exists()}
     started = time.time()
     start = ["--neighborhood", "1"] if name in ("generations-create-toddler", "generations-create-elder", "pet-refill", "studio-music", "create-family", "neighborhood-cursors", "neighborhood-picker", "neighborhood-picker-bitmap", "import-family", "pets", "old-town-save", "rollover", "map-switch", "select-family-credits") else ["--house", "99" if name == "wave7-cloud-lot" else ("7" if name in ("fence-faces", "tutorial-flash", "tutorial-escape", "tutorial-escape-waiting", "tutorial-escape-welcome", "depth", "ground-walk", "walk-frames", "winter-clothing", "contact-shadows", "snowman-build", "snow-angel", "seasons-rink-buy") else "5")]
-    if name in ("family-bin-move-in", "wardrobe", "wardrobe-bitmap"):
+    if name in ("family-bin-move-in", "generations-create-teen", "cas-hair", "wardrobe", "wardrobe-bitmap"):
         start = ["--neighborhood", "1"]
     if name in ("upper-grid", "seasons-wallpaper"):
         start = ["--house", "7"]

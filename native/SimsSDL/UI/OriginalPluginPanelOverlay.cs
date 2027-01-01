@@ -6,6 +6,7 @@ namespace SimsSDL.UI;
 
 public sealed partial class OriginalPluginPanelOverlay
 {
+    internal Action<string>? LocalAction { get; init; }
     public abstract record Hit
     {
         private protected Hit() { }

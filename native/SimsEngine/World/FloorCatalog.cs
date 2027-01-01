@@ -260,13 +260,14 @@ public sealed class FloorCatalog
             }
 
             var index = archiveIndexCache.GetOrAdd(root, r => BuildMaterialIndex(r, subdir, extension));
-            foreach (var key in index.Keys.OrderBy(static k => k, StringComparer.OrdinalIgnoreCase))
+            foreach (var key in index.Keys.OrderBy(static k => k, StringComparer.OrdinalIgnoreCase)
+                         .Concat(EmbeddedMaterials.Keys.Where(k => k.EndsWith(extension, StringComparison.Ordinal)).Order(StringComparer.Ordinal)))
             {
                 if (pattern >= maxExclusivePattern)
                     break;
                 if (!seenNames.Add(key))
                     continue;
-                var loader = index[key];
+                var loader = index.TryGetValue(key, out var installed) ? installed : EmbeddedMaterials[key];
                 var capturedKey = key;
                 list.Add(new DynamicMaterialEntry(
                     pattern++,
@@ -316,7 +317,8 @@ public sealed class FloorCatalog
         }
 
         var index = indexCache.GetOrAdd(gameRoot, root => BuildMaterialIndex(root, gameDataSubdir, extension));
-        if (!index.TryGetValue(normalizedBase, out var loader))
+        if (!index.TryGetValue(normalizedBase, out var loader) &&
+            (!normalizedBase.EndsWith(extension, StringComparison.Ordinal) || !EmbeddedMaterials.TryGetValue(normalizedBase, out loader)))
             return false;
 
         try
@@ -430,6 +432,28 @@ public sealed class FloorCatalog
             }
         }
 
+        return map;
+    }
+
+    private static readonly IReadOnlyDictionary<string, Func<IffFile>> EmbeddedMaterials = LoadEmbeddedMaterials();
+
+    private static IReadOnlyDictionary<string, Func<IffFile>> LoadEmbeddedMaterials()
+    {
+        var map = new Dictionary<string, Func<IffFile>>(StringComparer.OrdinalIgnoreCase);
+        var assembly = typeof(FloorCatalog).Assembly;
+        const string prefix = "SimsEngine.Content.Nightlife.";
+        foreach (var resource in assembly.GetManifestResourceNames())
+        {
+            if (!resource.StartsWith(prefix, StringComparison.Ordinal) || Path.GetExtension(resource) is not (".wll" or ".flr")) continue;
+            var name = resource[prefix.Length..];
+            map.TryAdd(name, () =>
+            {
+                using var stream = assembly.GetManifestResourceStream(resource)!;
+                var bytes = new byte[stream.Length];
+                stream.ReadExactly(bytes);
+                return new IffFile(bytes, name);
+            });
+        }
         return map;
     }
 }

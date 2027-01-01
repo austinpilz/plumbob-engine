@@ -725,6 +725,9 @@ public sealed record SimInteraction
     [JsonPropertyName("conversation")]
     public int? Conversation { get; init; }
 
+    [JsonPropertyName("outing")]
+    public string? Outing { get; init; }
+
     [JsonPropertyName("joinObjectID")]
     public int? JoinObjectId { get; init; }
 
@@ -766,6 +769,7 @@ public sealed record SimInteraction
             ["global"] = Global,
         };
         if (Conversation is { } sequence) parameters["conversation"] = sequence;
+        if (Outing != null) parameters["outing"] = Outing;
         if (JoinObjectId is { } group) parameters["joinObjectID"] = group;
         if (Plugin is not null && Entry is not null)
         {
@@ -1025,7 +1029,7 @@ public static class OriginalTravelLoadScreenExtensions
 
         switch (destination)
         {
-            case >= 21 and <= 30:
+            case >= 21 and <= 33:
                 return OriginalTravelLoadScreen.DowntownTaxi;
 
             case >= 40 and <= 48:

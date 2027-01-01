@@ -8,6 +8,7 @@ namespace SimsNative.Plugins;
 /// </summary>
 public sealed record PluginCreationAge(string Key, IReadOnlyList<string> Heads, IReadOnlyList<string> Bodies)
 {
+    public string[] TeenOutfits { get; init; } = [];
     public string[] ToddlerOutfits { get; init; } = [];
 
     public static bool IsKey(string? key) => key is { Length: > 0 and <= 32 } and not ("adult" or "child") &&
@@ -17,12 +18,14 @@ public sealed record PluginCreationAge(string Key, IReadOnlyList<string> Heads, 
 /// <summary>A Sim the player just made with a pack's own <see cref="PluginCreationAge"/>.</summary>
 public sealed record PluginCreatedSim(uint Guid, string Name, bool Female)
 {
+    public int? TeenOutfit { get; init; }
     public int? ToddlerOutfit { get; init; }
 }
 
 /// <summary>The button for a <see cref="PluginCreationAge"/>, with its hover text in the player's language.</summary>
 public sealed record PluginCreationAgeButton(string Key, string Label, PluginGlyph Glyph)
 {
+    public string? TeenLabel { get; init; }
     public string? ToddlerLabel { get; init; }
 }
 

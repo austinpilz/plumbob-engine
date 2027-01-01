@@ -24,12 +24,12 @@ internal static class HouseholdAppearance
     internal static AppearanceCatalog Catalog(string game, ObjectRegistry? registry, string gender, string age, string skin, AgeCreation? ages = null)
     {
         if (gender is not ("m" or "f")) throw new ArgumentException("Gender must be m or f", nameof(gender));
-        var extra = age is not ("adult" or "child" or "toddler");
+        var extra = age is not ("adult" or "child" or "toddler" or "teen");
         if (age == "toddler" && ages?.Looks.ToddlerOutfits.Length is null or 0) throw new ArgumentException("No pack offers this age", nameof(age));
         if (extra && age != ages?.Looks.Key) throw new ArgumentException("No pack offers this age", nameof(age));
         if (skin is not ("lgt" or "med" or "drk")) throw new ArgumentException("Skin must be lgt, med or drk", nameof(skin));
 
-        var child = age is "child" or "toddler";
+        var child = age is "child" or "toddler" or "teen";
         var simType = gender + (child ? "c" : "a");
         var bodyAvatarType = simType + (child ? "chd" : "");
 
@@ -64,6 +64,11 @@ internal static class HouseholdAppearance
             .DistinctBy(choice => choice.Id, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
+        if (age == "teen")
+        {
+            if (ages?.Looks.TeenOutfits.Length is null or 0) throw new ArgumentException("No pack offers this age", nameof(age));
+            bodies = ages.Looks.TeenOutfits.Select((outfit, index) => new AppearanceChoice("teen-" + index, outfit, "chd")).ToArray();
+        }
         if (age == "toddler")
         {
             var geometry = AvatarSceneGeometry.For(game, registry!);
@@ -89,7 +94,7 @@ internal static class HouseholdAppearance
 
     private const string ToddlerOutfitPrefix = "toddler-";
 
-    internal static int ToddlerOutfit(AppearanceCatalog catalog, string? choice) =>
+    internal static int YouthOutfitIndex(AppearanceCatalog catalog, string? choice) =>
         choice == null ? 0 : Array.FindIndex(catalog.Bodies, body => body.Id.Equals(choice, StringComparison.OrdinalIgnoreCase));
 
     private static string HeadAppearance(AppearanceChoice choice) => choice.Id[..choice.Id.IndexOf('|')];

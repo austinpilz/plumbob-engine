@@ -553,12 +553,13 @@ internal sealed partial class LiveController
             return screen;
         }
 
-        if (Ui.PluginPanel is not null && !Ui.SoundOptions.IsVisible)
+        if (Ui.PluginPanel is { } activePanel && !Ui.SoundOptions.IsVisible)
         {
             switch (key)
             {
                 case Key.Escape or Key.Enter:
-                    Ui.PluginPanel = null;
+                    if (activePanel.LocalAction is { } localAction) localAction(key is Key.Enter ? "ok" : "cancel");
+                    else Ui.PluginPanel = null;
                     PlayUISound("ui_click");
                     break;
             }
@@ -1531,6 +1532,7 @@ internal sealed partial class LiveController
 
         void Refresh(OriginalPluginPanelOverlay openPanel)
         {
+            if (openPanel.LocalAction != null) return;
             Dictionary<string, string>? values =
                 updated.TryGetValue(openPanel.PackId, out var packPanels)
                 && packPanels.TryGetValue(openPanel.Description.Id, out var panelValues)

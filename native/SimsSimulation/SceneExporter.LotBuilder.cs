@@ -280,6 +280,7 @@ internal static partial class SceneExporter
             lightingCacheSource.CachedLightingRoomCount == stamp.RoomCount &&
             lightingCacheSource.CachedLightingMapRooms == stamp.MapRooms &&
             lightingCacheSource.CachedLightingMinute == stamp.Minute &&
+            (lightingCacheSource.CachedLighting?.NightLighting ?? false) == world.Clock.NightLighting &&
             lightingCacheSource.CachedLightingPhase == stamp.Phase)
         {
             baseLighting = lightingCacheSource.CachedLighting;
@@ -580,8 +581,8 @@ internal static partial class SceneExporter
         if (!animating)
         {
         var wallArtwork = FloorCatalog.TryOpenCoreIff(gameRoot, "walls.iff");
-        var dynamicWallFiles = DynamicWallEntries(gameRoot);
         var lotWallMap = ReadLotMaterialMap(lot, WalmType);
+        var dynamicWallFiles = WithPackMaterials(registry, DynamicWallEntries(gameRoot), lotWallMap);
         var wallSprites = new Dictionary<ushort, Sprite>();
         var wallPalettes = new Dictionary<(IffFile File, int Id), PaletteColor[]>();
         var wallTextures = prevStatic is not null
@@ -736,8 +737,8 @@ internal static partial class SceneExporter
         else
         {
         var grass = ReadGrass(lot);
-        var dynamicFloorFiles = DynamicFloorEntries(gameRoot);
         var lotFloorMap = ReadLotMaterialMap(lot, FlrmType);
+        var dynamicFloorFiles = WithPackMaterials(registry, DynamicFloorEntries(gameRoot), lotFloorMap);
         var floorTextures = new Dictionary<(ushort Pattern, int Zoom), int>();
         var waterTextures = new Dictionary<(ushort Sprite, int CornerMask, int Zoom), int>();
         var terrainType = TerrainType(house);
@@ -2364,7 +2365,7 @@ internal static partial class SceneExporter
                     camera, attachmentRoot: attachmentRoot, inheritedRootDirection: inheritedRootDirection,
                     headIndicatorKind: headIndicatorKind, subTickAlpha: animating ? subTickAlpha : 0f, updates: updates,
                     careerHost: world.CareerHost, heldPropGuids: heldPropGuidsByPerson?.GetValueOrDefault(person.Id),
-                    poseOnly: poseOnly, vertexArena: avatarVertexArena, onSteps: onSteps);
+                    poseOnly: poseOnly, vertexArena: avatarVertexArena, onSteps: onSteps, promStage: house == SimulationServer.PromHouse);
                 avatarParts[person.Id] = poseOnly && hadPreviousParts ? previousParts! : built;
             }
             catch
@@ -3094,6 +3095,7 @@ internal static partial class SceneExporter
         }
 
         Lap("meshes");
+        var clubLights = lotThumbnail ? null : SimulationServer.FloorReflections(world);
         void EmitDynamicWorldObject(XObject item, XPerson? carrier)
         {
             if (carrier is not null)
@@ -3171,6 +3173,8 @@ internal static partial class SceneExporter
             var rolling = item.NurseryPlay is { Rolling: true } play ? play.TravelOffset(animating ? subTickAlpha : 0f) : default;
             var isDynamicShadow = !isFireFlame && (staticDynamicShadow || item.NurseryPlay is { Rolling: true } || dynamicShadowIds.Contains(item.Id));
             var graphic = item[ObjectData.Graphic];
+            if (clubLights != null && clubLights.TryGetValue(item.Id, out var group))
+                graphic = unchecked((short)(group - entry.Definition[ObjdField.BaseGraphic]));
             EmitObject(entry, guid, item.Id, item.Position.X / 16f + rolling.X, item.Position.Y / 16f + rolling.Y, itemLevel,
                 item[ObjectData.Direction], graphic, item.DynamicSpriteFlags, item,
                 isDynamicShadow: isDynamicShadow, suppressVoxelStamp: lotThumbnail || isDynamicShadow || isFireFlame,

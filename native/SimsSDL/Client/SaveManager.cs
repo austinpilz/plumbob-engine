@@ -461,7 +461,7 @@ public static partial class SaveManager
                             continue;
                         }
 
-                        if (house is (>= 21 and <= 31) or (>= 40 and <= 49) or (>= 81 and <= 99))
+                        if (house is (>= 21 and <= 33) or (>= 40 and <= 49) or (>= 81 and <= 99))
                             continue;
 
                         lotCoords.Add((house, lx, ly));

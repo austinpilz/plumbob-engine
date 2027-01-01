@@ -17,7 +17,7 @@ public static partial class SimsVectorUiKit
         if (sharp && PluginSelectorFrame.InventoryIndex(shape) is >= 0 and var sort)
             return ToOverlayImage(RenderInventorySortStrip(sort));
         glyph ??= drawing?.ToString() ?? shape;
-        glyph = glyph switch { "ageChild" => "child", "ageAdult" => "adult", _ => glyph };
+        glyph = glyph switch { "ageChild" => "child", "ageTeen" or "ageAdult" => "adult", _ => glyph };
         if (PluginSelectorFrame.IsPicker(shape) && (sharp || glyph != shape || !deboss))
             return ToOverlayImage(RenderPickerButton(shape, glyph, deboss));
         int scale = sharp ? 4 : 1;
@@ -74,14 +74,16 @@ public static partial class SimsVectorUiKit
                 38, 53, new(4, 4.875f, 3.125f, 2.375f), new(2.5f, .5f)),
             "adult" => new(slot.Width, slot.Height, new(40.731f, 115.176f, 113.646f), new(28.5f, 53),
                 39, 70, new(2.992f, 8.472f, 2.236f, 2.839f), new(5.014f, .894f)),
-            "toddler" => new(slot.Width, slot.Height, new(114, 82, 104), new(32.4f, 46.7f),
-                15, 29.2f, new(4, 4, 3, 3), new(3, 1)),
-            "ageChild" => new(slot.Width, slot.Height, new(67, 101, 104), new(18.5f, 58.5f),
-                14.5f, 44, new(3, 4, 3, 3), new(3, 1)),
-            "ageAdult" => new(slot.Width, slot.Height, new(30, 106, 104), new(18, 54.8f),
-                20, 61.5f, new(3, 4, 3, 3), new(3, 1)),
-            "ageExtra" => new(slot.Width, slot.Height, new(7, 111, 109), new(20, 56.25f),
-                24.5f, 60.5f, new(3, 8, 3, 3), new(3, 1)),
+            "toddler" => new(slot.Width, slot.Height, new(114, 82, 104), new(29.8f, 46.7f),
+                13, 25.3f, new(4, 4, 3, 3), new(3, 1)),
+            "ageChild" => new(slot.Width, slot.Height, new(72, 97, 104), new(14.5f, 54.5f),
+                12.5f, 38, new(3, 4, 3, 3), new(3, 1)),
+            "ageTeen" => new(slot.Width, slot.Height, new(44, 103, 104), new(14, 55.8f),
+                15, 46, new(3, 4, 3, 3), new(3, 1)),
+            "ageAdult" => new(slot.Width, slot.Height, new(15, 106, 104), new(14.5f, 54.8f),
+                17.5f, 53.5f, new(3, 4, 3, 3), new(3, 1)),
+            "ageExtra" => new(slot.Width, slot.Height, new(-1, 111, 109), new(15.5f, 56.25f),
+                20.5f, 52.5f, new(3, 8, 3, 3), new(3, 1)),
             "male" => new(slot.Width, slot.Height, new(145.681f, -29.025f, 148.471f), new(61, 43),
                 48, 48, new(2.4f, 3.213f, 3.2f, 4.248f), new(.602f, .941f)),
             "female" => new(slot.Width, slot.Height, new(39.95f, 14.31f, 104.76f), new(29.5f, 58),
@@ -470,7 +472,7 @@ public static partial class SimsVectorUiKit
             shine = (41 + 129 * Bell((nx - ny) / .4f)) * SmoothStep(.25f, 1.15f, -nx - ny) * Bell((d + 2.45f) / .46f);
         else if (PluginSelectorFrame.IsFamily(shape))
             shine = FamilyReflection(shape, face, x, y);
-        else if (shape is "toddler" or "child" or "ageChild" or "ageAdult" or "ageExtra")
+        else if (shape is "toddler" or "child" or "ageChild" or "ageTeen" or "ageAdult" or "ageExtra")
         {
             float radius = Vector2.Distance(new(x, y), new(face.Arc.X, face.Arc.Y));
             float peak = 42 + 155 * Bell((y - 19) / 30);

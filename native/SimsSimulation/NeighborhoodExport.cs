@@ -89,6 +89,13 @@ internal static class NeighborhoodExport
 
     internal static bool IsCommunityMap(int mode) => mode is 2 or 3 or 5;
 
+    private const int WestWidth = 496;
+
+    private static bool HasDowntownWest(string userPath) =>
+        File.Exists(Path.Combine(userPath, "Houses", "House31.iff")) &&
+        File.Exists(Path.Combine(userPath, "Map", "Downtown", "DScreen.bmp")) &&
+        Enumerable.Range(0, 5).All(i => File.Exists(Path.Combine(userPath, "Map", "Downtown", $"dscreen{i:D2}.bmp")));
+
     internal static IEnumerable<(int Index, int House, int X, int Y)> ReadLotLocations(
         string userPath, string gameRoot, ushort locationsId)
     {
@@ -99,6 +106,7 @@ internal static class NeighborhoodExport
             ?? throw new InvalidDataException($"LotLocations.iff has no STR chunk {locationsId}");
         var locations = StringTable.Read(locationsFile, locationsChunk).ForLanguage(1);
 
+        bool west = locationsId == 2 && HasDowntownWest(userPath);
         for (var index = 0; index < locations.Count; index++)
         {
             var fields = locations[index].Split(',');
@@ -111,7 +119,15 @@ internal static class NeighborhoodExport
             }
             if (house == 99 || (TownRange(locationsId) is (int first, int last) && (house < first || house > last))) continue;
 
-            yield return (index, house, x, y);
+            yield return (index, house, west ? x + WestWidth : x, y);
+        }
+        if (west)
+        {
+            yield return (locations.Count, 31, 350, 138);
+            if (File.Exists(Path.Combine(userPath, "Houses", "House32.iff")))
+                yield return (locations.Count + 1, 32, 120, 300);
+            if (File.Exists(Path.Combine(userPath, "Houses", "House33.iff")))
+                yield return (locations.Count + 2, 33, 336, 443);
         }
     }
 
@@ -139,7 +155,7 @@ internal static class NeighborhoodExport
     {
         var primary = house switch
         {
-            >= 21 and <= 31 => "DTDesc.iff",
+            >= 21 and <= 33 => "DTDesc.iff",
             >= 40 and <= 49 => "VIDesc.iff",
             >= 81 and <= 89 => "STDesc.iff",
             >= 90 and <= 99 => "MTDesc.iff",
@@ -537,6 +553,29 @@ internal static class NeighborhoodExport
         var outputDirectory = Path.Combine(Path.GetFullPath(session), "neighborhood");
         Directory.CreateDirectory(outputDirectory);
         string? backgroundImagePath = null;
+        string? northImagePath = null;
+        bool west = mode == 2 && HasDowntownWest(userPath);
+        if (west)
+        {
+            backgroundImagePath = "neighborhood/DScreen.bmp";
+            var frames = Enumerable.Range(0, 5).Select(i => $"dscreen{i:D2}.bmp").ToArray();
+            foreach (var name in frames.Append("DScreen.bmp"))
+                File.Copy(Path.Combine(userPath, "Map", "Downtown", name), Path.Combine(outputDirectory, name), true);
+            List<AnimationLayer> layers = [new(0, 0, frames.Select(name => "neighborhood/" + name).ToArray())];
+            string north = Path.Combine(userPath, "Map", "Downtown", "north.bmp");
+            if (File.Exists(north))
+            {
+                File.Copy(north, Path.Combine(outputDirectory, "north.bmp"), true);
+                northImagePath = "neighborhood/north.bmp";
+            }
+            string sign = Path.Combine(userPath, "Map", "Downtown", "sign.bmp");
+            if (File.Exists(sign))
+            {
+                File.Copy(sign, Path.Combine(outputDirectory, "sign.bmp"), true);
+                layers.Add(new(660, 460, ["neighborhood/sign.bmp"]));
+            }
+            config = config with { AnimationLayers = layers.ToArray() };
+        }
         Dictionary<int, int[]>? footprints = null;
         if (mode is 1 or 4 && Neighborhoods.CustomMap(userPath) is { } art)
         {
@@ -653,7 +692,7 @@ internal static class NeighborhoodExport
             int? street = streets2001 != null && house - 1 >= 0 && house - 1 < streets2001.Count &&
                 int.TryParse(streets2001[house - 1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var streetValue)
                 ? streetValue : null;
-            var streetTemplate = house is >= 21 and <= 31 or >= 40 and <= 49
+            var streetTemplate = house is >= 21 and <= 33 or >= 40 and <= 49
                 ? PackStreetTemplate(userPath, house, language)
                 : street is int streetIndex && streets2000 != null && streetIndex >= 1 && streetIndex <= streets2000.Count
                     ? streets2000[streetIndex - 1] : null;
@@ -718,6 +757,11 @@ internal static class NeighborhoodExport
 
             var isCommunity = (zoningDictionary.TryGetValue((short)house, out var zone) && zone == 1) ||
                 (!residential && IsCommunityMap(mode));
+            if (isCommunity && LotVenue.Supports(house, isCommunity) && LotVenue.Read(houseFile) is { } venue)
+            {
+                lotName = popupName = venue.Title(house);
+                houseDescription = popupDescription = venue.Listing;
+            }
             entries.Add(new Entry(index, house, x, y, Path.Combine("neighborhood", closedFilename), Path.Combine("neighborhood", openFilename),
                 closedDimensions.Width, closedDimensions.Height, openDimensions.Width, openDimensions.Height,
                 thumbWidth, thumbHeight, xOff, baseYOff, addYOff,
@@ -737,7 +781,8 @@ internal static class NeighborhoodExport
                 scrapbookPhotos, renderScenes,
                 family != null && family.Field0x13C != 0 ||
                 mode == 3 && families.Any(other => other.Family.HouseNumber == house || other.Family.Field0x13C == house),
-                tutorialHouse, lotHasHouse, popupName, popupDescription, footprints?.GetValueOrDefault(house)));
+                tutorialHouse, lotHasHouse, popupName, popupDescription,
+                west && house is 32 or 33 ? [94, 94] : footprints?.GetValueOrDefault(house)));
         }
 
         var (imports, importEnabled) = ReadImports(userPath, profile, gameRoot, language);
@@ -753,7 +798,7 @@ internal static class NeighborhoodExport
             backgroundSource = config.BackgroundResource.StartsWith("UIGraphics/", StringComparison.Ordinal)
                 ? "UIGraphics/UIGraphics.far#" + config.BackgroundResource["UIGraphics/".Length..]
                 : config.BackgroundResource,
-            canvasWidth = 800,
+            canvasWidth = west ? 800 + WestWidth : 800,
             canvasHeight = 600,
             scale = config.Scale,
             pulsate = config.Pulsate,
@@ -768,6 +813,7 @@ internal static class NeighborhoodExport
             imports,
             importEnabled,
             backgroundImagePath,
+            northImagePath,
             environment = (object?)null
         };
         File.WriteAllText(Path.Combine(Path.GetFullPath(session), "neighborhood.json"),
@@ -777,7 +823,7 @@ internal static class NeighborhoodExport
 
     private static string? PackStreetTemplate(string userPath, int house, byte language)
     {
-        var name = house <= 31 ? "Downtown.iff" : "Vacation.iff";
+        var name = house <= 33 ? "Downtown.iff" : "Vacation.iff";
         var file = Directory.Exists(userPath)
             ? Directory.EnumerateFiles(userPath, "*.iff", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive }).FirstOrDefault(candidate => Path.GetFileName(candidate).Equals(name, StringComparison.OrdinalIgnoreCase))
             : null;

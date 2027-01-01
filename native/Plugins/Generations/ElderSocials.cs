@@ -48,6 +48,7 @@ public sealed partial class GenerationsPlugin
 
     public IEnumerable<PluginMenuEntry> GetMenuEntries(short simId, PluginObject target)
     {
+        if (context.Simulation.Prom != null) return PromMenu(simId, target);
         if (IsCrib(target.Guid)) return CribMenu(simId, target);
         if (context.Simulation.Cribs.FirstOrDefault(b => b.Child == simId || b.Child == target.ObjectId) is { } bed)
             return target.IsPerson && context.Simulation.Objects.FirstOrDefault(o => o.ObjectId == bed.Item) is { } item
@@ -62,17 +63,42 @@ public sealed partial class GenerationsPlugin
             return ToddlerMenu(simId, target).Concat(StoryChoices(simId, target).Select(choice => choice.Option))
                 .Take(16);
         if (Bookcase(target)) return StoryChoices(simId, target).Select(choice => choice.Option);
-        return PregnancyMenu(simId, target).Select(option => option.Menu)
+        return PromFurniture(simId, target)
+            .Concat(SchoolMenu(simId, target))
+            .Concat(SchoolSocials(simId, target))
+            .Concat(YouthRequests(simId, target))
+            .Concat(YouthActivities(simId, target).Select(item => item.Menu))
+            .Concat(PregnancyMenu(simId, target).Select(option => option.Menu))
             .Concat(BellySocials(simId, target).Select(option => option.Menu))
             .Concat(Activities(simId, target).Select(item => item.Menu))
             .Concat(TraditionMenu(simId, target).Select(item => item.Menu))
             .Concat(FamilyMenu(simId, target))
-            .Take(target.IsPerson ? 16 : 8);
+            .Take(target.IsPerson ? 16 : target.Name.Contains("Mirror", StringComparison.OrdinalIgnoreCase) ? 8 + context.Simulation.HairStyles(simId).Count : 8);
     }
 
     public void OnMenuEntry(short simId, PluginObject target, string entryId)
     {
         var lot = context.Simulation;
+        if (lot.Prom != null)
+        {
+            ChoosePromAction(simId, target, entryId);
+            return;
+        }
+        if (entryId.StartsWith("teen-", StringComparison.Ordinal))
+        {
+            InviteTeen(simId, target, entryId);
+            return;
+        }
+        if (entryId.StartsWith("prepare-", StringComparison.Ordinal))
+        {
+            PrepareForProm(simId, target, entryId);
+            return;
+        }
+        if (entryId.StartsWith("school-", StringComparison.Ordinal))
+        {
+            LeaveSchoolMenu(simId, target, entryId);
+            return;
+        }
         if (entryId.StartsWith("try-baby-", StringComparison.Ordinal))
         {
             foreach (var option in PregnancyMenu(simId, target))
@@ -80,10 +106,16 @@ public sealed partial class GenerationsPlugin
                     lot.TryForBaby(option.Mother, option.Father, option.Bed, BabyWords.Try);
             return;
         }
-        if (entryId.StartsWith("f-", StringComparison.Ordinal)) { FamilyChoose(simId, target, entryId); return; }
         if (entryId.StartsWith("read-", StringComparison.Ordinal)) { ReadStory(simId, target, entryId); return; }
         if (ChooseToddler(simId, target, entryId)) return;
-        foreach (var (menu, interaction, label, actor) in BellySocials(simId, target).Concat(Activities(simId, target)).Concat(TraditionMenu(simId, target)))
+        if (entryId is "ask-curfew")
+        {
+            if (YouthRequests(simId, target).Any(entry => entry.Id == entryId))
+                OnMenuEntry(target.ObjectId, lot.Objects.First(item => item.ObjectId == simId), entryId[4..]);
+            return;
+        }
+        foreach (var (menu, interaction, label, actor) in BellySocials(simId, target)
+                     .Concat(YouthActivities(simId, target)).Concat(Activities(simId, target)).Concat(TraditionMenu(simId, target)))
         {
             if (menu.Id != entryId) continue;
             if (lot.QueueNamedInteraction(simId, target.ObjectId, interaction, label) is { } sequence)
@@ -114,6 +146,7 @@ public sealed partial class GenerationsPlugin
         void Bind(string source, string clip, bool partner = false, bool additive = false) =>
             context.BindSocialGesture(actor, child, visit.Sequence, partner, source, resource, clip, additive);
         if (SceneOf(visit) is { } scene && context.Simulation.BindSocialScene(actor, child, visit.Sequence, scene)) return;
+        if (visit.Activity == "curfew") BindYouth(actor, child, visit);
         switch (visit.Activity)
         {
             case "vows" or "serenade":
@@ -186,6 +219,12 @@ public sealed partial class GenerationsPlugin
             if (performer?.Animation is not { } acting || reacting is null) continue;
             var staged = acting.Contains('+');
             (acting, reacting) = (SourceClip(acting), SourceClip(reacting));
+            if (visit.Activity == "curfew" && !visit.Told && acting == "a2c-joker1-tell" && reacting == "c2a-jokee1-listen")
+            {
+                lot.TryShowSimBalloon(elder.ObjectId, PluginBalloonStyle.Speech,
+                    spriteId: curfewIcon, durationTicks: 42);
+                visits[index] = visit = visit with { Told = true };
+            }
             if (visit.Activity == "tale" && !visit.Told && acting == "a2c-joker1-tell" &&
                 (reacting == "c2a-jokee1-listen" || visit.StoryTicks > 0))
             {
@@ -215,6 +254,12 @@ public sealed partial class GenerationsPlugin
                     lot.ChangeMotive(child.ObjectId, Comfort, 18);
                     lot.ChangeMotive(elder.ObjectId, Comfort, 10);
                     break;
+                case "curfew" when reacting is "c2a-jokee1-respond-positive" or "c2a-jokee1-respond-negative" &&
+                    acting.StartsWith("a2c-joker", StringComparison.Ordinal):
+                    if (people.TryGetValue(child.Guid, out var teen)) AgreeCurfew(lot, elder, child, teen, reacting.EndsWith("-positive", StringComparison.Ordinal));
+                    lot.ChangeMotive(child.ObjectId, Social, 16);
+                    lot.ChangeMotive(elder.ObjectId, Social, 10);
+                    break;
                 case "tale" when reacting == "c2a-jokee1-respond-positive" && acting.StartsWith("a2c-joker", StringComparison.Ordinal):
                     lot.ChangeMotive(child.ObjectId, Fun, 20);
                     lot.ChangeMotive(elder.ObjectId, Social, 12);
@@ -230,7 +275,7 @@ public sealed partial class GenerationsPlugin
                     if (!next.Rewarded) continue;
                     break;
             }
-            if (visit.Activity is not ("solo" or "recall"))
+            if (visit.Activity is not ("solo" or "recall" or "curfew"))
                 SharedMemory(visit.Elder, visit.Child, visit.Activity == "tale" ? (visit.Fishing ? "fish" : "ghost") : visit.Activity);
             visits[index] = visit with { Rewarded = true };
         }

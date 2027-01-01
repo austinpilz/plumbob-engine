@@ -46,6 +46,7 @@ internal sealed class HitAudioRuntime : IDisposable
         public required bool Spatial { get; init; }
         public required bool Zoom { get; init; }
         public float Volume { get; set; } = 1.0f;
+        public short[]? Speakers { get; set; }
         public float BaseScale { get; set; } = 1.0f;
         public float Pan { get; set; }
         public float PitchScale { get; set; } = 1.0f;
@@ -77,7 +78,9 @@ internal sealed class HitAudioRuntime : IDisposable
 
     public bool Enabled { get; private set; } = true;
     public bool SuppressActiveDuplicates { get; set; }
+    internal Func<short, short[]?>? VoiceSpeakers { get; init; }
     public int SimulationSpeed { get; private set; } = 1;
+    internal bool HasAmplifiedVoice { get { lock (sync) return activeVoices.Values.Any(voice => voice.Speakers != null); } }
     public int ActiveVoiceCount { get { lock (sync) { return activeVoices.Count; } } }
 
     public HitAudioRuntime(string directory, string profile, Action<object> write, string? game = null)
@@ -196,7 +199,7 @@ internal sealed class HitAudioRuntime : IDisposable
     public static string LotAmbienceEvent(short house)
     {
         if (SimsEngine.World.LotWater.IsBeach(house)) return "setambience_beach";
-        if (house is (>= 21 and <= 30) or (>= 43 and <= 45)) return "setambience_park";
+        if (house is (>= 21 and <= 33) or (>= 43 and <= 45)) return "setambience_park";
         if (house is >= 90 and <= 92) return "setambience_magictown";
         return "setambience_backyard";
     }
@@ -300,6 +303,15 @@ internal sealed class HitAudioRuntime : IDisposable
     }
 
     public bool Play(string name, string? cue, int? ownerID = null) => Play(name, ownerID);
+
+    internal bool IsStationCue(string name) => soundBank.GetEventMapping(name)?.Action == HitEventAction.TurnOnTv;
+
+    internal bool IsPlaying(short owner, string cue)
+    {
+        lock (sync)
+            return ownerVoices.TryGetValue(owner, out var voices) && voices.Any(id =>
+                activeVoices.TryGetValue(id, out var v) && v.Name.Equals(cue, StringComparison.OrdinalIgnoreCase));
+    }
 
     public bool IsDemographicVoxEvent(string name) => soundBank.IsDemographicVoxEvent(name);
 
@@ -886,6 +898,12 @@ internal sealed class HitAudioRuntime : IDisposable
             foreach (var voice in activeVoices.Values.ToArray())
             {
                 if (voice.PausedBySimulation) continue;
+                var speakers = SpeakersFor(voice);
+                if (voice.Speakers != speakers)
+                {
+                    voice.Speakers = speakers;
+                    EmitVoiceUpdateLocked(voice);
+                }
                 if (voice.IsPlaylist || voice.ManagedByHitVm) continue;
                 var shouldExpire = !voice.IsLoop || voice.Group.Equals("AMBIENCE", StringComparison.OrdinalIgnoreCase);
                 var effectiveDuration = voice.Duration / Math.Clamp(voice.PitchScale, 0.0625f, 4.0f);
@@ -1326,20 +1344,22 @@ internal sealed class HitAudioRuntime : IDisposable
             list.Add(id);
         }
 
+        voice.Speakers = SpeakersFor(voice);
         var voiceEffect = fromSimulation && group == "VOX" && !isLoop && !isPlaylist && owner > 0 &&
             sourceOwner is > 0 and <= short.MaxValue &&
             lastWorld?.ObjectById((short)sourceOwner) is XPerson { Manner: { } speaking } && soundBank.IsDemographicVoxEvent(name)
                 ? speaking.VoiceEffect : null;
         if (LogAudio)
         {
-            Console.Error.WriteLine($"[Audio] play cue={name} file={voice.File} group={voice.Group} loop={voice.IsLoop} owner={voice.OwnerId} speaker={sourceOwner} effect={voiceEffect} spatial={voice.Spatial} pitch={voice.PitchScale:0.###}");
+            var pa = voice.Speakers is [var first, var second] ? $" pa={first},{second}" : "";
+            Console.Error.WriteLine($"[Audio] play cue={name} file={voice.File} group={voice.Group} loop={voice.IsLoop} owner={voice.OwnerId} speaker={sourceOwner} spatial={voice.Spatial} pitch={voice.PitchScale:0.###}{pa}");
         }
         write(new
         {
             type = "audio",
             command = "play",
-            cue = name,
             voice = id,
+            cue = name,
             file = voice.File,
             duration = voice.Duration,
             group = voice.Group,
@@ -1350,6 +1370,7 @@ internal sealed class HitAudioRuntime : IDisposable
             spatial = voice.Spatial,
             zoom = voice.Zoom,
             voiceEffect,
+            speakers = voice.Speakers,
             pitchScale = voice.PitchScale
         });
         if (pauseForSimulation)
@@ -1363,6 +1384,10 @@ internal sealed class HitAudioRuntime : IDisposable
         }
         return id;
     }
+
+    private short[]? SpeakersFor(VoiceInstance voice) =>
+        voice is { FromSimulation: true, Group: "VOX", IsLoop: false, IsPlaylist: false, OwnerId: > 0,
+            SourceOwnerId: > 0 and <= short.MaxValue } ? VoiceSpeakers?.Invoke((short)voice.SourceOwnerId) : null;
 
     private void EmitVoiceUpdateLocked(VoiceInstance voice)
     {
@@ -1381,6 +1406,7 @@ internal sealed class HitAudioRuntime : IDisposable
             ownerID = voice.OwnerId,
             spatial = voice.Spatial,
             zoom = voice.Zoom,
+            speakers = voice.Speakers,
             pitchScale = voice.PitchScale
         });
     }

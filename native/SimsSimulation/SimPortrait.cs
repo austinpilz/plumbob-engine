@@ -5,7 +5,7 @@ using SimsEngine.Simulation;
 
 namespace SimsSimulation;
 
-internal static class SimPortrait
+internal static partial class SimPortrait
 {
     public const int PieHeadWidth = 128, PieHeadHeight = 128;
 

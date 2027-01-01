@@ -3214,6 +3214,7 @@ public sealed partial class LotRenderer
                 ? _placementOverlay : null,
             VanillaLightingSuppressed = suppressVanilla,
             OutdoorLightTint = outdoorLightTint,
+            NightLighting = activeLighting?.NightLighting == true,
         };
 
         var frame = new PluginRenderFrame(this, command, color, depth, viewport, canvas, state);

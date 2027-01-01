@@ -180,7 +180,7 @@ public static class LotPopupText
 
     // Expansion destination house IDs: Downtown 21-30, Vacation Island 40-48, Studio Town 81-89, Magic Town 93-99.
     public static bool IsPackLot(int house) =>
-        house is (>= 21 and <= 30) or (>= 40 and <= 48) or (>= 81 and <= 89) or (>= 93 and <= 99);
+        house is (>= 21 and <= 33) or (>= 40 and <= 48) or (>= 81 and <= 89) or (>= 93 and <= 99);
 
     public static string Text(
         int index,

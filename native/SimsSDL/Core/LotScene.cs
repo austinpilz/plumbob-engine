@@ -1255,7 +1255,11 @@ public sealed record LotScene
             state.Phase,
             lights,
             windows,
-            new SceneLighting.RGB(state.Backdrop.R, state.Backdrop.G, state.Backdrop.B)) { Vehicles = state.Vehicles };
+            new SceneLighting.RGB(state.Backdrop.R, state.Backdrop.G, state.Backdrop.B))
+        {
+            Vehicles = state.Vehicles,
+            NightLighting = state.NightLighting
+        };
     }
 
     internal static Texture[] ToTextures(SimsSimulation.SceneExporter.Texture[] source)

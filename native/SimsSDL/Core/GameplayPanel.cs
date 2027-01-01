@@ -110,6 +110,9 @@ public sealed record GameplayPanelState
         public bool IsSchool => School ?? (Age < 18);
 
         [JsonIgnore]
+        public bool IsHighSchool => IsSchool && Track == "high-school";
+
+        [JsonIgnore]
         public bool HasJob => IsSchool || (Type != 0 && !string.IsNullOrEmpty(Title));
 
         [JsonIgnore]

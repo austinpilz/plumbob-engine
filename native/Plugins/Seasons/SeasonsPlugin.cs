@@ -167,7 +167,7 @@ public sealed partial class SeasonsPlugin : ISimsPlugin
         && int.TryParse(value, out var days) && days is >= 1 and <= 90 ? days : configuration.DaysPerSeason;
     private int Season(int day) => SeasonsEnabled ? (day / DaysPerSeason + 1) % 4 : 1;
     private int Into(int day) => day % DaysPerSeason;
-    private static bool Seasonal(int house) => house > 0 && !(house is >= 21 and <= 30 or >= 40 and <= 48 or >= 81 and <= 99);
+    private static bool Seasonal(int house) => house > 0 && !(house is >= 21 and <= 33 or >= 40 and <= 48 or >= 81 and <= 99);
     private static bool IsSimlessBuildMode(IPluginSimulation sim)
     {
         try { return sim.SimlessBuildMode; }

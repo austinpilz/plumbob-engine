@@ -41,7 +41,7 @@ public static class Weddings
         !PersonAgeCategory.IsPet(sim) &&
         sim[PersonData.PersonType] is 0 or 1 && sim[PersonData.IsGhost] == 0 && sim[PersonData.IsPersonAtWorkSchool] == 0 &&
         sim[ObjectData.Hidden] == 0 && sim[Motive.SleepState] >= 0 && sim.NaturalDeathCaption == null && sim.SceneMember == null &&
-        sim.ToddlerCarry == null && sim.BedVisit == null;
+        sim.Trip == null && sim.ToddlerCarry == null && sim.BedVisit == null;
 
     private static bool InLove(NeighborState sim, NeighborState other) =>
         sim.Relationships.Count(other.Id) > 3 && sim.Relationships.Get(other.Id, 3) == 1;

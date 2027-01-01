@@ -485,6 +485,9 @@ public sealed class OriginalNeighborhoodOverlay
         [JsonPropertyName("backgroundImagePath")]
         public string? BackgroundImagePath { get; init; }
 
+        [JsonPropertyName("northImagePath")]
+        public string? NorthImagePath { get; init; }
+
         [JsonPropertyName("neighborhood")]
         public int? Neighborhood { get; init; }
 
@@ -725,6 +728,7 @@ public sealed class OriginalNeighborhoodOverlay
     private readonly OriginalGameplayOverlay.Image? _vacationMark;
     private readonly int _canvasWidth;
     private readonly int _canvasHeight;
+    private readonly int _northHeight;
     private readonly float _houseScale;
     private readonly bool _customMap;
     private readonly bool _projectMap;
@@ -1040,9 +1044,11 @@ public sealed class OriginalNeighborhoodOverlay
 
         _bannerTooltips = tips;
         _installedBannerActions = installed;
+        _canvasWidth = manifest.CanvasWidth;
         RebuildBannerChrome(manifest.Mode);
 
-        if (manifest.SchemaVersion != 2 || manifest.Mode <= 0 || manifest.CanvasWidth != 800 || manifest.CanvasHeight != 600
+        bool west = manifest.Mode == 2 && manifest.CanvasWidth == 1296 && manifest.BackgroundImagePath == "neighborhood/DScreen.bmp";
+        if (manifest.SchemaVersion != 2 || manifest.Mode <= 0 || (!west && manifest.CanvasWidth != 800) || manifest.CanvasHeight != 600
             || !float.IsFinite(manifest.Scale) || manifest.Scale <= 0 || manifest.Scale > 4
             || manifest.Entries.Count > 256 || manifest.FrameDuration <= 0 || manifest.FrameDuration > 600
             || manifest.AnimationLayers.Count > 16
@@ -1067,12 +1073,12 @@ public sealed class OriginalNeighborhoodOverlay
         }
 
         var backgroundBitmap = new SimsBitmap(backgroundData);
-        if (backgroundBitmap.Width != manifest.CanvasWidth || backgroundBitmap.Height != manifest.CanvasHeight)
+        if (backgroundBitmap.Width != manifest.CanvasWidth || (west ? backgroundBitmap.Height is < 600 or > 1600 : backgroundBitmap.Height != manifest.CanvasHeight))
             throw new ContentError("Neighborhood background dimensions differ from its manifest");
 
         byte[] backgroundPixels = (byte[])backgroundBitmap.Rgba.Clone();
-        bool supportsExtendedBackdrop = ExtendedNeighborhoodBackdrop.Supports(content, manifest.BackgroundResource);
-        SimsBitmap? rawBaseForWaves = manifest.AnimationLayers.Count > 0 && (supportsExtendedBackdrop || manifest.BackgroundImagePath is not null)
+        bool supportsExtendedBackdrop = !west && ExtendedNeighborhoodBackdrop.Supports(content, manifest.BackgroundResource);
+        SimsBitmap? rawBaseForWaves = !west && manifest.AnimationLayers.Count > 0 && (supportsExtendedBackdrop || manifest.BackgroundImagePath is not null)
             ? new SimsBitmap(content.Read(manifest.BackgroundResource))
             : null;
         var rawLayerBitmaps = new SimsBitmap[manifest.AnimationLayers.Count][];
@@ -1091,7 +1097,10 @@ public sealed class OriginalNeighborhoodOverlay
             var rawBitmaps = new SimsBitmap[layer.FrameResources.Count];
             for (int frameIdx = 0; frameIdx < layer.FrameResources.Count; frameIdx++)
             {
-                var bitmap = new SimsBitmap(content.Read(layer.FrameResources[frameIdx]));
+                var resource = layer.FrameResources[frameIdx];
+                var bitmap = new SimsBitmap(west
+                    ? File.ReadAllBytes(ResolveSessionFile(resource) ?? throw new ContentError("Wave frame escapes session"))
+                    : content.Read(resource));
                 if (bitmap.Width > 4096 || bitmap.Height > 4096)
                     throw new ContentError("Neighborhood animation frame exceeds 4096 pixels");
                 rawBitmaps[frameIdx] = bitmap;
@@ -1264,7 +1273,16 @@ public sealed class OriginalNeighborhoodOverlay
             }
         }
         _largeBackground = loadedLargeBack;
-        Background = OriginalGameplayOverlay.CreateImage(device, backgroundBitmap.Width, backgroundBitmap.Height, backgroundPixels);
+        if (west && manifest.NorthImagePath is { } northPath)
+        {
+            var north = new SimsBitmap(File.ReadAllBytes(ResolveSessionFile(northPath)
+                ?? throw new ContentError("Northern scenery escapes session")));
+            if (north.Width != _canvasWidth || north.Height is < 1 or > 1024)
+                throw new ContentError("Invalid northern scenery dimensions");
+            _northHeight = north.Height;
+            backgroundPixels = [.. north.Rgba, .. backgroundPixels];
+        }
+        Background = OriginalGameplayOverlay.CreateImage(device, backgroundBitmap.Width, backgroundBitmap.Height + _northHeight, backgroundPixels);
 
         Mode = manifest.Mode;
         Neighborhood = manifest.Neighborhood ?? 1;
@@ -1291,10 +1309,9 @@ public sealed class OriginalNeighborhoodOverlay
         Imports = (manifest.Imports ?? []).Take(256).ToArray();
         _importEnabled = manifest.ImportEnabled ?? false;
         _savedTravelFilter = manifest.TravelFilter ?? 2;
-        _canvasWidth = manifest.CanvasWidth;
         _canvasHeight = manifest.CanvasHeight;
         _houseScale = manifest.Scale;
-        _projectMap = manifest.Entries.Any(e => e.Footprint != null);
+        _projectMap = !west && manifest.Entries.Any(e => e.Footprint != null);
         _pulsate = manifest.Pulsate;
         _frameDuration = manifest.FrameDuration / 60.0;
         Music = manifest.Music;
@@ -1446,8 +1463,19 @@ public sealed class OriginalNeighborhoodOverlay
     private static double LotInset(int[] dimensions, double x, double y) =>
         Math.Min(dimensions[0] - Math.Abs(x - 2 * y), dimensions[1] - Math.Abs(x + 2 * y));
 
-    private double TopChromeY(double top, double factor) =>
-        _projectMap ? top - 60 * factor : _extendedBackground is { OffsetY: < 0 } ? 0.0 : top;
+    private static double StandardBannerScale(CGSize canvas) =>
+        Math.Min(canvas.Width / 800.0, canvas.Height / 600.0);
+
+    private (double Left, double Top, double Factor) BannerTransform(CGSize canvas, float uiScale)
+    {
+        if (_canvasWidth > 800)
+        {
+            double scale = StandardBannerScale(canvas);
+            return ((canvas.Width - 800 * scale) / 2, 0, scale);
+        }
+        var (left, top, factor) = Transform(canvas, uiScale);
+        return (left, _projectMap ? top - 60 * factor : _extendedBackground is { OffsetY: < 0 } ? 0 : top, factor);
+    }
 
     private (double Left, double Top, double Factor) Transform(CGSize canvas, float uiScale = 1f)
     {
@@ -1460,6 +1488,19 @@ public sealed class OriginalNeighborhoodOverlay
             : fit;
         double left = (canvas.Width - w * factor) / 2.0;
         double top = (canvas.Height - h * factor) / 2.0 + (_projectMap ? 60 * factor : 0);
+        if (_northHeight > 0)
+        {
+            double bannerHeight = 42 * StandardBannerScale(canvas);
+            const double lotBandHeight = 540;
+            double centered = (canvas.Height + bannerHeight - lotBandHeight * factor) / 2;
+            const double islandBottom = 636;
+            double shoreLimit = Math.Max(bannerHeight, canvas.Height - islandBottom * factor);
+            double maxTop = Math.Min(shoreLimit, _northHeight * factor);
+            double minTop = canvas.Height - (Background.Size.Height - _northHeight) * factor;
+            top = Math.Clamp(centered, Math.Min(minTop, maxTop), maxTop);
+        }
+        else if (_canvasWidth > 800)
+            top = Math.Clamp(canvas.Height - h * factor, 0, 36 * factor);
         return (left, top, factor);
     }
 
@@ -1501,7 +1542,7 @@ public sealed class OriginalNeighborhoodOverlay
     private bool IsCommunityLot(Manifest.Entry entry) =>
         entry.Community == true
         || (!entry.Residential && (
-            (Mode == 2 && entry.House is >= 21 and <= 30) ||
+            (Mode == 2 && entry.House is >= 21 and <= 33) ||
             (Mode == 3 && entry.House is >= 40 and <= 49) ||
             (Mode == 5 && entry.House is >= 81 and <= 89)));
 
@@ -1684,8 +1725,7 @@ public sealed class OriginalNeighborhoodOverlay
         if (_travelFilter is null)
             return null;
 
-        var (left, top, factor) = Transform(canvas, uiScale);
-        double chromeTop = TopChromeY(top, factor);
+        var (left, chromeTop, factor) = BannerTransform(canvas, uiScale);
         var logical = new CGPoint((point.X - left) / factor, (point.Y - chromeTop) / factor);
         var positions = _travelFilter.Positions;
         for (int i = 0; i < positions.Count; i++)
@@ -2008,7 +2048,7 @@ public sealed class OriginalNeighborhoodOverlay
         int house = entry.House;
         int? index = house switch
         {
-            >= 21 and <= 31 => house < 24 ? 13 : 14,
+            >= 21 and <= 33 => house < 24 ? 13 : 14,
             >= 40 and <= 49 => house < 43 ? 15 : 16,
             >= 81 and <= 89 => house < 84 ? 24 : 25,
             >= 93 and <= 99 => 27,
@@ -2017,7 +2057,7 @@ public sealed class OriginalNeighborhoodOverlay
 
         if (index is int idx)
         {
-            if ((house is >= 21 and <= 31 || house is >= 40 and <= 49) && entry.StreetTemplate is { } template)
+            if ((house is >= 21 and <= 33 || house is >= 40 and <= 49) && entry.StreetTemplate is { } template)
                 return template;
             return _strings.NeighborhoodRollover(idx, "%s Sim Lane");
         }
@@ -2302,15 +2342,14 @@ public sealed class OriginalNeighborhoodOverlay
 
     private CGRect BannerRect(BannerAction action, CGSize canvas, float uiScale = 1f)
     {
-        var (left, top, factor) = Transform(canvas, uiScale);
+        var (left, top, factor) = action == BannerAction.Credits ? Transform(canvas, uiScale) : BannerTransform(canvas, uiScale);
         if (!_bannerButtons.TryGetValue(action, out var sheet))
             return CGRect.Zero;
 
         var position = action.Position(Mode);
-        double baseY = action == BannerAction.Credits ? top : TopChromeY(top, factor);
         return new CGRect(
             left + position.X * factor,
-            baseY + position.Y * factor,
+            top + position.Y * factor,
             sheet.Size.Width / action.FrameCount() * factor,
             sheet.Size.Height * factor);
     }
@@ -2320,7 +2359,7 @@ public sealed class OriginalNeighborhoodOverlay
         if (_travelFilter is not null)
             return null;
 
-        var (left, _, factor) = Transform(canvas, uiScale);
+        var (_, _, factor) = BannerTransform(canvas, uiScale);
         BannerAction? best = null;
         double bestDx = double.PositiveInfinity;
         foreach (var action in BannerActionExtensions.AllCases)
@@ -2332,7 +2371,7 @@ public sealed class OriginalNeighborhoodOverlay
                 continue;
             double cx = action == BannerAction.Credits || action == BannerAction.SimsLogo
                 ? rect.MidX
-                : left + (action.Position(Mode).X + action.RingCenterX1x()) * factor;
+                : rect.MinX + action.RingCenterX1x() * factor;
             double dx = Math.Abs(point.X - cx);
             if (dx < bestDx)
             {
@@ -2359,7 +2398,7 @@ public sealed class OriginalNeighborhoodOverlay
                 _bannerTipStartedAt = null;
                 try
                 {
-                    var image = OriginalGameplayOverlay.CreateImage(_device, PlacementTooltip.RasterizeHiDpi(UiText.T(text), font));
+                    var image = OriginalGameplayOverlay.CreateImage(_device, PlacementTooltip.RasterizeHiDpi(text, font));
                     _bannerTip = (action, text, image);
                 }
                 catch
@@ -2437,7 +2476,7 @@ public sealed class OriginalNeighborhoodOverlay
     {
         double now = time ?? MonotonicNowSeconds();
         var (left, top, factor) = Transform(canvas, uiScale);
-        var backgroundRect = new CGRect(left, top, _canvasWidth * factor, _canvasHeight * factor);
+        var backgroundRect = new CGRect(left, top - _northHeight * factor, _canvasWidth * factor, Background.Size.Height * factor);
         var items = new List<DrawItem>();
 
         var mapRect = _extendedBackground is { } extendedBackground
@@ -2490,6 +2529,8 @@ public sealed class OriginalNeighborhoodOverlay
         {
             var entry = house.Entry;
             double scale = factor / _houseScale;
+            if (Mode == 2 && entry.Footprint is { Length: 2 } && house.HasHighResThumbnail)
+                scale *= Math.Min(1, house.HitRect.Width / house.Closed.Size.Width);
             double closedW = house.Closed.Size.Width;
             double closedH = house.Closed.Size.Height;
             double x = left + entry.X * factor + (house.XOff / 2.0 - closedW / 2.0) * scale;
@@ -2646,16 +2687,16 @@ public sealed class OriginalNeighborhoodOverlay
             AppendSurroundMask(canvas, mapRect, factor, items);
         }
 
-        double chromeTop = TopChromeY(top, factor);
+        var (barLeft, chromeTop, barScale) = BannerTransform(canvas, uiScale);
         if (_travelFilter is null && _banner is { } banner)
         {
             items.Add(new DrawItem(
                 banner,
                 new CGRect(
-                    backgroundRect.MinX,
+                    barLeft,
                     chromeTop,
-                    banner.Size.Width * factor,
-                    banner.Size.Height * factor)));
+                    banner.Size.Width * barScale,
+                    banner.Size.Height * barScale)));
         }
 
         if (_travelFilter is null)
@@ -2677,10 +2718,10 @@ public sealed class OriginalNeighborhoodOverlay
 
         if (_travelFilter is null && _neighborhoodNumberImage is { } numberImage)
         {
-            double w = numberImage.Size.Width * factor;
-            double h = numberImage.Size.Height * factor;
-            double x = left + 136.5 * factor - w / 2.0;
-            double y = chromeTop + 20.70 * factor - h / 2.0;
+            double w = numberImage.Size.Width * barScale;
+            double h = numberImage.Size.Height * barScale;
+            double x = barLeft + 136.5 * barScale - w / 2.0;
+            double y = chromeTop + 20.70 * barScale - h / 2.0;
             items.Add(new DrawItem(numberImage, new CGRect(x, y, w, h)));
         }
 
@@ -2688,7 +2729,7 @@ public sealed class OriginalNeighborhoodOverlay
         {
             items.Add(new DrawItem(
                 toolbar,
-                new CGRect(left, chromeTop, toolbar.Size.Width * factor, toolbar.Size.Height * factor)));
+                new CGRect(barLeft, chromeTop, toolbar.Size.Width * barScale, toolbar.Size.Height * barScale)));
 
             var masks = toolbarFilter.Masks;
             var positions = toolbarFilter.Positions;
@@ -2701,10 +2742,10 @@ public sealed class OriginalNeighborhoodOverlay
                 items.Add(new DrawItem(
                     sheet,
                     new CGRect(
-                        left + positions[index] * factor,
-                        chromeTop + 20 * factor,
-                        sheet.Size.Width * factor / 4.0,
-                        sheet.Size.Height * factor),
+                        barLeft + positions[index] * barScale,
+                        chromeTop + 20 * barScale,
+                        sheet.Size.Width * barScale / 4.0,
+                        sheet.Size.Height * barScale),
                     uv: new Vector4(frame / 4f, 0f, 0.25f, 1f)));
             }
         }
@@ -2803,10 +2844,11 @@ public sealed class OriginalNeighborhoodOverlay
         }
 
         var (left, top, factor) = Transform(canvas, uiScale);
-        double tipScale = uiScale > 0f ? Math.Min(factor, Math.Max(0.25, uiScale)) : factor;
+        double barScale = BannerTransform(canvas, uiScale).Factor;
+        double tipScale = uiScale > 0f ? Math.Min(barScale, Math.Max(0.25, uiScale)) : barScale;
         bool fullBleed = _extendedBackground is { } extBg && (extBg.Width > _canvasWidth || extBg.Height > _canvasHeight);
         double boundLeft = fullBleed ? 0.0 : left;
-        double boundTop = fullBleed ? 0.0 : top;
+        double boundTop = fullBleed || _northHeight > 0 ? 0.0 : top;
         double panelRight = fullBleed ? canvas.Width : left + _canvasWidth * factor;
         double panelBottom = fullBleed ? canvas.Height : top + _canvasHeight * factor;
         var button = BannerRect(tip.Action, canvas, uiScale);

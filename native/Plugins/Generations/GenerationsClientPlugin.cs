@@ -30,7 +30,7 @@ public sealed class GenerationsClientPlugin : ISimsClientPlugin
         var text = configuration.RootElement.GetProperty("text");
         var label = (text.TryGetProperty(languageCode.ToString(System.Globalization.CultureInfo.InvariantCulture), out var words)
             ? words : text.GetProperty("1")).GetProperty("elder").GetString()!;
-        return new(GenerationsPlugin.ElderAge, label, ElderButton.Glyph) { ToddlerLabel = GenerationsPlugin.YouthWords.For(languageCode).Toddler };
+        return new(GenerationsPlugin.ElderAge, label, ElderButton.Glyph) { TeenLabel = GenerationsPlugin.YouthWords.For(languageCode).Teen, ToddlerLabel = GenerationsPlugin.YouthWords.For(languageCode).Toddler };
     }
 
     public IPluginVoiceEffect? CreateVoiceEffect(string name) => name == ElderVoice.Name ? new ElderVoice() : null;

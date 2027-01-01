@@ -15,7 +15,7 @@ public static class IdleForInputPrimitive
         var (world, _, frame) = context;
         var me = Person(context);
         if (me.LifeStageWaiting && world.IsBetweenActions(me)) return PrimitiveResult.Stop;
-        var idle = ShouldInterrupt(world, me);
+        var idle = me.CurrentActionRecord?.FinishAtIdle == true || ShouldInterrupt(world, me);
 
         var index = (short)(operand[0] | operand[1] << 8);
         var flag = (short)(operand[2] | operand[3] << 8);

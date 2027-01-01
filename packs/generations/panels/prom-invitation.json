@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "prom-invitation",
+  "title": "Senior Prom",
+  "portraitBinding": "teen",
+  "choice": {
+    "message": "What should I wear?",
+    "messageBinding": "invitation",
+    "buttons": [
+      { "action": "h-formal", "text": "Velvet Dress" },
+      { "action": "h-tux", "text": "Tuxedo" },
+      { "action": "cancel" }
+    ]
+  }
+}

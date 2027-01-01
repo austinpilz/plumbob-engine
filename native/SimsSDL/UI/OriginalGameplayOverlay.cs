@@ -1357,7 +1357,7 @@ public sealed partial class OriginalGameplayOverlay
                 double jobIconHeight = ActiveJobIcons.Size.Height / 22.0;
                 parts.Add(JobIcon(career, sx, layout.JobIconOrigin.Y, false));
 
-                var jobHeader = Text(_strings.CareerJobLabel(), _careerFont, Device);
+                var jobHeader = Text(career.IsHighSchool ? _strings.CareerSchool() : _strings.CareerJobLabel(), _careerFont, Device);
                 parts.Add(new Part(jobHeader, new CGRect(layout.HeaderOrigin.X, layout.HeaderOrigin.Y, jobHeader.Size.Width, jobHeader.Size.Height)));
 
                 string titleText;
@@ -1384,23 +1384,31 @@ public sealed partial class OriginalGameplayOverlay
                     parts.Add(new Part(lineImage, new CGRect(sx, titleTop + index * _careerFont.LineHeight, lineImage.Size.Width, lineImage.Size.Height)));
                 }
 
-                var activeSalaryBtn = ActiveSalaryButton;
-                double salaryIconW = activeSalaryBtn.Size.Width / 4.0;
-                double salaryIconH = activeSalaryBtn.Size.Height;
-                parts.Add(new Part(
-                    activeSalaryBtn,
-                    new CGRect(sx, layout.SalaryRect.Y + Math.Floor((15.0 - salaryIconH) / 2.0), salaryIconW, salaryIconH),
-                    new Vector4(0f, 0f, 0.25f, 1f)));
+                if (career.IsHighSchool)
+                {
+                    var hours = Text("8 AM - 3 PM", _careerFont, Device);
+                    parts.Add(new Part(hours, new CGRect(sx, layout.SalaryRect.Y, hours.Size.Width, hours.Size.Height)));
+                }
+                else
+                {
+                    var activeSalaryBtn = ActiveSalaryButton;
+                    double salaryIconW = activeSalaryBtn.Size.Width / 4.0;
+                    double salaryIconH = activeSalaryBtn.Size.Height;
+                    parts.Add(new Part(
+                        activeSalaryBtn,
+                        new CGRect(sx, layout.SalaryRect.Y + Math.Floor((15.0 - salaryIconH) / 2.0), salaryIconW, salaryIconH),
+                        new Vector4(0f, 0f, 0.25f, 1f)));
 
-                string salary = career.HasJob && !career.IsSchool
-                    ? "§" + (career.Salary ?? 0).ToString(CultureInfo.InvariantCulture)
-                    : _strings.CareerUnavailable(false);
-                var salaryImage = Text(salary, _careerFont, Device);
-                double salaryTextW = Math.Min(Math.Max(1.0, summaryW - (salaryIconW + 3.0)), salaryImage.Size.Width);
-                parts.Add(new Part(
-                    salaryImage,
-                    new CGRect(sx + salaryIconW + 3.0, layout.SalaryRect.Y, salaryTextW, salaryImage.Size.Height),
-                    new Vector4(0f, 0f, (float)(salaryTextW / Math.Max(1.0, salaryImage.Size.Width)), 1f)));
+                    string salary = career.HasJob && !career.IsSchool
+                        ? "§" + (career.Salary ?? 0).ToString(CultureInfo.InvariantCulture)
+                        : _strings.CareerUnavailable(false);
+                    var salaryImage = Text(salary, _careerFont, Device);
+                    double salaryTextW = Math.Min(Math.Max(1.0, summaryW - (salaryIconW + 3.0)), salaryImage.Size.Width);
+                    parts.Add(new Part(
+                        salaryImage,
+                        new CGRect(sx + salaryIconW + 3.0, layout.SalaryRect.Y, salaryTextW, salaryImage.Size.Height),
+                        new Vector4(0f, 0f, (float)(salaryTextW / Math.Max(1.0, salaryImage.Size.Width)), 1f)));
+                }
 
                 double perfIconW = _performanceButton.Size.Width / 4.0;
                 double perfIconH = _performanceButton.Size.Height;

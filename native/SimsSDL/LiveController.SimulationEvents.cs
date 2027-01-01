@@ -1,11 +1,16 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using SimsSimulation;
 
 namespace SimsSDL;
 
 internal sealed partial class LiveController
 {
     private (string Id, int Sim, Action? Retry)? _pendingBiography;
+    private int? _clubPrint;
+    private bool _returnFromAlbum;
+
+
 
     private void RequestBiography(int sim)
     {
@@ -140,6 +145,16 @@ internal sealed partial class LiveController
             string? type = evt.JsonString("type");
             string? id = evt.JsonString("id");
             bool ok = evt.JsonBool("ok") == true;
+            if (type == "response" && ok && evt.JsonString("operation") == "interact" &&
+                evt.JsonDict("result") is { } choice && choice.TryGetValue("nightOut", out var outing) &&
+                outing.Deserialize<SimulationServer.OutingPlan>(PackContentPaths.CamelCaseJsonReadOptions) is { } plan)
+                PlanNightOut(plan);
+            if (type == "response" && !ok && evt.JsonString("operation") is "nightOut" or "setLotType")
+            {
+                PresentLocalFeedback("Nightclub", evt.JsonString("error") ?? "Try again in a moment.");
+                return;
+            }
+
 
             if (type == "response" && _pendingBiography is { } bio && id == bio.Id)
             {
@@ -456,6 +471,43 @@ internal sealed partial class LiveController
                 Log($"tutorial flash {flashTarget} {flashValue} {flashOn}: {highlightText}");
             }
 
+            if (type == "clubPhoto" && evt.JsonInt("house") == _currentHouse && evt.JsonString("rgba") is { } pixels &&
+                evt.JsonInt("width") is int width && evt.JsonInt("height") is int height)
+            {
+                _clubPrint = null;
+                try
+                {
+                    var album = new PhotoAlbum(Path.Combine(NeighborhoodUserData, "PhotoAlbum"));
+                    album.Capture(Convert.FromBase64String(pixels), width, height, .9f, evt.JsonString("caption") ?? "");
+                    _clubPrint = _currentHouse;
+                    PlayUISound("ui_camera_photo");
+                }
+                catch (Exception error)
+                {
+                    Log($"Photo Album {error}");
+                    PresentLocalFeedback("Photo Album", "Could not save this photo.");
+                }
+            }
+            if (type == "showClubPhoto" && evt.JsonInt("house") == _currentHouse && _clubPrint == _currentHouse)
+            {
+                _clubPrint = null;
+                if (Renderer.LiveMode && Ui.ShowsLot && !Ui.Camera.Visible && !Ui.Album.Visible &&
+                    !HasBlockingDialog && !Ui.OptionsMode && PendingPhoto == null)
+                {
+                    try
+                    {
+                        EnterCameraMode();
+                        Ui.Album.Open(Path.Combine(NeighborhoodUserData, "PhotoAlbum"), newest: true);
+                        _returnFromAlbum = true;
+                    }
+                    catch
+                    {
+                        LeaveCameraMode();
+                        PresentLocalFeedback("Photo Album", "Could not open this photo.");
+                    }
+                }
+            }
+
             if (type == "visitNotice"
                 && evt.JsonString("title") is { } visitTitle
                 && evt.JsonString("message") is { } visitMessage)
@@ -560,7 +612,7 @@ internal sealed partial class LiveController
                 _lastHouseStateClass = null;
                 _lastLotTransitInfo = 0;
                 DismissMenu();
-                Ui.PluginPanel = null;
+                CloseLocalPanel();
                 Ui.HudStrips.Clear();
                 Ui.SoundOptions.Dismiss();
                 Ui.CheatConsole.Close();
@@ -1278,6 +1330,7 @@ internal sealed partial class LiveController
 
     private void ApplyState(IReadOnlyDictionary<string, JsonElement> state, int speed)
     {
+        ReadVenue(state);
         _fanWeather.Update(state);
         _lastHouseStateClass = state.JsonInt("houseStateClass");
         _lastLotTransitInfo = state.JsonInt("lotTransitInfo") ?? 0;

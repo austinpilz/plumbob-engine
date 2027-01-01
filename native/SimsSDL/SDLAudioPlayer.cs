@@ -1,7 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using SimsNative.Plugins;
 using System.Runtime.CompilerServices;
 using NLayer;
-using SimsNative.Plugins;
 
 namespace SimsSDL;
 
@@ -20,6 +21,7 @@ internal sealed class AudioMixer
         public float LowLeft;
         public float LowRight;
         public IPluginVoiceEffect? Effect;
+        public StageMicrophone? Microphone;
 
         public readonly int Frame => (int)FramePosition;
 
@@ -48,10 +50,13 @@ internal sealed class AudioMixer
             Loop = settings.Loop;
             Outdoors = settings.Outdoors;
             PitchScale = settings.PitchScale;
+            if (settings.Speakers.HasValue) Microphone ??= new();
+            Microphone?.Route(settings.Speakers);
         }
     }
 
-    public readonly record struct VoiceSettings(float Left, float Right, bool Loop, bool Outdoors, float PitchScale);
+    public readonly record struct VoiceSettings(float Left, float Right, bool Loop, bool Outdoors, float PitchScale,
+        StageMicrophone.Feeds? Speakers = null);
 
     public delegate void VoiceMutator(ref Voice voice);
 
@@ -231,7 +236,7 @@ internal sealed class AudioMixer
                     ? Math.Clamp(voice.PitchScale, 0.0625, 4.0)
                     : 1.0;
 
-                if (voice.Effect is null && Math.Abs(step - 1.0) < 1e-6 &&
+                if (voice.Effect is null && voice.Microphone is null && Math.Abs(step - 1.0) < 1e-6 &&
                     Math.Abs(voice.FramePosition - Math.Floor(voice.FramePosition)) < 1e-6)
                 {
                     int frame = (int)voice.FramePosition;
@@ -331,7 +336,13 @@ internal sealed class AudioMixer
                         }
                         int output = written * 2;
 
-                        if (muffle)
+                        if (voice.Microphone is { } microphone)
+                        {
+                            var pair = microphone.Mix(sL, sR, leftGain, rightGain);
+                            target[output] += pair.X;
+                            target[output + 1] += pair.Y;
+                        }
+                        else if (muffle)
                         {
                             low0 += a * (sL - low0);
                             low1 += a * (sR - low1);
@@ -349,6 +360,7 @@ internal sealed class AudioMixer
 
                     voice.LowLeft = low0;
                     voice.LowRight = low1;
+                    if (voice.Microphone is { Disconnected: true }) voice.Microphone = null;
                     voice.FramePosition = pos;
                     if (voice.FramePosition >= total && complete)
                     {
@@ -812,21 +824,31 @@ public sealed class SDLAudioPlayer : IDisposable
         }
     }
 
-    private AudioMixer.VoiceSettings Settings(AudioEvent evt)
+    private AudioMixer.VoiceSettings Settings(AudioEvent evt) => Settings(evt, Spatial);
+
+    internal static AudioMixer.VoiceSettings Settings(AudioEvent evt, Func<AudioEvent, (float Pan, float Gain)>? spatial)
     {
         (float Pan, float Gain)? position = (evt.Spatial == true || evt.Zoom == true) && (evt.OwnerID ?? -1) > 0
-            ? Spatial?.Invoke(evt)
+            ? spatial?.Invoke(evt)
             : null;
         float volume = (evt.Volume ?? 1f) * (position?.Gain ?? 1f);
         float pan = evt.Spatial == true ? position?.Pan ?? evt.Pan ?? 0f : evt.Pan ?? 0f;
+        static Vector2 Gains(float level, float p) => new(level * (p > 0f ? 1f - p : 1f), level * (p < 0f ? 1f + p : 1f));
+        Vector2 Cabinet(short owner)
+        {
+            var (pan, gain) = spatial?.Invoke(evt with { OwnerID = owner, Spatial = true, Zoom = true }) ?? (0f, 1f);
+            return Gains((evt.Volume ?? 1f) * gain, pan);
+        }
+        var direct = Gains(volume, pan);
+        StageMicrophone.Feeds? speakers = evt is { Speakers: [var a, var b], Group: "VOX", Loop: false, OwnerID: > 0 }
+            ? new(Cabinet(a), Cabinet(b)) : null;
         return new AudioMixer.VoiceSettings(
-            volume * (pan > 0f ? 1f - pan : 1f),
-            volume * (pan < 0f ? 1f + pan : 1f),
+            direct.X, direct.Y,
             evt.Loop == true,
             evt.Group == "AMBIENCE",
             evt.PitchScale is float pitch && float.IsFinite(pitch) && pitch > 0f
                 ? Math.Clamp(pitch, 0.0625f, 4f)
-                : 1f);
+                : 1f, speakers);
     }
 
     public void SetAmbientMasterVolume(float volume)
@@ -852,7 +874,7 @@ public sealed class SDLAudioPlayer : IDisposable
         _spatialBatch.Clear();
         foreach (var kv in _events)
         {
-            if (kv.Value.Spatial == true || kv.Value.Zoom == true)
+            if (kv.Value.Spatial == true || kv.Value.Zoom == true || kv.Value.Speakers != null)
                 _spatialBatch.Add((kv.Key, Settings(kv.Value)));
         }
         if (_spatialBatch.Count > 0)

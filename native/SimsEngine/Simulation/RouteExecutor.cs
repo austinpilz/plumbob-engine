@@ -3,6 +3,38 @@ using System.Buffers;
 
 namespace SimsEngine.Simulation;
 
+public sealed class ArrivalGesture(ObjectPosition target, short facing, IReadOnlyList<AvatarAnimationClip> clips)
+{
+    private int index;
+    private AvatarAnimationPlayback? playing;
+    public bool? Finished { get; private set; }
+    internal bool Started => playing != null;
+
+    public void Cancel() => Finished = false;
+
+    internal PrimitiveResult Advance(SimulationWorld world, XPerson person)
+    {
+        if (Finished == false || person.ActiveActionCancelRequested || person.Position != target ||
+            person[ObjectData.Direction] != facing || playing != null && playing != person.AnimationPlayback)
+        {
+            if (playing != null && playing == person.AnimationPlayback) world.StopCurrentAnimation(person);
+            Finished = false;
+            return PrimitiveResult.False;
+        }
+        if (playing is { EndReached: false } && playing.Frame < playing.Clip.FrameCount - 1) return PrimitiveResult.Stop;
+        if (index == clips.Count)
+        {
+            Finished = true;
+            return PrimitiveResult.True;
+        }
+        person.AnimatorControlState = 0;
+        person.AnimatorPracticeScaleEnabled = false;
+        playing = new(clips[index++], false, false, person.AnimatorMilliseconds) { Interruptible = true };
+        world.BeginPrimaryAnimation(person, playing);
+        return PrimitiveResult.Stop;
+    }
+}
+
 public sealed record RouteState(short AnchorObjectId, ObjectPosition Destination, RoutingSlotRequest Slot,
     short PendingPortalId = 0, int PortalCallerDepth = -1, StackFrame? OwnerFrame = null, short OpenedPortalId = 0,
     short ArrivalFacing = 0, short PendingPortalFunctionObjectId = 0, short OpenedPortalFunctionObjectId = 0,
@@ -24,6 +56,21 @@ public sealed record RouteState(short AnchorObjectId, ObjectPosition Destination
     internal int PersonCollisionReplans { get; init; }
     internal IReadOnlyList<RouteExecutor.RouteWaypoint>? MotionPath { get; init; }
     internal int MotionTargetPathIndex { get; init; } = -1;
+    public ArrivalGesture? Gesture { get; init; }
+    public bool TurnsAtWaypoint
+    {
+        get
+        {
+            int index = MotionTargetPathIndex;
+            if (MotionPath is not { } path || index < 1 || index + 1 >= path.Count) return false;
+            var a = path[index - 1];
+            var b = path[index];
+            var c = path[index + 1];
+            float incoming = Character.AvatarDirection.Toward(b.X - a.X, b.Y - a.Y);
+            float outgoing = Character.AvatarDirection.Toward(c.X - b.X, c.Y - b.Y);
+            return MathF.Abs(Character.AvatarDirection.ShortestDelta(incoming, outgoing)) >= 2f;
+        }
+    }
     internal IReadOnlyList<RouteExecutor.RouteWaypoint>? FollowPath { get; init; }
     internal int FollowWaypointIndex { get; init; }
     internal bool LookTowardsFollow { get; init; }
@@ -336,6 +383,14 @@ internal static partial class RouteExecutor
         }
     }
 
+    private static PrimitiveResult ContinueGesture(SimulationWorld world, XPerson person, StackFrame frame, ArrivalGesture gesture)
+    {
+        var result = gesture.Advance(world, person);
+        frame.Waiting = result == PrimitiveResult.Stop;
+        if (!frame.Waiting) ClearRoute(person);
+        return result;
+    }
+
     public static PrimitiveResult Continue(SimulationWorld world, XObject me, StackFrame frame, TreeStack? stack)
     {
         if (me is not XPerson person)
@@ -346,6 +401,8 @@ internal static partial class RouteExecutor
             frame.Waiting = false;
             return PrimitiveResult.False;
         }
+        if (route.Gesture is { Started: true } gesture)
+            return ContinueGesture(world, person, frame, gesture);
         if (route.PendingFailureFeedbackDepth >= 0)
         {
             if (stack is not null && stack.Frames.Count > route.PendingFailureFeedbackDepth)
@@ -688,6 +745,8 @@ internal static partial class RouteExecutor
                 placementAccepted ? "follow-completed" : "follow-placement-rejected", null);
             if (!placementAccepted && !route.LookTowardsFollow)
                 return FinishRouteFailure(world, person, route, frame, stack, failureReason: 1);
+            if (route.Gesture is { } arrival)
+                return ContinueGesture(world, person, frame, arrival);
             ClearRoute(person);
             frame.Waiting = false;
             return PrimitiveResult.True;
