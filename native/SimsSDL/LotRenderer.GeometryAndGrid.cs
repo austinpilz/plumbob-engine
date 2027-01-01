@@ -1224,6 +1224,7 @@ public sealed partial class LotRenderer
                 }
 
                 _floorBrushVertices = brushVerts;
+        _floorBrushOnGround = !wallpaper;
                 if (!string.Equals(_floorBrushTextureKey, file, cmp) || (_floorBrushTexture is null && _floorBrushPixels is null))
                 {
                     var bitmap = new SimsBitmap(File.ReadAllBytes(file));

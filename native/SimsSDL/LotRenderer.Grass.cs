@@ -31,6 +31,7 @@ public sealed partial class LotRenderer
     private bool _grassSkipRing;
     private uint _grassColorKey;
     private uint _roofColorKey;
+    private (AvatarVertex[]? Brush, GrassPatch[]? Source, GrassPatch[]? Patches) _brushedGrass;
 
     internal readonly record struct GrassPatch(uint Index, Vector4 Bounds)
     {
@@ -189,7 +190,8 @@ public sealed partial class LotRenderer
             new Vector2(sky.GetValueOrDefault("sky.autumnTurf"), sky.GetValueOrDefault("sky.springBloom")));
     }
 
-    private unsafe void DrawLitGrass(nint command, GPUTexture color, GPUTexture depth, GPUTexture light, LotScene scene, GrassDraw draw)
+    private unsafe void DrawLitGrass(nint command, GPUTexture color, GPUTexture depth, GPUTexture light, LotScene scene, GrassDraw draw,
+        SimsSDL.Core.SceneViewport viewport, Vector2 canvas)
     {
         if (_terrainBuffer is not { } buffer) return;
         nint pass = BeginPass(command, color, depth, clearColor: false, clearDepth: false, label: "Grass");
@@ -201,10 +203,35 @@ public sealed partial class LotRenderer
             var binding = new SDL_GPUTextureSamplerBinding { texture = light.Handle, sampler = GPU.Sampler };
             SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
             DrawGrass(command, pass, scene, draw);
+            EncodeBuildPreviews(pass, command, viewport, canvas, SDL_GPU_SAMPLECOUNT_1);
         }
         finally
         {
             SDL_EndGPURenderPass(pass);
+        }
+    }
+
+    private GrassPatch[] OutsideFloorBrush(GrassPatch[] patches)
+    {
+        var brush = _floorBrushVertices;
+        if (!ShowsPlacement || !_floorBrushOnGround || brush.Length == 0) return patches;
+        if (_brushedGrass.Brush != brush || _brushedGrass.Source != patches)
+            _brushedGrass = (brush, patches, patches.Where(patch => !Brushed(patch.Bounds)).ToArray());
+        return _brushedGrass.Patches!;
+
+        bool Brushed(Vector4 bounds)
+        {
+            var centre = new Vector2(bounds.X + bounds.Z, bounds.Y + bounds.W + 8f) * 0.5f;
+            for (int i = 0; i + 2 < brush.Length; i += 3)
+            {
+                Vector4 a = brush[i].Position, b = brush[i + 1].Position, c = brush[i + 2].Position;
+                float ab = Side(a, b), bc = Side(b, c), ca = Side(c, a);
+                if ((ab >= 0f && bc >= 0f && ca >= 0f) || (ab <= 0f && bc <= 0f && ca <= 0f)) return true;
+            }
+            return false;
+
+            float Side(Vector4 from, Vector4 to) =>
+                (to.X - from.X) * (centre.Y - from.Y) - (to.Y - from.Y) * (centre.X - from.X);
         }
     }
 
@@ -213,6 +240,7 @@ public sealed partial class LotRenderer
         var (clip, transform, wetness, sun, seasonal, turf) = draw;
         var patches = _grassPatches ??= GrassPatches(scene, _grassSkipRing);
         if (patches.Length == 0 && _outerPatches.Length == 0) return;
+        patches = OutsideFloorBrush(patches);
         float scale = transform.Rect.Z;
         Vector2 right = LotWind.Right(scene.CameraOrientation ?? 0);
         var (stride, lod) = GrassDetail(VisualZoomFactor);
