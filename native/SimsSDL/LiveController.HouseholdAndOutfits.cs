@@ -900,7 +900,7 @@ internal sealed partial class LiveController
 
         var creation = new OriginalHouseholdCreationOverlay(Content, Ui.Device, _clientPlugins?.CreationAgeButton(Content.Language.Code));
         var weakSelf = new WeakReference<LiveController>(this);
-        creation.FavoritesPath = Path.Combine(Options.DataRoot ?? Workspace, "runtime", "profiles", Options.Profile, "Settings", "wardrobe.txt");
+        creation.FavoritesPath = WardrobePath;
         creation.PlaySound = name =>
         {
             if (weakSelf.TryGetTarget(out var self))
@@ -1255,6 +1255,8 @@ internal sealed partial class LiveController
         };
     }
 
+    private string WardrobePath => Path.Combine(Options.DataRoot ?? Workspace, "runtime", "profiles", Options.Profile, "Settings", "wardrobe.txt");
+
     private void OpenOutfitPicker(GameDialog dialog)
     {
         DismissMenu();
@@ -1270,6 +1272,7 @@ internal sealed partial class LiveController
         Dictionary<string, JsonElement>? result = evt.JsonDict("result");
         var names = new List<string>();
         var values = new List<int>();
+        var outfits = new List<HouseholdAppearanceCatalog.Choice>();
         if (result?.JsonArray("choices") is { } choices)
         {
             foreach (var choice in choices)
@@ -1277,6 +1280,8 @@ internal sealed partial class LiveController
                 if (choice.JsonString("name") is { } name)
                 {
                     names.Add(name);
+                    string texture = choice.JsonString("texture") ?? "";
+                    outfits.Add(new(texture.Length == 0 ? name : name + "|" + texture, texture.Length == 0 ? name : texture));
                     values.Add(choice.TryGetValue("value", out var value) && value.TryGetInt32(out var number) && number >= 0
                         ? number
                         : values.Count);
@@ -1317,6 +1322,22 @@ internal sealed partial class LiveController
             {
                 Ui.OutfitPicker.Move(startIndex);
             }
+            if (Ui.OutfitPicker is { Pet: false } live && !Options.AnswerDialogs)
+            {
+                var wardrobe = new OriginalHouseholdCreationOverlay(Content, Ui.Device)
+                {
+                    FavoritesPath = WardrobePath,
+                    PlaySound = sound => PlayUISound(sound)
+                };
+                wardrobe.OpenOutfits(dialog.Token, outfits, live.Index, index =>
+                {
+                    live.Move(index - live.Index);
+                    RequestOutfitPreview();
+                }, index => HandleOutfitPicker(index < 0
+                    ? new OriginalOutfitPickerOverlay.Action.Cancel()
+                    : new OriginalOutfitPickerOverlay.Action.Buy(index), live));
+                live.Wardrobe = wardrobe;
+            }
             PlayUISound("ui_piemenu_appear");
             RequestOutfitPreview();
             if (Options.AnswerDialogs && Ui.OutfitPicker is { } picker)
@@ -1326,6 +1347,7 @@ internal sealed partial class LiveController
         }
         catch (Exception error)
         {
+            CloseOutfitPicker();
             Log($"Outfit picker: {error}");
             _ = Send(
                 "dialogResponse",
@@ -1345,6 +1367,12 @@ internal sealed partial class LiveController
             return;
         }
 
+        if (picker.Wardrobe != null)
+        {
+            _queuedOutfitPreview = true;
+            Renderer.ClearAppearancePreview(0);
+            return;
+        }
         _pendingOutfitPreview = Send("outfitPreview", new Dictionary<string, object?> { ["index"] = picker.Index });
     }
 
@@ -1420,6 +1448,7 @@ internal sealed partial class LiveController
 
     private void CloseOutfitPicker()
     {
+        _queuedOutfitPreview = false;
         Ui.OutfitPicker = null;
         _pendingOutfitPreview = null;
         Renderer.ClearAppearancePreview();
@@ -1727,7 +1756,7 @@ internal sealed partial class LiveController
             return true;
         }
 
-        if (Ui.HouseholdCreation is { } creation)
+        if (Ui.AppearanceEditor is { } creation)
         {
             ClickHouseholdCreation(creation, point);
             return true;
@@ -1738,7 +1767,7 @@ internal sealed partial class LiveController
 
     private bool? ScreenKey(Key key)
     {
-        if (Ui.OutfitPicker is { } outfitPicker)
+        if (Ui.OutfitPicker is { Wardrobe: null } outfitPicker)
         {
             switch (key)
             {
@@ -1759,8 +1788,13 @@ internal sealed partial class LiveController
             return true;
         }
 
-        if (Ui.HouseholdCreation is { } creation)
+        if (Ui.AppearanceEditor is { } creation)
         {
+            if (Ui.OutfitPicker != null && key is Key.Left or Key.Right && creation.EmptySearch)
+            {
+                creation.StepOutfit(key is Key.Left ? -1 : 1);
+                return true;
+            }
             var weakSelf = new WeakReference<LiveController>(this);
             var weakCreation = new WeakReference<OriginalHouseholdCreationOverlay>(creation);
             if (creation.NameKey(key, IsShiftHeld(), IsCtrlHeld() || (SDL_GetModState() & SDL_KMOD_GUI) != 0)) return true;
@@ -1982,7 +2016,7 @@ internal sealed partial class LiveController
             int key = _pendingHouseholdPreviewKey;
             if (key == 0)
             {
-                if (Ui.HouseholdCreation is not { ShowsFamilyPage: false } creation)
+                if (Ui.AppearanceEditor is not { ShowsFamilyPage: false } creation)
                 {
                     Renderer.ClearAppearancePreview(key: 0);
                 }
@@ -1998,7 +2032,7 @@ internal sealed partial class LiveController
                     }
                 }
             }
-            else if (Ui.HouseholdCreation is { } editor && (key > 0 ? editor.ShowsFamilyPage : editor.Browsing)
+            else if (Ui.AppearanceEditor is { } editor && (key > 0 ? editor.ShowsFamilyPage : editor.Browsing)
                 && editor.MemberPreviewSelections() is { } selections
                 && selections.TryGetValue(key, out var memberSelection)
                 && memberSelection == _pendingHouseholdSelection)

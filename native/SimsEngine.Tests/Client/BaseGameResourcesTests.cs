@@ -22,6 +22,11 @@ public sealed class BaseGameResourcesTests
             File.WriteAllBytes(Path.Combine(root, "Archive.FaR"),
                 [.. "FAR!byAZ"u8, 1, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0]);
 
+            string nestedPack = Directory.CreateDirectory(Path.Combine(root, "The Sims World", "Packs", "Mannequin")).FullName;
+            File.WriteAllText(Path.Combine(nestedPack, "pack.json"), "{}");
+            var packFiles = Directory.CreateDirectory(Path.Combine(nestedPack, "files", "Downloads"));
+            File.WriteAllBytes(Path.Combine(packFiles.FullName, "ual.far"), []);
+
             var resources = new BaseGameResources(root);
             var expected = extensions.Select(ext => $"downloads/nested/test.{ext.ToLowerInvariant()}").Append("archive.far");
             Assert.Equal(expected.Order(StringComparer.Ordinal), resources.Files.Select(r => r.Key).Order(StringComparer.Ordinal));

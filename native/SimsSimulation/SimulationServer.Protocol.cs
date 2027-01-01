@@ -489,6 +489,7 @@ internal sealed partial class SimulationServer
                 if (world is not null) SyncSelectedSimFlags(world, selectedSim);
                 if (selectionChanged)
                 {
+                    plugins?.NotifySelectedSimChanged();
                     world?.DispatchNotice(0xe4, requestedSim);
                     RefreshDynamicOrExport();
                 }
@@ -1428,7 +1429,7 @@ internal sealed partial class SimulationServer
                 {
                     pet = context.Pet,
                     start = outfits.StartIndex(context, choices),
-                    choices = choices.Select(c => new { name = c.Appearance, value = c.Value }).ToArray()
+                    choices = choices.Select(c => new { name = c.Appearance, texture = c.BodyTexture, value = c.Value }).ToArray()
                 };
                 break;
             }

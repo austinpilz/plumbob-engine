@@ -2132,6 +2132,68 @@ flows = {
         shot {shots}/ground-walk-arrived.png
         quit
     """,
+    "opening-recolour": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key f2
+        waitfor catalog 300
+        control Walls up
+        zoom near
+        wait 60
+        centre door
+        wait 40
+        move 240 180
+        shot {shots}/door-original.png
+        control Recolour
+        control Cherry
+        hoverobject door
+        wait 15
+        shot {shots}/door-preview.png
+        clickobject door
+        waitfor canundo 180
+        waitfor built 300
+        move 240 180
+        wait 15
+        shot {shots}/door-painted.png
+        centre window
+        wait 40
+        shot {shots}/window-original.png
+        control Teal
+        hold shift
+        clickobject window
+        hold none
+        waitfor built 300
+        move 240 180
+        wait 15
+        shot {shots}/window-painted.png
+        control Undo construction
+        waitfor canredo 180
+        waitfor built 300
+        move 240 180
+        wait 15
+        shot {shots}/window-undo.png
+        quit
+    """,
+    "generations-paused-selection": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key 1
+        wait 90
+        control Select Cassandra
+        wait 30
+        key p
+        hover age-indicator
+        wait 40
+        shot {shots}/paused-cassandra.png
+        control Select Mortimer
+        wait 10
+        hover age-indicator
+        wait 40
+        shot {shots}/paused-mortimer.png
+        quit
+    """,
     "downtown-formal": """
         autodismiss
         waitfor lot 900
@@ -2158,12 +2220,17 @@ flows = {
         autodismiss off
         waitfor outfit 1100
         keep-speed off
-        wait 30
+        wait 120
         shot {shots}/downtown-formal.png
-        key right
-        wait 30
+        control Star Outfit 2
+        control Favorites
+        wait 10
+        control Outfit 1
+        wait 35
         shot {shots}/downtown-formal-next.png
-        key escape
+        key enter
+        wait 60
+        shot {shots}/downtown-formal-confirmed.png
         quit
     """,
     "downtown-shopping": """
@@ -8791,7 +8858,7 @@ quit
         start = ["--house", "7", "--scale", "1"]
     if name == "sharp-faces-7":
         start = ["--house", "7"]
-    if name in ("object-recolour", "catalog-finishes"):
+    if name in ("opening-recolour", "object-recolour", "catalog-finishes"):
         start += ["--width", "1160", "--height", "820"]
     if name == "neighborhood-picker-bitmap":
         start += ["--scale", "1.65"]

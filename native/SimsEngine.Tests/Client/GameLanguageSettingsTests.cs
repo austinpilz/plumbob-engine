@@ -48,6 +48,22 @@ public sealed class GameLanguageSettingsTests
     }
 
     [InstalledFact]
+    public void ThaiWordSeparatorsDoNotRenderAsUnderscores()
+    {
+        var game = TestGameLocator.Locate();
+        Assert.NotNull(game);
+        var content = new GameContent(game, languageCode: 19);
+        var font = new SimsBitmapFont(content.Read("UIGraphics/Fonts/variablesans_10.ffn"));
+        Assert.Equal("ภาษาไทย", Assert.Single(font.WrappedLines("ภาษา_ไทย", 500)));
+        Assert.Equal(new[] { "ภาษา", "ไทย" }, font.WrappedLines("ภาษา_ไทย",
+            Math.Max(font.TextWidth("ภาษา"), font.TextWidth("ไทย"))));
+        Assert.Equal(font.TextWidth("ภาษาไทย"), font.TextWidth("ภาษา_ไทย"));
+        Assert.Equal(font.Rasterize("ภาษาไทย", 255, 255, 255).Rgba,
+            font.Rasterize("ภาษา_ไทย", 255, 255, 255).Rgba);
+        Assert.Equal("family_name", Assert.Single(font.WrappedLines("family_name", 500)));
+    }
+
+    [InstalledFact]
     public void PlayableLotUsesTheSelectedLanguageForDialogsAndScripts()
     {
         var game = E2E.E2EHarness.RequireGameDir(5);

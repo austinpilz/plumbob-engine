@@ -521,7 +521,7 @@ internal sealed partial class LiveController
                     .ToList();
             }
 
-            if (Ui.HouseholdCreation is { } creation)
+            if (Ui.AppearanceEditor is { } creation)
             {
                 return creation.Controls(_canvas, Renderer.UIScale);
             }
@@ -910,14 +910,14 @@ internal sealed partial class LiveController
                 return;
             }
 
-            if (!HasBlockingDialog && Ui.OutfitPicker is { } picker && picker.BeginArrowPress(Local(point), LogicalCanvas))
+            if (!HasBlockingDialog && Ui.OutfitPicker is { Wardrobe: null } picker && picker.BeginArrowPress(Local(point), LogicalCanvas))
             {
                 _pressedOutfit = picker;
                 PrimaryGesture = true;
                 return;
             }
 
-            if (Ui.GameDialog == null && Ui.HouseholdCreation is { } creator &&
+            if (Ui.GameDialog == null && Ui.AppearanceEditor is { } creator &&
                 (creator.BeginNamePress(point, canvas, IsShiftHeld()) ||
                  creator.BeginSelectorPress(point, canvas, Ui.OptionsPanel.PlayOptions.QuickTips)))
             {
@@ -1254,7 +1254,7 @@ internal sealed partial class LiveController
             PrimaryGesture = false;
             if (creator.DragName(point, _canvas, true)) return;
             if (creator.EndSelectorPress(point, _canvas, Ui.OptionsPanel.PlayOptions.QuickTips) &&
-                Ui.HouseholdCreation == creator && Ui.GameDialog == null && !Ui.Loading)
+                Ui.AppearanceEditor == creator && Ui.GameDialog == null && !Ui.Loading)
                 Click(point);
             return;
         }
@@ -1629,7 +1629,7 @@ internal sealed partial class LiveController
             return;
         }
 
-        if (Ui.OutfitPicker is { } outfitPicker)
+        if (Ui.OutfitPicker is { Wardrobe: null } outfitPicker)
         {
             if (outfitPicker.Click(Local(point), LogicalCanvas) is { } action)
             {
@@ -2414,7 +2414,7 @@ internal sealed partial class LiveController
                 return;
             }
 
-            if (Ui.OutfitPicker is { } outfitPicker)
+            if (Ui.OutfitPicker is { Wardrobe: null } outfitPicker)
             {
                 Ui.Gameplay.ClearInventoryHover();
                 outfitPicker.Hover(Local(point), LogicalCanvas);
@@ -2470,7 +2470,7 @@ internal sealed partial class LiveController
                 return;
             }
 
-            if (Ui.HouseholdCreation is { } creation)
+            if (Ui.AppearanceEditor is { } creation)
             {
                 creation.Hover(
                     point,
@@ -3254,7 +3254,7 @@ internal sealed partial class LiveController
         Ui.CatalogPopup.Hover(null);
         _catalogPopupWasVisible = false;
         Ui.OptionsPanel.ClearHover();
-        Ui.HouseholdCreation?.ClearHover();
+        Ui.AppearanceEditor?.ClearHover();
         Ui.PluginPanel?.ClearHover();
         Ui.Gameplay.HoveredPluginWidget = null;
         Ui.Gameplay.PanelTip = null;

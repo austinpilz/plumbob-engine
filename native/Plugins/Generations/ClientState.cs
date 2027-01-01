@@ -16,6 +16,15 @@ public sealed partial class GenerationsPlugin
 {
     private string? lastPublished;
 
+    public void OnSelectedSimChanged()
+    {
+        var lot = context.Simulation;
+        if (lot.House <= 0 || lot.SimlessBuildMode || lot.AwayLot) return;
+        var people = PeopleStore.Read(context.NeighborhoodValues);
+        var sims = lot.AllSims.Where(sim => sim.Household && !sim.Dog && !sim.Cat && people.ContainsKey(sim.Guid)).ToList();
+        PublishClientState(lot, sims, people);
+    }
+
     private void PublishClientState(IPluginSimulation lot, List<PluginSimProfile> sims, Dictionary<uint, Person> people)
     {
         var span = Span;

@@ -136,7 +136,7 @@ internal sealed partial class LiveController
             return;
         }
 
-        if (Ui.GameDialog == null && Ui.HouseholdCreation is { Browsing: true } wardrobe)
+        if (Ui.GameDialog == null && Ui.AppearanceEditor is { Browsing: true } wardrobe)
         {
             wardrobe.PageChoices(-Math.Sign(notches));
             return;
@@ -1204,7 +1204,7 @@ internal sealed partial class LiveController
             return;
         }
 
-        if (Ui.GameDialog is null && Ui.HouseholdCreation is { } creation)
+        if (Ui.GameDialog is null && Ui.AppearanceEditor is { } creation)
         {
             var weakSelf = new WeakReference<LiveController>(this);
             var enumerator = StringInfo.GetTextElementEnumerator(text);
@@ -1248,7 +1248,7 @@ internal sealed partial class LiveController
         || (Ui.GameDialog is null && Ui.CheatConsole.Visible)
         || (Ui.ModsOverlay?.EditingOrderNumber == true)
         || (Ui.SavesOverlay?.EditingText == true)
-        || Ui.HouseholdCreation is not null
+        || Ui.AppearanceEditor is not null
         || Ui.GameDialog?.AcceptsTextInput == true;
 
     private void ResolvePluginTrust(string dataRoot, bool allowInteractivePrompt)

@@ -1101,7 +1101,7 @@ public sealed class SimsBitmapFont
         ArgumentNullException.ThrowIfNull(text);
         foreach (char ch in text)
         {
-            if (ch == ' ')
+            if (ch is ' ' or SoftWordBreak)
                 continue;
             if (MissingGlyphFont(ch) != null) continue;
             if (!TryResolveGlyph(ch, out ushort resolvedCode, out _) || (resolvedCode == 63 && ch != '?'))
@@ -1112,6 +1112,8 @@ public sealed class SimsBitmapFont
 
     public int Advance(ushort character)
     {
+        if (character == SoftWordBreak)
+            return 0;
         if (character == 32)
             return SpaceAdvance;
         if (MissingGlyphFont(character) is { } face)
@@ -1139,6 +1141,13 @@ public sealed class SimsBitmapFont
     private static uint MapTrueTypeCode(char ch, TrueTypeFont ttf) =>
         ch == '$' && ttf.HasGlyph(0xA7) ? 0xA7u : ch;
 
+    private const char SoftWordBreak = '\u200B';
+
+    private static string DisplayText(string text) =>
+        text.Contains('_') && text.Any(static ch => ch is >= 'ก' and <= '๛')
+            ? text.Replace('_', SoftWordBreak)
+            : text;
+
     private int BitmapTextWidth(string text)
     {
         int total = 0;
@@ -1150,49 +1159,57 @@ public sealed class SimsBitmapFont
     public int TextWidth(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return BitmapTextWidth(text);
+        return BitmapTextWidth(DisplayText(text));
     }
 
     private static readonly char[] WordSeparators = [' ', '\t'];
 
-    public List<string> WrappedLines(string text, int width)
+    public List<string> WrappedLines(string text, int width) => WrappedLines(text, width, width, 0);
+
+    internal List<string> WrappedLines(string text, int fullWidth, int sideWidth, int sideLineLimit)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (width <= 0 || text.Length > 8192)
+        if (fullWidth <= 0 || sideWidth <= 0 || text.Length > 8192)
             throw new ContentError("Invalid bitmap font paragraph");
 
-        string normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        string normalized = DisplayText(text).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         var lines = new List<string>();
-        string[] paragraphs = normalized.Split('\n', StringSplitOptions.None);
+        int WidthForLine() => lines.Count < sideLineLimit ? sideWidth : fullWidth;
 
-        foreach (string paragraph in paragraphs)
+        foreach (string paragraph in normalized.Split('\n'))
         {
             string line = string.Empty;
-            string[] words = paragraph.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries);
-            foreach (string word in words)
+            foreach (string group in paragraph.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries))
             {
-                string candidate = line.Length == 0 ? word : line + " " + word;
-                if (TextWidth(candidate) <= width && candidate.Length <= 512)
+                bool separated = true;
+                foreach (string word in group.Split(SoftWordBreak, StringSplitOptions.RemoveEmptyEntries))
                 {
-                    line = candidate;
-                    continue;
-                }
+                    string candidate = separated && line.Length > 0 ? line + " " + word : line + word;
+                    separated = false;
+                    if (BitmapTextWidth(candidate) <= WidthForLine() && candidate.Length <= 512)
+                    {
+                        line = candidate;
+                        continue;
+                    }
 
-                if (line.Length > 0)
-                {
-                    lines.Add(line);
-                    line = string.Empty;
-                }
-
-                foreach (char character in word)
-                {
-                    string charCandidate = line + character;
-                    if (line.Length > 0 && (TextWidth(charCandidate) > width || charCandidate.Length > 512))
+                    if (line.Length > 0)
                     {
                         lines.Add(line);
                         line = string.Empty;
                     }
-                    line += character;
+
+                    var characters = System.Globalization.StringInfo.GetTextElementEnumerator(word);
+                    while (characters.MoveNext())
+                    {
+                        string character = characters.GetTextElement();
+                        string charCandidate = line + character;
+                        if (line.Length > 0 && (BitmapTextWidth(charCandidate) > WidthForLine() || charCandidate.Length > 512))
+                        {
+                            lines.Add(line);
+                            line = string.Empty;
+                        }
+                        line += character;
+                    }
                 }
             }
 
@@ -1215,6 +1232,7 @@ public sealed class SimsBitmapFont
             throw new ContentError("Invalid bitmap font label");
         ArgumentOutOfRangeException.ThrowIfNegative(margin);
 
+        text = DisplayText(text);
         int width = Math.Max(1, BitmapTextWidth(text) + 2 * margin);
         int height = LineHeight + 2 * margin;
         if (width > 8192 || height <= 0 || height > 1024)
@@ -1225,7 +1243,7 @@ public sealed class SimsBitmapFont
         foreach (char ch in text)
         {
             ushort character = ch;
-            if (character != 32 && !RenderMissingGlyph(ch, cursor, margin, 1, color, output, width, height) &&
+            if (character is not (32 or SoftWordBreak) && !RenderMissingGlyph(ch, cursor, margin, 1, color, output, width, height) &&
                 ResolveGlyph(character) is Glyph glyph)
             {
                 for (int y = 0; y < glyph.Height; y++)
@@ -1271,6 +1289,7 @@ public sealed class SimsBitmapFont
             return new HiDpiRaster(classic.Width, classic.Height, classic.Width, classic.Height, classic.Rgba);
         }
 
+        text = DisplayText(text);
         TrueTypeFont? ttf = ActiveTrueTypeFont;
         int baseTextW = BitmapTextWidth(text);
         int logicalW = Math.Max(1, baseTextW + 2 * logicalMargin);
@@ -1287,7 +1306,7 @@ public sealed class SimsBitmapFont
         int cursor = logicalMargin * HiDpiScale;
         foreach (char ch in text)
         {
-            if (ch != ' ' && !RenderMissingGlyph(ch, cursor, logicalMargin, HiDpiScale, color, output, pixelW, pixelH) &&
+            if (ch is not (' ' or SoftWordBreak) && !RenderMissingGlyph(ch, cursor, logicalMargin, HiDpiScale, color, output, pixelW, pixelH) &&
                 TryResolveGlyph(ch, out ushort code, out Glyph glyph))
             {
                 uint mapped = ttf is null ? 0 : MapTrueTypeCode(ch, ttf);

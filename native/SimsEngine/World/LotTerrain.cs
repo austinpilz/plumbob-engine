@@ -56,6 +56,28 @@ public sealed class LotTerrain
     public IffFile WriteTo(IffFile lot)
     {
         var type = ResourceType.Parse("Arry");
-        return lot.WithChunkDataResized(type, 0, array.ToChunkData(data));
+        var updated = lot.WithChunkDataResized(type, 0, array.ToChunkData(data));
+        var flagsId = LotTiles.FlagsChunkId(1);
+        if (lot.Find(type, flagsId) is not { } chunk) return updated;
+        var flags = LotArray.Read(lot, chunk);
+        if (flags.OldLayout || flags.Rows != array.Rows || flags.Width != array.Width || flags.ElementSize != 1)
+            return updated;
+
+        var changed = false;
+        for (var x = 1; x < array.Rows - 1; x++)
+        for (var y = 1; y < array.Width - 1; y++)
+        {
+            var index = x * array.Width + y;
+            var value = flags.Data[index];
+            if (value == 0 || (value & 0x20) != 0) continue;
+            var old = array.Element(x, y);
+            var wasFlat = old[0] == old[1] && old[2] == old[1] && old[3] == old[1];
+            var isFlat = IsFlatAt(x, y, Height(x, y));
+            if (wasFlat == isFlat) continue;
+            var next = isFlat ? (byte)(value | 1) : (byte)(value & ~1);
+            changed |= next != value;
+            flags.Data[index] = next;
+        }
+        return changed ? updated.WithChunkDataResized(type, flagsId, flags.ToChunkData(flags.Data)) : updated;
     }
 }

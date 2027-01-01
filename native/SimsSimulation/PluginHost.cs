@@ -482,6 +482,13 @@ internal sealed class PluginHost : IDisposable
         FlushClientStates();
     }
 
+    public void NotifySelectedSimChanged()
+    {
+        foreach (var plugin in loaded)
+            Guard(plugin, "OnSelectedSimChanged", () => plugin.Instance.OnSelectedSimChanged());
+        FlushClientStates();
+    }
+
     public void Tick(long update)
     {
         foreach (var plugin in loaded) Guard(plugin, "OnTick", () => plugin.Instance.OnTick(update));

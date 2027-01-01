@@ -105,6 +105,47 @@ public sealed partial class OriginalHouseholdCreationOverlay
         return null;
     }
 
+    private Action<int>? _finishOutfit;
+    private Action<int>? _tryOutfit;
+
+    internal void OpenOutfits(string token, IReadOnlyList<HouseholdAppearanceCatalog.Choice> outfits,
+        int start, Action<int> preview, Action<int> finish)
+    {
+        _page = Page.Sim;
+        _appearanceCatalog = new("", "", "", [], outfits);
+        _draft.HeadChoice = token;
+        _draft.BodyIndex = start;
+        _draft.BodyChoice = outfits[start].Id;
+        _finishOutfit = finish;
+        _tryOutfit = preview;
+        OpenWardrobe(false, null);
+    }
+
+    internal static int OutfitIndex(int previewKey) => (-1 - previewKey) / 2;
+
+    internal bool EmptySearch => _search.Text.Length == 0;
+
+    internal void StepOutfit(int delta)
+    {
+        if (_matches.Count == 0) return;
+        int position = _matches.IndexOf(_trying);
+        int next = position < 0 ? delta > 0 ? 0 : _matches.Count - 1
+            : (position + delta + _matches.Count) % _matches.Count;
+        _first = next / PageSize * PageSize;
+        _visibleChoices = null;
+        RefreshWardrobeHover();
+        TryChoice(_matches[next]);
+    }
+
+    private void TryChoice(int index)
+    {
+        if (_trying == index && !_missingPreview) return;
+        _missingPreview = false;
+        _trying = index;
+        if (_tryOutfit != null) _tryOutfit(index);
+        else RequestPreviewForCurrentSelection(_previewChoice);
+    }
+
     private void OpenWardrobe(bool heads, Action<string, string, string, string, string>? preview)
     {
         ClearHover();
@@ -195,6 +236,11 @@ public sealed partial class OriginalHouseholdCreationOverlay
     private void CloseWardrobe(bool accept)
     {
         if (accept && _missingPreview) return;
+        if (_finishOutfit != null)
+        {
+            _finishOutfit(accept ? _trying : -1);
+            return;
+        }
         bool restore = !accept && (_missingPreview || (BrowsingHeads
             ? TryingHead != _draft.HeadIndex || StyleAt(TryingHair) != _draft.HairStyle
             : _trying != CurrentIndex));
@@ -251,14 +297,6 @@ public sealed partial class OriginalHouseholdCreationOverlay
                 return _favoriteError.Length == 0 && StarRect(tile).Contains(point) ? Stars[i] : Slots[i];
         }
         return null;
-    }
-
-    private void TryChoice(int index)
-    {
-        if (_trying == index && !_missingPreview) return;
-        _missingPreview = false;
-        _trying = index;
-        RequestPreviewForCurrentSelection(_previewChoice);
     }
 
     private void WardrobeClick(CGPoint point)

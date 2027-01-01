@@ -10,7 +10,7 @@ $SourceHash = "60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427"
 $DevelHash = "8e2abf2c6a0d91593b1cc9af6da5368f916da7fc8defae1bb1921247ba30954b"
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Patch = Join-Path $Root "native\SDL3\d3d12-descriptor-heaps.patch"
+$Patches = "d3d12-descriptor-heaps.patch", "d3d12-present-error.patch" | ForEach-Object { Join-Path $Root "native\SDL3\$_" }
 $Work = Join-Path ([IO.Path]::GetTempPath()) "plumbob-sdl-$([Guid]::NewGuid().ToString('N'))"
 
 function Get-SdlArchive([string]$Name, [string]$Hash) {
@@ -34,8 +34,8 @@ if (-not $Stock) {
     $Source = Join-Path $Work "SDL3-$Version"
 
     & git -C $Source init -q
-    & git -C $Source apply --verbose $Patch
-    if ($LASTEXITCODE -ne 0) { throw "The SDL patch does not apply to $Version" }
+    & git -C $Source apply --verbose $Patches
+    if ($LASTEXITCODE -ne 0) { throw "The SDL patches do not apply to $Version" }
 
     $Properties = Get-Content (Join-Path $Source "build-scripts\pkg-support\msvc\Directory.Build.props") -Raw
     $Properties.Replace("libsdl.org", "libsdl.org, modified by Plumbob Engine") |

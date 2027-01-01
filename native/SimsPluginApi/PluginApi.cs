@@ -41,6 +41,8 @@ public interface ISimsPlugin
     /// host leaves them to it.</summary>
     bool PresentsExternalSeasons => false;
 
+    void OnSelectedSimChanged() { }
+
     /// <summary>Called after every simulation update that advanced game time.</summary>
     void OnTick(long update) { }
 
