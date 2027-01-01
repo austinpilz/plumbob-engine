@@ -29,7 +29,8 @@ internal sealed partial class LiveController
 
         try
         {
-            if (CurrentDiscordActivity() is not { } activity) return;
+            var current = Ui.OptionsPanel.PlayOptions.DiscordGameplayDetails ? CurrentDiscordActivity() : DiscordActivity.GameOnly;
+            if (current is not { } activity) return;
             _discord ??= new DiscordPresence(DiscordPresence.ApplicationId!);
             _discord.Show(activity);
         }

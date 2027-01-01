@@ -7,6 +7,8 @@ namespace SimsSDL.Client;
 /// <summary>What the player is doing, as Discord should describe it.</summary>
 internal readonly record struct DiscordActivity(string? Details, string? State = null, bool DetailsInStatus = false)
 {
+    public static DiscordActivity GameOnly => new(null);
+
     private const int MaxLength = 128;
 
     // Discord rejects a whole activity when either line is a single character or too long.
@@ -52,8 +54,7 @@ internal readonly record struct DiscordActivity(string? Details, string? State =
 }
 
 /// <summary>
-/// Shows the player's current town and family in Discord. It talks only to the Discord app on this computer, on a
-/// background thread that keeps retrying, so the game never waits for Discord and Discord may start or quit at any time.
+/// The Discord client reconnects on a background thread.
 /// </summary>
 internal sealed class DiscordPresence : IDisposable
 {
@@ -97,7 +98,7 @@ internal sealed class DiscordPresence : IDisposable
             State = activity.State,
             StatusDisplay = activity.DetailsInStatus && activity.Details is not null
                 ? StatusDisplayType.Details : StatusDisplayType.Name,
-            Timestamps = _started,
+            Timestamps = activity == DiscordActivity.GameOnly ? null : _started,
             Assets = new Assets { LargeImageKey = LargeImage, LargeImageText = "Plumbob Engine" },
         });
     }
