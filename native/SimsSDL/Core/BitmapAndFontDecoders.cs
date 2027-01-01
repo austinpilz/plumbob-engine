@@ -1086,13 +1086,17 @@ public sealed class SimsBitmapFont
     private float FallbackScale(TrueTypeFont font) =>
         Math.Min(_capInkSpanPx / Math.Max(1f, font.CapInkSpanUnits), (float)LineHeight / font.UnitsPerEm);
 
-    private bool RenderMissingGlyph(char ch, int x, int margin, int scale, (byte R, byte G, byte B) color,
-        byte[] output, int width, int height)
+    private bool RenderMissingGlyph(string text, int index, int x, int margin, int scale,
+        (byte R, byte G, byte B) color, byte[] output, int width, int height)
     {
+        char ch = text[index];
         if (MissingGlyphFont(ch) is not { } font) return false;
         float size = FallbackScale(font) * scale;
-        font.RenderGlyph(ch, x, (margin + _capBottomPx) * scale + font.CapBottomUnits * size,
-            size, color, output, width, height, 0);
+        float baseline = (margin + _capBottomPx) * scale + font.CapBottomUnits * size;
+        var (dx, dy) = ThaiMarkPlacement.Offset(text, index, font);
+        if ((dx != 0 || dy != 0) && font.InkBounds(ch) is { } ink)
+            (dx, dy) = ThaiMarkPlacement.FitRaster(ink, dx, dy, x, baseline, size, width, height);
+        font.RenderGlyph(ch, x + dx * size, baseline - dy * size, size, color, output, width, height, 0);
         return true;
     }
 
@@ -1121,10 +1125,14 @@ public sealed class SimsBitmapFont
         return ResolveGlyph(character)?.Advance ?? SpaceAdvance;
     }
 
+    /// <summary>Replaces the system face, so tests can render with known glyph shapes.</summary>
+    internal TrueTypeFont? FaceOverride { get; init; }
+
     private TrueTypeFont? ActiveTrueTypeFont
     {
         get
         {
+            if (FaceOverride is { } face) return face;
             bool useBold = _bold
                 || (_capInkSpanPx > 0f && _stemWidthPx / _capInkSpanPx >= 0.155f);
             return useBold ? TrueTypeFont.DefaultBold : TrueTypeFont.DefaultRegular;
@@ -1240,10 +1248,10 @@ public sealed class SimsBitmapFont
 
         byte[] output = new byte[width * height * 4];
         int cursor = margin;
-        foreach (char ch in text)
+        for (int index = 0; index < text.Length; index++)
         {
-            ushort character = ch;
-            if (character is not (32 or SoftWordBreak) && !RenderMissingGlyph(ch, cursor, margin, 1, color, output, width, height) &&
+            ushort character = text[index];
+            if (character is not (32 or SoftWordBreak) && !RenderMissingGlyph(text, index, cursor, margin, 1, color, output, width, height) &&
                 ResolveGlyph(character) is Glyph glyph)
             {
                 for (int y = 0; y < glyph.Height; y++)
@@ -1304,9 +1312,10 @@ public sealed class SimsBitmapFont
         float baseline = (logicalMargin + _capBottomPx) * HiDpiScale + (ttf?.CapBottomUnits ?? 0) * scaleY;
         float erode = ttf is null ? 0 : TrueTypeErodePx(ttf);
         int cursor = logicalMargin * HiDpiScale;
-        foreach (char ch in text)
+        for (int index = 0; index < text.Length; index++)
         {
-            if (ch is not (' ' or SoftWordBreak) && !RenderMissingGlyph(ch, cursor, logicalMargin, HiDpiScale, color, output, pixelW, pixelH) &&
+            char ch = text[index];
+            if (ch is not (' ' or SoftWordBreak) && !RenderMissingGlyph(text, index, cursor, logicalMargin, HiDpiScale, color, output, pixelW, pixelH) &&
                 TryResolveGlyph(ch, out ushort code, out Glyph glyph))
             {
                 uint mapped = ttf is null ? 0 : MapTrueTypeCode(ch, ttf);
