@@ -150,7 +150,7 @@ Plumbob Engine is a free, new engine for *The Sims 1*. It keeps the original art
 | **20 language options** | Follow your installed game or pick a language. | `F5` → **Play Options → Language & Time** |
 | **Brazilian Portuguese** | Plumbob Engine’s own menus and messages are translated too. | Follows your game language |
 | **24-hour clock** | Switch the clock format at any time. | `F5` → **Play Options → Language & Time** |
-| **Show on Discord** | Your Discord profile shows the neighborhood or family you are playing. *On by default.* | `F5` → **Play Options → Discord** |
+| **Show on Discord** | Off by default. When enabled, your neighborhood and family names can appear on your Discord profile. Requires the Discord desktop app. | `F5` → **Play Options → Discord** |
 | **Change age** | With Generations, select a Sim at home and enter `age toddler`, `age child`, `age adult` or `age elder`. Works while paused and with Aging off. | `Ctrl+Shift+C` |
 | **Classic cheats** | `rosebud`, `motherlode`, `move_objects` and many more. | `Ctrl+Shift+C`, then type `help` |
 | **Built-in updates** | The game tells you about a new version and can install it for you. | Automatic |

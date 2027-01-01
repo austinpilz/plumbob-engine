@@ -81,7 +81,7 @@ public sealed partial class OriginalOptionsPanelOverlay
         public bool ExportHTML { get; set; } = false;
 
         [JsonPropertyName("discordPresence")]
-        public bool DiscordPresence { get; set; } = true;
+        public bool DiscordPresence { get; set; }
 
         [JsonPropertyName("sharpText")]
         public bool SharpText { get; set; } = true;

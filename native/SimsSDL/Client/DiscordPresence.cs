@@ -61,7 +61,7 @@ internal sealed class DiscordPresence : IDisposable
     /// The application ID from https://discord.com/developers/applications. It is public, not a secret. The application's
     /// name is the game name Discord shows. While this is empty, the feature and its options page stay hidden.
     /// </summary>
-    private const string ReleaseApplicationId = "1588281525168775430";
+    private const string ReleaseApplicationId = "1588368104600248433";
 
     /// <summary>The key of the picture uploaded under Rich Presence, Art Assets for that application.</summary>
     private const string LargeImage = "plumbob";
@@ -72,7 +72,7 @@ internal sealed class DiscordPresence : IDisposable
 
     /// <summary>The application ID in use, or null when there is none. SIMS_DISCORD_APP_ID overrides it for testing.</summary>
     public static string? ApplicationId { get; } =
-        ParseApplicationId(Environment.GetEnvironmentVariable("SIMS_DISCORD_APP_ID")) ?? ParseApplicationId(ReleaseApplicationId);
+        ParseApplicationId(Environment.GetEnvironmentVariable("SIMS_DISCORD_APP_ID") ?? ReleaseApplicationId);
 
     public static bool Available => ApplicationId is not null;
 

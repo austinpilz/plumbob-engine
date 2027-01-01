@@ -72,17 +72,21 @@ public sealed class DiscordPresenceTests : IDisposable
         Assert.Equal(expected, DiscordPresence.ParseApplicationId(text));
 
     [Fact]
-    public void OptionIsOnForExistingSettingsAndStaysOff()
+    public void SharingRequiresOptInAndRemembersBothChoices()
     {
         var root = Directory.CreateTempSubdirectory();
         try
         {
+            Assert.False(PlayOptions.Read(root.FullName).DiscordPresence);
             var path = Path.Combine(root.CreateSubdirectory("Settings").FullName, "options.json");
             File.WriteAllText(path, """{"schemaVersion":2,"freeWill":false}""");
             var option = OriginalOptionsPanelOverlay.PlayOption.DiscordPresence;
             var loaded = PlayOptions.Read(root.FullName);
-            Assert.True(option.Value(loaded));
+            Assert.False(option.Value(loaded));
             File.WriteAllText(path, JsonSerializer.Serialize(option.Toggled(loaded)));
+            var enabled = PlayOptions.Read(root.FullName);
+            Assert.True(option.Value(enabled));
+            File.WriteAllText(path, JsonSerializer.Serialize(option.Toggled(enabled)));
             Assert.False(option.Value(PlayOptions.Read(root.FullName)));
         }
         finally { root.Delete(true); }

@@ -27,9 +27,9 @@ internal sealed partial class LiveController
             return;
         }
 
-        if (CurrentDiscordActivity() is not { } activity) return;
         try
         {
+            if (CurrentDiscordActivity() is not { } activity) return;
             _discord ??= new DiscordPresence(DiscordPresence.ApplicationId!);
             _discord.Show(activity);
         }
