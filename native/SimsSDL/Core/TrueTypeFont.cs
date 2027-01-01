@@ -186,14 +186,18 @@ public sealed class TrueTypeFont
 
     public bool HasGlyph(uint codePoint) => GlyphIndex(codePoint) != 0;
 
-    public (float LeftUnits, float RightUnits)? HorizontalInkBounds(uint codePoint)
+    public (float LeftUnits, float RightUnits)? HorizontalInkBounds(uint codePoint) =>
+        InkBounds(codePoint) is { } ink ? (ink.Left, ink.Right) : null;
+
+    /// <summary>Glyph bounding box in font units with Y pointing up, or null when the glyph has no ink.</summary>
+    public (float Left, float Bottom, float Right, float Top)? InkBounds(uint codePoint)
     {
         ushort glyphId = GlyphIndex(codePoint);
         if (glyphId == 0)
             return null;
 
         var outline = LoadOutline(glyphId, depth: 0);
-        return outline.Contours.Length > 0 ? (outline.XMin, outline.XMax) : null;
+        return outline.Contours.Length > 0 ? (outline.XMin, outline.YMin, outline.XMax, outline.YMax) : null;
     }
 
     public float AdvanceWidthUnits(uint codePoint)
