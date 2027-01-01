@@ -2,6 +2,17 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.12.6] - 2027-01-01
+
+### Buy Mode
+
+- With **CC Folder Browser** on, your custom content now stays in its usual Buy Mode categories and also appears under **Folders**.
+- The **Folders** tab now has a scrolling folder list with item counts and readable names, and opens on all your custom content.
+
+### Fixes
+
+- Build Mode previews no longer disappear under the grass. The outline, the ghost of what you are placing and the floor brush now show on top of the lawn.
+
 ## [0.12.5] - 2026-12-31
 
 ### Fixes

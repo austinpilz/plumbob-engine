@@ -3245,7 +3245,7 @@ public sealed partial class LotRenderer
                 });
             });
             if (stage == PluginRenderStage.Lighting && _litGrass is { } lawn)
-                DrawLitGrass(command, color, depth, frame.ResolvedLighting() ?? EmptyTransparent(), scene, lawn);
+                DrawLitGrass(command, color, depth, frame.ResolvedLighting() ?? EmptyTransparent(), scene, lawn, viewport, canvas);
         }
 
         _lastPluginSceneRevision = _sceneRevision;

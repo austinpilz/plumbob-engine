@@ -1804,6 +1804,21 @@ public sealed partial class LotRenderer
         SDL_Rect? clipScissor,
         bool deferTranslucentAvatars)
     {
+        if (!deferTranslucentAvatars)
+        {
+            EncodeTranslucentAvatars(pass, command, canvas, sampleCount, clipScissor);
+        }
+        if (!deferTranslucentAvatars || _litGrass is null)
+            EncodeBuildPreviews(pass, command, viewport, canvas, sampleCount);
+    }
+
+    private unsafe void EncodeBuildPreviews(
+        nint pass,
+        nint command,
+        SimsSDL.Core.SceneViewport viewport,
+        Vector2 canvas,
+        int sampleCount)
+    {
         float scale = viewport.Scale;
         Vector2 origin = viewport.Origin;
         LotZoom zoom = EffectiveVisualZoom;
@@ -1812,11 +1827,6 @@ public sealed partial class LotRenderer
         bool settledIntegerUi = MathF.Abs(artTexelScale - MathF.Round(artTexelScale, MidpointRounding.AwayFromZero)) <= 1e-4f
             && !IsZoomInterpolating;
         nint artSampler = settledIntegerUi ? GPU.PixelSampler : GPU.Sampler;
-
-        if (!deferTranslucentAvatars)
-        {
-            EncodeTranslucentAvatars(pass, command, canvas, sampleCount, clipScissor);
-        }
 
         void BindTail(GPUContext.Program program, GPUContext.DepthMode depth)
         {
