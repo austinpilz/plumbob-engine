@@ -2955,6 +2955,16 @@ public sealed partial class LotRenderer
             }
         }
 
+        _currPluginDynSprites.Clear();
+        if (lotAction == LotPassAction.Restore || (lotAction == LotPassAction.Draw && _lotAreasKnown && _lotAreas.Count == 0))
+        {
+            _currPluginDynSprites.AddRange(CollectionsMarshal.AsSpan(_lastPluginDynSprites)[.._lastPlantCount]);
+            _grassColorKey = 0;
+        }
+        else
+        {
+            AppendSwayingPlants(scene, viewport, canvas, curAssetZoom);
+        }
         int plantCount = _currPluginDynSprites.Count;
         if (_lastPlantCount != plantCount ||
             !CollectionsMarshal.AsSpan(_currPluginDynSprites).SequenceEqual(CollectionsMarshal.AsSpan(_lastPluginDynSprites)[.._lastPlantCount]))
@@ -3107,53 +3117,7 @@ public sealed partial class LotRenderer
                 }
             }
 
-            static float BoxArea(Vector4 b) => MathF.Max(0f, b.Z - b.X) * MathF.Max(0f, b.W - b.Y);
-            static Vector4 BoxUnion(Vector4 a, Vector4 b) => new(
-                MathF.Min(a.X, b.X), MathF.Min(a.Y, b.Y), MathF.Max(a.Z, b.Z), MathF.Max(a.W, b.W));
-
-            bool mergedOverlap;
-            do
-            {
-                mergedOverlap = false;
-                for (int i = 0; i < boxes.Count && !mergedOverlap; i++)
-                {
-                    for (int j = i + 1; j < boxes.Count; j++)
-                    {
-                        Vector4 a = boxes[i], b = boxes[j];
-                        if (BoxArea(BoxUnion(a, b)) <= BoxArea(a) + BoxArea(b) + MovedBoxSlack)
-                        {
-                            boxes[i] = BoxUnion(a, b);
-                            boxes.RemoveAt(j);
-                            mergedOverlap = true;
-                            break;
-                        }
-                    }
-                }
-            }
-            while (mergedOverlap);
-
-            while (boxes.Count > MaxMovedBoxes)
-            {
-                int bestI = 0, bestJ = 1;
-                float bestPenalty = float.MaxValue;
-                for (int i = 0; i < boxes.Count; i++)
-                {
-                    for (int j = i + 1; j < boxes.Count; j++)
-                    {
-                        Vector4 u = BoxUnion(boxes[i], boxes[j]);
-                        float penalty = BoxArea(u) - BoxArea(boxes[i]) - BoxArea(boxes[j]);
-                        if (penalty < bestPenalty)
-                        {
-                            bestPenalty = penalty;
-                            bestI = i;
-                            bestJ = j;
-                        }
-                    }
-                }
-                boxes[bestI] = BoxUnion(boxes[bestI], boxes[bestJ]);
-                boxes.RemoveAt(bestJ);
-            }
-
+            RedrawAreas.Fit(boxes, MaxMovedBoxes, MovedBoxSlack);
             animDirtyBoxes = boxes;
         }
 

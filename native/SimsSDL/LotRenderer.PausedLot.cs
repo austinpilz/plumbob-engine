@@ -88,14 +88,7 @@ public sealed partial class LotRenderer
 
     private void CopyPausedLot(nint command, GPUTexture color, GPUTexture depth, bool restore)
     {
-        if (restore)
-        {
-            // EncodeLot normally seeds the plant prefix before the plugin stages append dynamic sprites.
-            _currPluginDynSprites.Clear();
-            _currPluginDynSprites.AddRange(CollectionsMarshal.AsSpan(_lastPluginDynSprites)[.._lastPlantCount]);
-            _grassColorKey = 0;
-        }
-        else
+        if (!restore)
         {
             _pausedColor ??= GPU.MakeTexture(color.Width, color.Height, color.Format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
             _pausedDepth ??= GPU.MakeTexture(depth.Width, depth.Height, depth.Format, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
