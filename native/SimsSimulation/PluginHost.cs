@@ -34,6 +34,7 @@ internal sealed class PluginHost : IDisposable
         void SetYouthStage(short simId, PluginYouthStage stage, AvatarSceneGeometry.YouthOutfit? outfit, bool celebrate) { }
         bool TryChangeLook(short simId, PluginNewLook look, bool afterAnimation) => false;
         bool TryRetire(short simId) => false;
+        void SetJobChanges(string packId, IReadOnlyList<PluginJobChange> changes) { }
         void SetManner(short simId, IPluginManner? manner, string packId, Action<string, Action> guard) { }
         bool TryBeginNaturalDeath(short simId, string caption, short? hungerBefore = null, string? notice = null) => false;
         void ShowNotice(short simId, string title, string message) { }
@@ -1423,6 +1424,12 @@ internal sealed class PluginHost : IDisposable
         }
 
         public bool TryRetire(short simId) => WorldForApi7("Retiring").TryRetire(simId);
+
+        public void SetJobChanges(IReadOnlyList<PluginJobChange> changes)
+        {
+            if (descriptor.ApiVersion < 8) throw new NotSupportedException("Changing jobs needs API 8");
+            WorldForApi7("Changing jobs").SetJobChanges(descriptor.PackId, changes);
+        }
 
         public void SetManner(short simId, IPluginManner? manner) => SceneWorld().SetManner(simId, manner, descriptor.PackId, Guard);
 

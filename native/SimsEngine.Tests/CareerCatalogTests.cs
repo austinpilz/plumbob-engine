@@ -31,6 +31,20 @@ public sealed class CareerCatalogTests
     }
 
     [Fact]
+    public void ChangedJobDataAppliesToACopyAndLeavesOtherFieldsAlone()
+    {
+        var careers = CareerCatalog.Read(CareerFile(42, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [0, -1, 2, -3, 4, -5, 6],
+            salary: 120, start: 9, end: 17, car: 3));
+        var changed = careers.WithJobData(new Dictionary<(short Career, short Level, short Field), short> { [(42, 0, 2)] = 1 });
+
+        Assert.Equal((short?)1, changed.JobData(42, 0, 2));
+        Assert.Equal((short?)3, changed.JobData(42, 0, 3));
+        Assert.Equal((short?)2, changed.OriginalJobData(42, 0, 2));
+        Assert.Null(changed.JobData(42, 1, 2));
+        Assert.Equal((short?)2, careers.JobData(42, 0, 2));
+    }
+
+    [Fact]
     public void JobTextReadsTheSourceStringLayoutAndPicksTheFemaleTitle()
     {
         var careers = CareerCatalog.Read(WithStrings(CareerFile(42, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [0, -1, 2, -3, 4, -5, 6],

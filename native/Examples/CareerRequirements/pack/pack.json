@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "example.career-requirements",
+  "name": "Career Requirements",
+  "version": "1.0.0",
+  "baseGameVersion": "1.90",
+  "description": "Choose how many family friends and skill points your Sims need for a promotion, by percentage or job by job.",
+  "dependencies": [],
+  "overrides": [],
+  "plugin": {
+    "assembly": "plugin/CareerRequirements.dll",
+    "entryType": "CareerRequirements",
+    "apiVersion": 8,
+    "stateVersion": 1
+  },
+  "panels": []
+}
