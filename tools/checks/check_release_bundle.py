@@ -162,7 +162,11 @@ def own_pack_hashes(bundle: Path) -> dict[Path, str]:
         hashes = json.loads(manifest.read_text(encoding="utf-8"))
         nursery = files / "Downloads" / "local.generations"
         objects = ("blocks", "crib", "highchair", "playmat", "sorter", "trainer", "tub", "walker")
-        for item in [*files.rglob("gen-*.cfp"), *(nursery / f"family-{name}.iff" for name in objects)]:
+        prom = ("arch", "ballot", "chair", "crown", "curtain", "glow", "microphone", "midnight",
+                "mirror", "pearl", "punch", "speaker", "table", "tower")
+        for item in [*files.rglob("gen-*.cfp"), *(nursery / f"family-{name}.iff" for name in objects),
+                     *(nursery / f"prom-{name}.iff" for name in prom),
+                     nursery / "gen-coronet.cmx", nursery / "gen-coronet.skn"]:
             if item.suffix == ".iff" and (not item.is_file() or item.read_bytes()[64:68] != b"PVAR"):
                 continue
             digest = hashes.get(item.relative_to(files).as_posix().lower())
