@@ -61,6 +61,9 @@ public sealed class GameLanguageSettingsTests
         Assert.Equal(font.Rasterize("ภาษาไทย", 255, 255, 255).Rgba,
             font.Rasterize("ภาษา_ไทย", 255, 255, 255).Rgba);
         Assert.Equal("family_name", Assert.Single(font.WrappedLines("family_name", 500)));
+        Assert.Equal("เกม The Sims", Assert.Single(font.WrappedLines("เกม_The Sims", 500)));
+        Assert.Equal("ผสม 3 อย่าง", Assert.Single(font.WrappedLines("ผสม_3_อย่าง", 500)));
+        Assert.Equal(font.TextWidth("เกม The Sims"), font.TextWidth("เกม_The Sims"));
     }
 
     [InstalledFact]

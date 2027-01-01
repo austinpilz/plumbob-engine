@@ -1143,10 +1143,30 @@ public sealed class SimsBitmapFont
 
     private const char SoftWordBreak = '\u200B';
 
-    private static string DisplayText(string text) =>
-        text.Contains('_') && text.Any(static ch => ch is >= 'ก' and <= '๛')
-            ? text.Replace('_', SoftWordBreak)
-            : text;
+    private static string DisplayText(string text)
+    {
+        if (!text.Contains('_') || !text.Any(static ch => ch is >= 'ก' and <= '๛'))
+            return text;
+
+        return string.Create(text.Length, text, static (span, source) =>
+        {
+            for (int i = 0; i < source.Length; i++)
+            {
+                if (source[i] != '_')
+                {
+                    span[i] = source[i];
+                    continue;
+                }
+
+                char previous = i > 0 ? source[i - 1] : '\0';
+                char next = i + 1 < source.Length ? source[i + 1] : '\0';
+                // Next to Latin or a digit a space separates the words; inside Thai it only allows a line break.
+                span[i] = (char.IsAsciiLetterOrDigit(previous) || char.IsAsciiLetterOrDigit(next)) && previous != ' ' && next != ' '
+                    ? ' '
+                    : SoftWordBreak;
+            }
+        });
+    }
 
     private int BitmapTextWidth(string text)
     {
