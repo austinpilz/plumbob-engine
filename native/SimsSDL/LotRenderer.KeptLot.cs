@@ -219,9 +219,9 @@ public sealed partial class LotRenderer
                     bounds = Join(bounds, shadow.X, shadow.Y, shadow.Width, shadow.Height);
                     shadowTexture = Handle(shadow.Texture);
                 }
-                int dynamic = i - _staticMeshCount;
+                ulong revision = i < _meshSlices.Count ? _meshSlices[i]?.Revision ?? 0 : 0;
                 items.Add(new LotItem(mesh.ObjectID, Handle(mesh.TextureFor(assetZoom)), shadowTexture,
-                    (uint)dynamic < (uint)_dynamicMeshHashes.Count ? _dynamicMeshHashes[dynamic] : (ulong)_animationSequence, bounds,
+                    revision, bounds,
                     mesh.Depth, mesh.Level ?? 1, mesh.Layer ?? 1, mesh.Room ?? -1,
                     mesh.Tint is { Count: 4 } tint ? new Vector4(tint[0], tint[1], tint[2], tint[3]) : Vector4.One,
                     (mesh.Unlit == true ? 1 : 0) | (mesh.Raised == true ? 2 : 0), null));

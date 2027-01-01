@@ -647,6 +647,7 @@ public sealed class ClientPluginSdkTests
         public HashSet<SceneBufferKind> RequestedBuffers { get; } = [];
         public List<(string Shader, Vector4[] Uniforms)> Passes { get; } = [];
         public PluginTextureHandle AppliedSunMap { get; private set; }
+        public PluginTextureHandle LampInput { get; private set; }
         public List<(string Shader, PluginPixelRect[] Scissors, bool LoadTarget)> PassScissors { get; } = [];
         public List<PluginPixelRect[]> DepthSpriteColorScissors { get; } = [];
 
@@ -718,6 +719,8 @@ public sealed class ClientPluginSdkTests
             Assert.DoesNotContain(target, sampledTextures.ToArray());
             if (fragmentShaderResource.EndsWith("/ambientApply.frag", StringComparison.Ordinal))
                 AppliedSunMap = sampledTextures[3];
+            if (fragmentShaderResource.EndsWith("/lampAtlas.frag", StringComparison.Ordinal))
+                LampInput = sampledTextures[4];
             Passes.Add((fragmentShaderResource, MemoryMarshal.Cast<byte, Vector4>(uniformBytes).ToArray()));
             PassScissors.Add((fragmentShaderResource, scissors.ToArray(), loadTarget));
         }
@@ -1389,6 +1392,80 @@ public sealed class ClientPluginSdkTests
         finally
         {
             temp.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void LampShadowsFollowVisibleSourcesAndStaticGeometryAcrossAnimation()
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            var content = new GameContent(CreateMinimalGameRoot(temp.FullName), [Path.Combine(RepoRoot, "packs", "lighting")]);
+            ModManager.TrustAllPlugins(content, temp.FullName);
+            using var host = new ClientPluginHost(content, temp.FullName);
+            var targets = new Dictionary<string, PluginTextureHandle>(StringComparer.Ordinal);
+            var ids = new RefInt();
+            var lights = Enumerable.Range(0, 64).Select(i =>
+                new PluginPointLight(50 + i % 8 * 80, 50 + i / 8 * 35, 4, i < 10 ? -1 : 1)).ToArray();
+            var scene = new PluginLotRenderState(
+                House: 5, SceneRevision: 1, CameraOrientation: 0, ViewLevel: 1, RoofsVisible: false,
+                LotWidth: 64, LotHeight: 64, ViewportOrigin: Vector2.Zero, ViewportScale: 2f,
+                CanvasSize: new(1280, 640), LotHeightFrame: new(0, 0, 8, 4), IndoorBaseAltitude: 0,
+                WorldShadowViewport: new(0, 0, 1, 1), Speed: 1, DeltaSeconds: 0, DebugViewMode: 0,
+                ShadowsEnabled: true, SunDirectionOverride: null, TimeOverrideSeconds: 0, Lights: lights);
+
+            RecordingPluginRenderContext Draw(int tiles)
+            {
+                var ctx = new RecordingPluginRenderContext(PluginRenderStage.Lighting, scene, targets, ids);
+                host.RenderStage(ctx.Stage, _ => ctx);
+                Assert.Single(ctx.Passes, p => p.Shader.EndsWith("/ambient.frag"));
+                Assert.Equal(targets["lampDepth0"], ctx.LampInput);
+                var draws = ctx.PassScissors.Where(p => p.Shader.EndsWith("/lampDepth.frag")).ToArray();
+                if (tiles == 0) Assert.Empty(draws);
+                else
+                {
+                    var pass = Assert.Single(draws);
+                    int size = (int)Assert.Single(ctx.Passes, p => p.Shader.EndsWith("/lampDepth.frag")).Uniforms[^1].X;
+                    Assert.True(size > 0);
+                    Assert.Equal(tiles * size * size, pass.Scissors.Sum(r => r.Width * r.Height));
+                    Assert.Equal(tiles == 1, pass.LoadTarget);
+                }
+                return ctx;
+            }
+
+            var first = Draw(64);
+            var direct = first.Passes.Single(p => p.Shader.EndsWith("/lampAtlas.frag")).Uniforms;
+            var flicker = MemoryMarshal.Cast<Vector4, float>(direct.AsSpan()[^16..]);
+            Assert.InRange(flicker[0], 0.01f, 0.99f);
+            Assert.NotEqual(flicker[0], flicker[1]);
+            Assert.Equal(0f, flicker[10]);
+            scene = scene with { ViewportOrigin = new(-5, 5), AnimationSequence = 1,
+                AnimationDirtySceneBoxes = [new(60, 35, 100, 105)] };
+            Draw(0);
+            Array.Reverse(lights);
+            lights[0] = lights[0] with { SignedIntensity = 0.6f };
+            var reordered = Draw(0);
+            var data = reordered.Passes.Single(p => p.Shader.EndsWith("/lampAtlas.frag")).Uniforms;
+            var slots = MemoryMarshal.Cast<Vector4, int>(data.AsSpan()[^32..^16]);
+            for (int i = 0; i < 10; i++) Assert.Equal(9 - i, slots[i]);
+            for (int i = 10; i < 64; i++) Assert.Equal(73 - i, slots[i]);
+            lights[0] = lights[0] with { X = 320 };
+            Draw(1);
+            lights[0] = lights[0] with { SignedIntensity = -1 };
+            Draw(1);
+            lights[0] = lights[0] with { X = -1000 };
+            Draw(0);
+            lights[0] = lights[0] with { X = 200 };
+            Draw(1);
+            scene = scene with { SceneRevision = 2 };
+            Draw(64);
+            scene = scene with { CameraOrientation = 1 };
+            Draw(64);
+        }
+        finally
+        {
+            temp.Delete(true);
         }
     }
 

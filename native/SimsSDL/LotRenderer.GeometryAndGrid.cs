@@ -9,14 +9,33 @@ namespace SimsSDL;
 public sealed partial class LotRenderer
 {
 
-    private void MakeCombinedDynamicMeshes(IReadOnlyList<LotScene.Mesh> meshes, List<MeshSlice?> slices)
-    {
-        _dynamicMeshHashesScratch.Clear();
-        if (meshes.Count == 0)
-        {
-            return;
-        }
+    private static readonly Vector4 EmptyMeshBounds = new(float.MaxValue, float.MaxValue, -float.MaxValue, -float.MaxValue);
 
+    internal static bool StageDynamicMesh(IReadOnlyList<LotScene.MeshVertex> vertices, Span<AvatarVertex> dest, out Vector4 bounds)
+    {
+        var packed = vertices as LotScene.MeshVertex[];
+        var first = vertices[0];
+        float minX = first.X, minY = first.Y, maxX = first.X, maxY = first.Y;
+        bool changed = false;
+        for (int i = 0; i < dest.Length; i++)
+        {
+            var v = packed is null ? vertices[i] : packed[i];
+            var next = new AvatarVertex(new(v.X, v.Y, v.Z, 1f), new(v.U, v.V), new(v.NX, v.NY, v.NZ, 0f));
+            ref var previous = ref dest[i];
+            if (!changed && (previous.Position != next.Position || previous.Uv != next.Uv || previous.Normal != next.Normal))
+                changed = true;
+            previous = next;
+            if (v.X < minX) minX = v.X;
+            else if (v.X > maxX) maxX = v.X;
+            if (v.Y < minY) minY = v.Y;
+            else if (v.Y > maxY) maxY = v.Y;
+        }
+        bounds = new(minX, minY, maxX, maxY);
+        return changed;
+    }
+
+    private void MakeCombinedDynamicMeshes(IReadOnlyList<LotScene.Mesh> meshes, List<MeshSlice?> slices, Span<Vector4> bounds)
+    {
         int totalVertices = 0;
         for (int i = 0; i < meshes.Count; i++)
         {
@@ -25,15 +44,14 @@ public sealed partial class LotRenderer
 
         if (totalVertices == 0)
         {
+            bounds.Fill(EmptyMeshBounds);
             for (int i = 0; i < meshes.Count; i++)
-            {
                 slices.Add(null);
-                _dynamicMeshHashesScratch.Add(0UL);
-            }
             return;
         }
 
-        if (_dynamicVertexScratch.Length < totalVertices)
+        bool resized = _dynamicVertexScratch.Length < totalVertices;
+        if (resized)
         {
             _dynamicVertexScratch = new AvatarVertex[Math.Max(totalVertices * 2, 4096)];
         }
@@ -61,30 +79,20 @@ public sealed partial class LotRenderer
             IReadOnlyList<LotScene.MeshVertex> verts = meshes[i].Vertices;
             if (verts.Count == 0)
             {
+                bounds[i] = EmptyMeshBounds;
                 slices.Add(null);
-                _dynamicMeshHashesScratch.Add(0UL);
                 continue;
             }
 
-            uint first = (uint)writePos;
-            for (int vi = 0; vi < verts.Count; vi++)
-            {
-                LotScene.MeshVertex v = verts[vi];
-                _dynamicVertexScratch[writePos++] = new AvatarVertex
-                {
-                    Position = new Vector4(v.X, v.Y, v.Z, 1f),
-                    Uv = new Vector2(v.U, v.V),
-                    Normal = new Vector4(v.NX, v.NY, v.NZ, 0f),
-                };
-            }
-
-            ReadOnlySpan<ulong> words = MemoryMarshal.Cast<AvatarVertex, ulong>(_dynamicVertexScratch.AsSpan((int)first, verts.Count));
-            ulong mh = 14695981039346656037UL;
-            for (int wi = 0; wi < words.Length; wi++)
-                mh = (mh ^ words[wi]) * 1099511628211UL;
-            _dynamicMeshHashesScratch.Add(mh == 0UL ? 1UL : mh);
-
-            slices.Add(new MeshSlice(ring, first, (uint)verts.Count));
+            var dest = _dynamicVertexScratch.AsSpan(writePos, verts.Count);
+            bool changed = StageDynamicMesh(verts, dest, out bounds[i]);
+            int index = _staticMeshCount + i;
+            ulong revision = !changed && !resized && index < _meshSlices.Count
+                && _meshSlices[index] is { Revision: > 0 } old && old.FirstVertex == writePos && old.VertexCount == dest.Length
+                    ? old.Revision
+                    : ++_nextMeshRevision;
+            slices.Add(new MeshSlice(ring, (uint)writePos, (uint)dest.Length, revision));
+            writePos += dest.Length;
         }
 
         GPU.UploadIntoBuffer<AvatarVertex>(ring, _dynamicVertexScratch.AsSpan(0, totalVertices));

@@ -53,7 +53,7 @@ public sealed partial class LotRenderer : IDisposable
         public int Compare(OrderedDrawEntry x, OrderedDrawEntry y) => OrderedDrawEntry.Compare(in x, in y, spriteCount);
     }
 
-    private readonly record struct MeshSlice(GPUBuffer Buffer, uint FirstVertex, uint VertexCount);
+    private readonly record struct MeshSlice(GPUBuffer Buffer, uint FirstVertex, uint VertexCount, ulong Revision = 0);
 
     private sealed class PreparedScene
     {
@@ -204,10 +204,9 @@ public sealed partial class LotRenderer : IDisposable
     private readonly List<(nint T0, nint T1, uint FirstInstance, uint InstanceCount)> _depthColorRunsScratch = [];
     private bool _depthSpriteColorIsBlank;
     private AvatarVertex[] _dynamicVertexScratch = [];
-    private List<ulong> _dynamicMeshHashes = [];
-    private List<ulong> _dynamicMeshHashesScratch = [];
+    private ulong _nextMeshRevision;
     private readonly record struct RenderedDynSprite(int ObjectId, nint ColorTex, nint DepthTex, float X, float Y, float W, float H, bool Flip, int Level, int Layer, float Depth, float Slope = 0f);
-    private readonly record struct RenderedDynMesh(int ObjectId, ulong VertHash, Vector4 Bounds);
+    private readonly record struct RenderedDynMesh(int ObjectId, ulong Revision, Vector4 Bounds);
     private long _lastPluginSceneRevision = -1;
     private long _lastPluginAnimSeq = -1;
     private long _lastPluginDynSpriteSeq = -1;
@@ -869,8 +868,6 @@ public sealed partial class LotRenderer : IDisposable
         _meshSlices = [];
         _staticMeshSlices = [];
         _floorDepth = null;
-        _dynamicMeshHashes.Clear();
-        _dynamicMeshHashesScratch.Clear();
         _lastPluginSceneRevision = -1;
         _lastPluginVoxelMap = null;
         _lastPluginScene = null;
@@ -1821,7 +1818,6 @@ public sealed partial class LotRenderer : IDisposable
         SceneRoot = rootDir;
         _sceneRevision = revision;
         _animationSequence = 0;
-        _dynamicMeshHashes.Clear();
         _lastPluginSceneRevision = -1;
 
         var fileMap = new Dictionary<string, int>(textureCount);
@@ -2483,12 +2479,6 @@ public sealed partial class LotRenderer : IDisposable
 
         List<MeshSlice?> dynamicSlices = _dynamicSlicesScratch;
         dynamicSlices.Clear();
-        _dynamicMeshHashesScratch.Clear();
-        if (dynamicMeshes.Count > 0)
-        {
-            MakeCombinedDynamicMeshes(dynamicMeshes, dynamicSlices);
-        }
-
         Vector4[] nextBounds;
         if (dynamicMeshes.Count == 0)
         {
@@ -2505,7 +2495,7 @@ public sealed partial class LotRenderer : IDisposable
                 _animationMeshBounds[useFirst ? 0 : 1] = nextBounds;
             }
             Array.Copy(_staticMeshBounds, nextBounds, _staticMeshBounds.Length);
-            ScenePicker.ComputeMeshBounds(dynamicMeshes, nextBounds.AsSpan(_staticMeshBounds.Length));
+            MakeCombinedDynamicMeshes(dynamicMeshes, dynamicSlices, nextBounds.AsSpan(_staticMeshBounds.Length));
         }
 
         List<int> nextShadows = _activeShadowSpriteIndicesScratch;
@@ -2663,7 +2653,6 @@ public sealed partial class LotRenderer : IDisposable
         }
 
         _meshBounds = nextBounds;
-        (_dynamicMeshHashes, _dynamicMeshHashesScratch) = (_dynamicMeshHashesScratch, _dynamicMeshHashes);
         (_activeShadowSpriteIndices, _activeShadowSpriteIndicesScratch) = (_activeShadowSpriteIndicesScratch, _activeShadowSpriteIndices);
         (_dynamicShadowSpriteIndices, _dynamicShadowSpriteIndicesScratch) = (_dynamicShadowSpriteIndicesScratch, _dynamicShadowSpriteIndices);
         (_drawItems, _drawItemsScratch) = (_drawItemsScratch, _drawItems);

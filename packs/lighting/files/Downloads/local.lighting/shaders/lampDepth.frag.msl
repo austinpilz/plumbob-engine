@@ -1,0 +1,632 @@
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Ambient
+{
+    float4 view;
+    float4 params;
+    float4 light;
+    float4 extent;
+    float4 lamp;
+    float4 contact;
+    float4 frame;
+    float4 sunLot;
+    float4 clouds;
+    float4 drift;
+    float4 weather;
+    float4 tone;
+    float4 lamps[64];
+    float4 skyExtra;
+    float4 shadowView;
+    float4 dynShadowBounds;
+    float4 voxShadowBounds;
+    float4 roofShadowBounds;
+    float4 casterZBounds;
+    float4 sceneryShadowView;
+    float4 lampAtlas;
+};
+
+struct main0_out
+{
+    float4 depths [[color(0)]];
+};
+
+static inline __attribute__((always_inline))
+float3 lotPoint(thread const float2& scene, thread const float& key, thread const bool& terrain, thread const float2& frame)
+{
+    float2 local = scene - frame;
+    float _94;
+    if (terrain)
+    {
+        _94 = ((16.0 * key) - local.y) / 40.0;
+    }
+    else
+    {
+        _94 = ((16.0 * key) - local.y) / 52.799999237060546875;
+    }
+    float h = _94;
+    float _118;
+    if (terrain)
+    {
+        _118 = key;
+    }
+    else
+    {
+        _118 = key - (0.800000011920928955078125 * h);
+    }
+    float s = _118;
+    float u = local.x / 32.0;
+    return float3(0.5 * (s + u), 0.5 * (s - u), h);
+}
+
+static inline __attribute__((always_inline))
+float3 lampDirection(thread float2& p)
+{
+    if (abs(p.x) > 1.0)
+    {
+        p = float2((2.0 * sign(p.x)) - p.x, -p.y);
+    }
+    if (abs(p.y) > 1.0)
+    {
+        p = float2(-p.x, (2.0 * sign(p.y)) - p.y);
+    }
+    float3 n = float3(p, (abs(p.x) + abs(p.y)) - 1.0);
+    float _905 = n.z;
+    float3 _907 = n;
+    float3 _914 = n;
+    float2 _916 = _914.xy - (((step(float2(0.0), _907.xy) * 2.0) - float2(1.0)) * fast::clamp(_905, 0.0, 1.0));
+    n.x = _916.x;
+    n.y = _916.y;
+    return fast::normalize(n);
+}
+
+static inline __attribute__((always_inline))
+int voxelAoRows(thread const int2& oSize)
+{
+    int aoSize = max(1, (oSize.x / 4));
+    return max(1, (((oSize.y - oSize.x) - 256) / (512 + aoSize)));
+}
+
+static inline __attribute__((always_inline))
+int2 voxelCell(thread const float2& xy, thread const int& size)
+{
+    return clamp(int2(floor(xy * 8.0)), int2(0), int2(size - 1));
+}
+
+static inline __attribute__((always_inline))
+int4 voxelColumn(thread const int2& cell, thread int2& cachedCell, thread int4& cachedBounds, texture2d<float> contactMap, sampler contactMapSmplr)
+{
+    if (any(cell != cachedCell))
+    {
+        cachedBounds = int4((contactMap.read(uint2(cell), 0) * 255.0) + float4(0.5));
+        cachedCell = cell;
+    }
+    return cachedBounds;
+}
+
+static inline __attribute__((always_inline))
+bool voxelColumnOverlap(thread const float2& xy, thread const float& qMinZ, thread const float& qMaxZ, thread const int& size, thread const float2& lotSz, thread int2& cachedCell, thread int4& cachedBounds, texture2d<float> contactMap, sampler contactMapSmplr)
+{
+    bool _209 = xy.x < (-0.449999988079071044921875);
+    bool _216;
+    if (!_209)
+    {
+        _216 = xy.y < (-0.449999988079071044921875);
+    }
+    else
+    {
+        _216 = _209;
+    }
+    bool _227;
+    if (!_216)
+    {
+        _227 = xy.x > (lotSz.x + 0.449999988079071044921875);
+    }
+    else
+    {
+        _227 = _216;
+    }
+    bool _237;
+    if (!_227)
+    {
+        _237 = xy.y > (lotSz.y + 0.449999988079071044921875);
+    }
+    else
+    {
+        _237 = _227;
+    }
+    if (_237)
+    {
+        return false;
+    }
+    float2 param = xy;
+    int param_1 = size;
+    int2 cell = voxelCell(param, param_1);
+    int2 delta = abs(cell - cachedCell);
+    bool _255 = cachedBounds.x == 0;
+    bool _266;
+    if (_255)
+    {
+        _266 = max(delta.x, delta.y) < cachedBounds.y;
+    }
+    else
+    {
+        _266 = _255;
+    }
+    if (_266)
+    {
+        return false;
+    }
+    int2 param_2 = cell;
+    int2 param_3 = cachedCell;
+    int4 param_4 = cachedBounds;
+    int4 _277 = voxelColumn(param_2, param_3, param_4, contactMap, contactMapSmplr);
+    cachedCell = param_3;
+    cachedBounds = param_4;
+    int4 bounds = _277;
+    bool _282 = bounds.x == 0;
+    bool _296;
+    if (!_282)
+    {
+        _296 = qMinZ > ((float(bounds.x - 1) * 0.125) - 3.61999988555908203125);
+    }
+    else
+    {
+        _296 = _282;
+    }
+    if (_296)
+    {
+        return false;
+    }
+    bool _302 = bounds.y > 0;
+    bool _314;
+    if (_302)
+    {
+        _314 = qMaxZ < ((float(bounds.y - 1) * 0.125) - 4.38000011444091796875);
+    }
+    else
+    {
+        _314 = _302;
+    }
+    if (_314)
+    {
+        return false;
+    }
+    bool _321 = bounds.z == 0;
+    bool _333;
+    if (!_321)
+    {
+        _333 = qMinZ > ((float(bounds.z - 1) * 0.125) - 3.61999988555908203125);
+    }
+    else
+    {
+        _333 = _321;
+    }
+    if (_333)
+    {
+        bool _339 = bounds.w == 0;
+        bool _351;
+        if (!_339)
+        {
+            _351 = qMaxZ < ((float(bounds.w - 1) * 0.125) - 4.38000011444091796875);
+        }
+        else
+        {
+            _351 = _339;
+        }
+        if (_351)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+static inline __attribute__((always_inline))
+bool hullNeedsFraction(thread const float4& whole, thread const float& lower, thread const float& upper)
+{
+    float4 gap = fast::max(float4(lower) - (whole + float4(1.0)), whole - float4(upper));
+    return any(gap <= float4(0.00390625));
+}
+
+static inline __attribute__((always_inline))
+float sampleHullIntervalSlice(thread const float2& op, thread const float& kMin, thread const float& kMax, thread const float& pad, thread const float& kTop, thread const int& yOffset, thread const int2& sliceMax, thread const float2& invVSize, texture2d<float> voxelMap, sampler voxelMapSmplr)
+{
+    float2 p = op - float2(0.5);
+    int2 i0 = int2(floor(p));
+    int2 gi = clamp(i0, int2(0), max((sliceMax - int2(1)), int2(0)));
+    float2 gUv = (float2(gi) + float2(1.0, float(yOffset) + 1.0)) * invVSize;
+    float4 gR = voxelMap.gather(voxelMapSmplr, gUv, int2(0), component::x) * 255.0;
+    float maxR = fast::max(fast::max(gR.x, gR.y), fast::max(gR.z, gR.w));
+    bool _423 = maxR < 0.5;
+    bool _434;
+    if (!_423)
+    {
+        _434 = (maxR - 14.8999996185302734375) < (kMin - pad);
+    }
+    else
+    {
+        _434 = _423;
+    }
+    if (_434)
+    {
+        return 0.0;
+    }
+    float4 gG = float4(0.0);
+    bool _445 = (kMin - pad) < (-15.0);
+    bool _465;
+    if (!_445)
+    {
+        float4 param = floor(gR + float4(0.5)) - float4(16.0);
+        float param_1 = kMin - pad;
+        float param_2 = kMin + kTop;
+        _465 = hullNeedsFraction(param, param_1, param_2);
+    }
+    else
+    {
+        _465 = _445;
+    }
+    if (_465)
+    {
+        gG = voxelMap.gather(voxelMapSmplr, gUv, int2(0), component::y) * 255.0;
+    }
+    float4 fCode = (floor(gR + float4(0.5)) * 256.0) + floor(gG + float4(0.5));
+    float maxFrontCode = fast::max(fast::max(fCode.x, fCode.y), fast::max(fCode.z, fCode.w));
+    if (maxFrontCode < ((((kMin - pad) + 16.0) * 256.0) - 1.0))
+    {
+        return 0.0;
+    }
+    float4 gB = voxelMap.gather(voxelMapSmplr, gUv, int2(0), component::z) * 255.0;
+    float4 gap = fast::max(fast::max(float4(0.5) - gR, float4(kMin - pad) - (gR - float4(14.8999996185302734375))), (gB - float4(16.1000003814697265625)) - float4(kMax + pad));
+    if (fast::min(fast::min(gap.x, gap.y), fast::min(gap.z, gap.w)) > 0.0)
+    {
+        return 0.0;
+    }
+    float2 f = fast::clamp(p - float2(gi), float2(0.0), float2(1.0));
+    float4 gA = float4(0.0);
+    float4 param_3 = floor(gB + float4(0.5)) - float4(16.0);
+    float param_4 = kMax - kTop;
+    float param_5 = kMax + pad;
+    if (hullNeedsFraction(param_3, param_4, param_5))
+    {
+        gA = voxelMap.gather(voxelMapSmplr, gUv, int2(0), component::w) * 255.0;
+    }
+    float4 bCode = (floor(gB + float4(0.5)) * 256.0) + floor(gA + float4(0.5));
+    float4 fk = (fCode * 0.00390625) - float4(16.0);
+    float4 bk = (bCode * 0.00390625) - float4(16.0);
+    float4 nz = step(float4(0.5), fCode);
+    float4 vv = (nz * smoothstep(float4(-pad), float4(kTop), fk - float4(kMin))) * smoothstep(float4(-pad), float4(kTop), float4(kMax) - bk);
+    return mix(mix(vv.w, vv.z, f.x), mix(vv.x, vv.y, f.x), f.y);
+}
+
+static inline __attribute__((always_inline))
+float evalHullInterval3D(thread const float3& qSub, thread const float3& halfStepQ, thread const float& pad, thread const float& kTop, thread const int2& oSize, thread const int& halfH, thread const float& topMarginHalf, thread const int2& sliceMax, thread const float2& lotSz, thread const float2& invVSize, texture2d<float> voxelMap, sampler voxelMapSmplr)
+{
+    float2 op0 = float2(((qSub.x - qSub.y) + lotSz.x) * 16.0, (((qSub.x + qSub.y) * 8.0) - (qSub.z * 20.0)) + topMarginHalf);
+    bool _677 = any(op0 < float2(0.0));
+    bool _687;
+    if (!_677)
+    {
+        _687 = op0.x >= float(oSize.x);
+    }
+    else
+    {
+        _687 = _677;
+    }
+    bool _696;
+    if (!_687)
+    {
+        _696 = op0.y >= float(halfH);
+    }
+    else
+    {
+        _696 = _687;
+    }
+    if (_696)
+    {
+        return 0.0;
+    }
+    float k0Mid = (qSub.x + qSub.y) + (0.800000011920928955078125 * qSub.z);
+    float dk0 = abs((halfStepQ.x + halfStepQ.y) + (0.800000011920928955078125 * halfStepQ.z));
+    float2 param = op0;
+    float param_1 = k0Mid - dk0;
+    float param_2 = k0Mid + dk0;
+    float param_3 = pad;
+    float param_4 = kTop;
+    int param_5 = 0;
+    int2 param_6 = sliceMax;
+    float2 param_7 = invVSize;
+    float in0 = sampleHullIntervalSlice(param, param_1, param_2, param_3, param_4, param_5, param_6, param_7, voxelMap, voxelMapSmplr);
+    if (in0 <= 0.004999999888241291046142578125)
+    {
+        return 0.0;
+    }
+    float3 qB = float3(lotSz.y - qSub.y, qSub.x, qSub.z);
+    float2 op1 = float2(((qB.x - qB.y) + lotSz.x) * 16.0, (((qB.x + qB.y) * 8.0) - (qB.z * 20.0)) + topMarginHalf);
+    bool _784 = any(op1 < float2(0.0));
+    bool _794;
+    if (!_784)
+    {
+        _794 = op1.x >= float(oSize.x);
+    }
+    else
+    {
+        _794 = _784;
+    }
+    bool _803;
+    if (!_794)
+    {
+        _803 = op1.y >= float(halfH);
+    }
+    else
+    {
+        _803 = _794;
+    }
+    if (_803)
+    {
+        return 0.0;
+    }
+    float k1Mid = (qB.x + qB.y) + (0.800000011920928955078125 * qB.z);
+    float dk1 = abs(((-halfStepQ.y) + halfStepQ.x) + (0.800000011920928955078125 * halfStepQ.z));
+    float2 param_8 = op1;
+    float param_9 = k1Mid - dk1;
+    float param_10 = k1Mid + dk1;
+    float param_11 = pad;
+    float param_12 = kTop;
+    int param_13 = halfH;
+    int2 param_14 = sliceMax;
+    float2 param_15 = invVSize;
+    float in1 = sampleHullIntervalSlice(param_8, param_9, param_10, param_11, param_12, param_13, param_14, param_15, voxelMap, voxelMapSmplr);
+    return fast::min(in0, in1);
+}
+
+fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<float> voxelMap [[texture(0)]], texture2d<float> contactMap [[texture(1)]], texture2d<float> heightMap [[texture(2)]], sampler voxelMapSmplr [[sampler(0)]], sampler contactMapSmplr [[sampler(1)]], sampler heightMapSmplr [[sampler(2)]], float4 gl_FragCoord [[position]])
+{
+    main0_out out = {};
+    out.depths = float4(1000.0);
+    float size = ambient.lampAtlas.x;
+    int2 cell = int2(gl_FragCoord.xy / float2(size));
+    int index = (cell.y * 8) + cell.x;
+    float4 lamp = ambient.lamps[index];
+    if (lamp.w == 0.0)
+    {
+        return out;
+    }
+    float2 param = lamp.xy;
+    float param_1 = lamp.z;
+    bool param_2 = false;
+    float2 param_3 = ambient.frame.xy;
+    float3 origin = lotPoint(param, param_1, param_2, param_3);
+    bool fire = lamp.w < 0.0;
+    float2 p = ((gl_FragCoord.xy - (float2(cell) * size)) - float2(1.0)) / float2(size - 2.0);
+    float2 param_4 = (p * 2.0) - float2(1.0);
+    float3 _1006 = lampDirection(param_4);
+    float3 dir = _1006;
+    float span = ((ambient.lamp.y * (fire ? 1.5 : 1.35000002384185791015625)) / 44.0) + 0.300000011920928955078125;
+    float2 grid = float2(int2(heightMap.get_width(), heightMap.get_height()));
+    int2 vs = int2(voxelMap.get_width(), voxelMap.get_height());
+    int2 param_5 = vs;
+    int rows = voxelAoRows(param_5);
+    int halfH = ((vs.x / 2) + 128) + (256 * rows);
+    float margin = float(64 + (256 * rows));
+    int2 sliceMax = int2(vs.x - 1, halfH - 1);
+    float2 invVS = float2(1.0) / float2(vs);
+    float2 lot = fast::max(ambient.drift.zw, float2(1.0));
+    int columns = int2(contactMap.get_width(), contactMap.get_height()).x;
+    int2 cachedCell = int2(-1);
+    int4 bounds = int4(0);
+    float rate = fast::max(fast::max(abs(dir.x), abs(dir.y)), 9.9999997473787516355514526367188e-05);
+    float horizontal = length(dir.xy);
+    float2 _1094;
+    if (horizontal > 9.9999997473787516355514526367188e-05)
+    {
+        _1094 = dir.xy * (0.4199999868869781494140625 / horizontal);
+    }
+    else
+    {
+        _1094 = float2(0.4199999868869781494140625, 0.0);
+    }
+    float2 radial = _1094;
+    float start = fire ? 0.519999980926513671875 : 0.4600000083446502685546875;
+    float r = start;
+    float baseStep = fast::max(fast::max(span / 125.0, 0.0599999986588954925537109375), ((span - start) / 96.0) - 0.0456000007688999176025390625);
+    float _1225;
+    float3 _1263;
+    for (int i = 0; (i < 96) && (r < span); i++)
+    {
+        float dr = baseStep + (float(i) * 0.000959999975748360157012939453125);
+        float mid = r + (0.5 * dr);
+        float3 q = origin + (dir * mid);
+        r += dr;
+        float2 texel = (q.xy + float2(ambient.frame.w)) * ambient.frame.z;
+        bool _1173 = any(texel < float2(1.0));
+        bool _1183;
+        if (!_1173)
+        {
+            _1183 = any(texel > (grid - float2(1.0)));
+        }
+        else
+        {
+            _1183 = _1173;
+        }
+        if (_1183)
+        {
+            continue;
+        }
+        float xy = mid * horizontal;
+        bool under = xy < (fire ? 0.449999988079071044921875 : 0.4199999868869781494140625);
+        bool _1210;
+        if (under)
+        {
+            bool _1209;
+            if (!fire)
+            {
+                _1209 = q.z > (origin.z - 0.5);
+            }
+            else
+            {
+                _1209 = fire;
+            }
+            _1210 = _1209;
+        }
+        else
+        {
+            _1210 = under;
+        }
+        if (_1210)
+        {
+            continue;
+        }
+        float fade = smoothstep(0.0, 0.180000007152557373046875, mid - start);
+        if (!fire)
+        {
+            if (under)
+            {
+                _1225 = (1.0 - smoothstep(0.2599999904632568359375, 0.4199999868869781494140625, xy)) * smoothstep(0.5, 0.680000007152557373046875, origin.z - q.z);
+            }
+            else
+            {
+                _1225 = smoothstep(0.4199999868869781494140625, 0.7200000286102294921875, xy);
+            }
+            fade *= _1225;
+        }
+        if (fade < 0.125)
+        {
+            continue;
+        }
+        float3 halfQ = dir * (0.5 * dr);
+        float dz = abs(halfQ.z);
+        if (under)
+        {
+            _1263 = float3(origin.xy + radial, q.z);
+        }
+        else
+        {
+            _1263 = q;
+        }
+        float3 a = _1263;
+        bool _1279 = columns > 1;
+        bool _1307;
+        if (_1279)
+        {
+            float2 param_6 = a.xy;
+            float param_7 = q.z - dz;
+            float param_8 = q.z + dz;
+            int param_9 = columns;
+            float2 param_10 = lot;
+            int2 param_11 = cachedCell;
+            int4 param_12 = bounds;
+            bool _1303 = voxelColumnOverlap(param_6, param_7, param_8, param_9, param_10, param_11, param_12, contactMap, contactMapSmplr);
+            cachedCell = param_11;
+            bounds = param_12;
+            _1307 = !_1303;
+        }
+        else
+        {
+            _1307 = _1279;
+        }
+        if (_1307)
+        {
+            bool _1311 = !under;
+            bool _1317;
+            if (_1311)
+            {
+                _1317 = bounds.x == 0;
+            }
+            else
+            {
+                _1317 = _1311;
+            }
+            bool _1329;
+            if (_1317)
+            {
+                float2 param_13 = q.xy;
+                int param_14 = columns;
+                _1329 = all(cachedCell == voxelCell(param_13, param_14));
+            }
+            else
+            {
+                _1329 = _1317;
+            }
+            bool _1335;
+            if (_1329)
+            {
+                _1335 = bounds.y > 1;
+            }
+            else
+            {
+                _1335 = _1329;
+            }
+            if (_1335)
+            {
+                r = fast::max(r, mid + ((float(bounds.y - 1) * 0.125) / rate));
+            }
+            continue;
+        }
+        float3 param_15 = a;
+        float3 param_16 = halfQ;
+        float param_17 = 0.2700000107288360595703125;
+        float param_18 = 0.079000003635883331298828125;
+        int2 param_19 = vs;
+        int param_20 = halfH;
+        float param_21 = margin;
+        int2 param_22 = sliceMax;
+        float2 param_23 = lot;
+        float2 param_24 = invVS;
+        float occ = evalHullInterval3D(param_15, param_16, param_17, param_18, param_19, param_20, param_21, param_22, param_23, param_24, voxelMap, voxelMapSmplr);
+        if (occ < 0.125)
+        {
+            continue;
+        }
+        if (under)
+        {
+            float3 b = float3(origin.xy - radial, q.z);
+            bool _1391 = columns > 1;
+            bool _1419;
+            if (_1391)
+            {
+                float2 param_25 = b.xy;
+                float param_26 = q.z - dz;
+                float param_27 = q.z + dz;
+                int param_28 = columns;
+                float2 param_29 = lot;
+                int2 param_30 = cachedCell;
+                int4 param_31 = bounds;
+                bool _1415 = voxelColumnOverlap(param_25, param_26, param_27, param_28, param_29, param_30, param_31, contactMap, contactMapSmplr);
+                cachedCell = param_30;
+                bounds = param_31;
+                _1419 = !_1415;
+            }
+            else
+            {
+                _1419 = _1391;
+            }
+            if (_1419)
+            {
+                continue;
+            }
+            float3 param_32 = b;
+            float3 param_33 = halfQ;
+            float param_34 = 0.2700000107288360595703125;
+            float param_35 = 0.079000003635883331298828125;
+            int2 param_36 = vs;
+            int param_37 = halfH;
+            float param_38 = margin;
+            int2 param_39 = sliceMax;
+            float2 param_40 = lot;
+            float2 param_41 = invVS;
+            occ = fast::min(occ, evalHullInterval3D(param_32, param_33, param_34, param_35, param_36, param_37, param_38, param_39, param_40, param_41, voxelMap, voxelMapSmplr));
+        }
+        float4 thresholds = float4(0.125, 0.375, 0.625, 0.875);
+        out.depths = fast::min(out.depths, mix(float4(1000.0), float4(mid), step(thresholds, float4(fade * occ))));
+        if (out.depths.w < 1000.0)
+        {
+            break;
+        }
+    }
+    return out;
+}

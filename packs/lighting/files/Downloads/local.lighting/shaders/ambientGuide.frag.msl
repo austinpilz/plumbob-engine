@@ -1,0 +1,315 @@
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+// Implementation of the GLSL mod() function, which is slightly different than Metal fmod()
+template<typename Tx, typename Ty>
+inline Tx mod(Tx x, Ty y)
+{
+    return x - y * floor(x / y);
+}
+
+struct SurfaceSample
+{
+    float3 lot;
+    float2 wallNormal;
+    float z;
+    float soft;
+    int cls;
+    short floorMesh;
+};
+
+struct Ambient
+{
+    float4 view;
+    float4 params;
+    float4 light;
+    float4 extent;
+    float4 lamp;
+    float4 contact;
+    float4 frame;
+    float4 sunLot;
+    float4 clouds;
+    float4 drift;
+    float4 weather;
+    float4 tone;
+    float4 lamps[64];
+    float4 skyExtra;
+    float4 shadowView;
+    float4 dynShadowBounds;
+    float4 voxShadowBounds;
+    float4 roofShadowBounds;
+    float4 casterZBounds;
+    float4 sceneryShadowView;
+    float4 previousView;
+};
+
+struct main0_out
+{
+    float4 color [[color(0)]];
+};
+
+static inline __attribute__((always_inline))
+float2 termShift(thread const float& s, constant Ambient& ambient)
+{
+    return mod(floor(ambient.view.xy + float2(0.5)), float2(s));
+}
+
+static inline __attribute__((always_inline))
+float2 termPixel(thread const float2& texel, thread const float& s, constant Ambient& ambient)
+{
+    float param = s;
+    return (texel * s) + termShift(param, ambient);
+}
+
+static inline __attribute__((always_inline))
+float3 lotPoint(thread const float2& scene, thread const float& key, thread const bool& terrain, thread const float2& frame)
+{
+    float2 local = scene - frame;
+    float _49;
+    if (terrain)
+    {
+        _49 = ((16.0 * key) - local.y) / 40.0;
+    }
+    else
+    {
+        _49 = ((16.0 * key) - local.y) / 52.799999237060546875;
+    }
+    float h = _49;
+    float _73;
+    if (terrain)
+    {
+        _73 = key;
+    }
+    else
+    {
+        _73 = key - (0.800000011920928955078125 * h);
+    }
+    float s = _73;
+    float u = local.x / 32.0;
+    return float3(0.5 * (s + u), 0.5 * (s - u), h);
+}
+
+static inline __attribute__((always_inline))
+SurfaceSample surfaceSampleAt(thread const int2& pixel, thread const bool& hasLift, thread const bool& hasSimMask, constant Ambient& ambient, texture2d<float> depthMap, sampler depthMapSmplr, texture2d<float> liftMap, sampler liftMapSmplr, texture2d<float> groundMap, sampler groundMapSmplr, texture2d<float> builtSurfaceMap, sampler builtSurfaceMapSmplr, texture2d<float> simMaskMap, sampler simMaskMapSmplr)
+{
+    SurfaceSample s;
+    s.lot = float3(0.0);
+    s.wallNormal = float2(0.0);
+    s.z = -100000.0;
+    s.soft = 0.0;
+    s.cls = -1;
+    s.floorMesh = short(false);
+    float depth = depthMap.read(uint2(pixel), 0).x;
+    bool terrain = depth >= 1.0;
+    float scale = fast::max(ambient.view.z, 0.25);
+    float4 _176;
+    if (hasLift)
+    {
+        _176 = liftMap.read(uint2(pixel), 0);
+    }
+    else
+    {
+        _176 = float4(0.0);
+    }
+    float4 lift = _176;
+    bool _193;
+    if (terrain)
+    {
+        _193 = lift.z <= 0.5;
+    }
+    else
+    {
+        _193 = terrain;
+    }
+    if (_193)
+    {
+        int2 lim = max((int2(ambient.extent.xy) - int2(1)), int2(0));
+        int s1 = max(1, int(round(scale * 0.550000011920928955078125)));
+        int s2 = max(2, int(round(scale * 1.14999997615814208984375)));
+        float dL = fast::min(depthMap.read(uint2(clamp(pixel - int2(s1, 0), int2(0), lim)), 0).x, depthMap.read(uint2(clamp(pixel - int2(s2, 0), int2(0), lim)), 0).x);
+        if (dL < 1.0)
+        {
+            float dR = fast::min(depthMap.read(uint2(clamp(pixel + int2(s1, 0), int2(0), lim)), 0).x, depthMap.read(uint2(clamp(pixel + int2(s2, 0), int2(0), lim)), 0).x);
+            float dU = fast::min(depthMap.read(uint2(clamp(pixel - int2(0, s1), int2(0), lim)), 0).x, depthMap.read(uint2(clamp(pixel - int2(0, s2), int2(0), lim)), 0).x);
+            float dD = fast::min(depthMap.read(uint2(clamp(pixel + int2(0, s1), int2(0), lim)), 0).x, depthMap.read(uint2(clamp(pixel + int2(0, s2), int2(0), lim)), 0).x);
+            bool _316 = fast::max(dR, fast::max(dU, dD)) < 1.0;
+            bool _325;
+            if (_316)
+            {
+                _325 = abs(dL - dR) < 0.00179999996908009052276611328125;
+            }
+            else
+            {
+                _325 = _316;
+            }
+            bool _333;
+            if (_325)
+            {
+                _333 = abs(dU - dD) < 0.00179999996908009052276611328125;
+            }
+            else
+            {
+                _333 = _325;
+            }
+            if (_333)
+            {
+                depth = 0.25 * (((dL + dR) + dU) + dD);
+                terrain = false;
+            }
+        }
+    }
+    if (terrain)
+    {
+        depth = groundMap.read(uint2(pixel), 0).x;
+    }
+    if (depth >= 1.0)
+    {
+        return s;
+    }
+    float2 scene = ((float2(pixel) + float2(0.5)) - ambient.view.xy) / float2(scale);
+    float _378;
+    if (terrain)
+    {
+        _378 = ambient.view.w;
+    }
+    else
+    {
+        _378 = 0.0;
+    }
+    float key = ((0.62000000476837158203125 - depth) / 0.0030000000260770320892333984375) + _378;
+    float2 param = scene;
+    float param_1 = key;
+    bool param_2 = terrain;
+    float2 param_3 = ambient.frame.xy;
+    float3 surface = lotPoint(param, param_1, param_2, param_3);
+    int cls = int(terrain);
+    if (hasLift)
+    {
+        if (lift.z > 0.5)
+        {
+            surface += (float3(1.25, 1.25, 1.0) * lift.y);
+            key = (surface.x + surface.y) + (0.800000011920928955078125 * surface.z);
+            cls = 2;
+        }
+        else
+        {
+            bool _429 = !terrain;
+            bool _436;
+            if (_429)
+            {
+                _436 = lift.z < (-0.00200000009499490261077880859375);
+            }
+            else
+            {
+                _436 = _429;
+            }
+            if (_436)
+            {
+                s.soft = fast::clamp(-lift.z, 0.0, 1.0);
+            }
+        }
+    }
+    else
+    {
+        if (terrain)
+        {
+            key = (surface.x + surface.y) + (0.800000011920928955078125 * surface.z);
+        }
+    }
+    if (cls == 0)
+    {
+        float4 built = builtSurfaceMap.read(uint2(pixel), 0);
+        int kind = int((built.w * 4.0) + 0.5);
+        s.floorMesh = short(kind == 1);
+        if (kind == 2)
+        {
+            s.wallNormal = (built.xy * 2.0) - float2(1.0);
+        }
+        if (hasSimMask)
+        {
+            s.soft = fast::max(s.soft, simMaskMap.read(uint2(pixel), 0).x * 0.64999997615814208984375);
+        }
+    }
+    s.lot = surface;
+    s.z = key * 27.7128124237060546875;
+    s.cls = cls;
+    return s;
+}
+
+static inline __attribute__((always_inline))
+int lightContrast(thread const int2& cell, texture2d<float> ambientMap, sampler ambientMapSmplr)
+{
+    float3 lo = float3(2.0);
+    float3 hi = float3(-1.0);
+    int2 limit = int2(ambientMap.get_width(), ambientMap.get_height()) - int2(1);
+    for (int y = -1; y <= 2; y++)
+    {
+        for (int x = -1; x <= 2; x++)
+        {
+            float3 c = ambientMap.read(uint2(clamp(cell + int2(x, y), int2(0), limit)), 0).xyz;
+            lo = fast::min(lo, c);
+            hi = fast::max(hi, c);
+        }
+    }
+    float3 span = hi - lo;
+    float contrast = fast::max(span.x, fast::max(span.y, span.z));
+    int _580;
+    if (contrast <= 0.008000000379979610443115234375)
+    {
+        _580 = 16;
+    }
+    else
+    {
+        _580 = (contrast <= 0.039999999105930328369140625) ? 8 : 0;
+    }
+    return _580;
+}
+
+fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<float> ambientMap [[texture(0)]], texture2d<float> depthMap [[texture(1)]], texture2d<float> groundMap [[texture(2)]], texture2d<float> liftMap [[texture(3)]], texture2d<float> simMaskMap [[texture(4)]], texture2d<float> builtSurfaceMap [[texture(5)]], sampler ambientMapSmplr [[sampler(0)]], sampler depthMapSmplr [[sampler(1)]], sampler groundMapSmplr [[sampler(2)]], sampler liftMapSmplr [[sampler(3)]], sampler simMaskMapSmplr [[sampler(4)]], sampler builtSurfaceMapSmplr [[sampler(5)]], float4 gl_FragCoord [[position]])
+{
+    main0_out out = {};
+    int2 cell = int2(gl_FragCoord.xy);
+    float2 param = float2(cell);
+    float param_1 = ambient.extent.w;
+    int2 pixel = clamp(int2(termPixel(param, param_1, ambient)), int2(0), int2(ambient.extent.xy) - int2(1));
+    int2 param_2 = pixel;
+    bool param_3 = int2(liftMap.get_width(), liftMap.get_height()).x > 1;
+    bool param_4 = int2(simMaskMap.get_width(), simMaskMap.get_height()).x > 1;
+    SurfaceSample s = surfaceSampleAt(param_2, param_3, param_4, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
+    int _634;
+    if (bool(s.floorMesh))
+    {
+        _634 = 3;
+    }
+    else
+    {
+        int _645;
+        if (dot(s.wallNormal, s.wallNormal) > 0.00999999977648258209228515625)
+        {
+            _645 = 4;
+        }
+        else
+        {
+            _645 = s.cls;
+        }
+        _634 = _645;
+    }
+    int kind = _634;
+    float _657;
+    if (s.cls < 0)
+    {
+        _657 = 0.0;
+    }
+    else
+    {
+        _657 = s.z / 27.7128124237060546875;
+    }
+    float key = _657;
+    int2 param_5 = cell;
+    out.color = float4(round(key), key - round(key), float(lightContrast(param_5, ambientMap, ambientMapSmplr) | (kind + 1)), s.soft);
+    return out;
+}

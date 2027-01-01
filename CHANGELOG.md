@@ -2,6 +2,16 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.13.2] - 2027-01-01
+
+### Lighting and performance
+
+- Panning across a busy nightclub is smoother, especially with lots of lamps and Sims on the dance floor.
+- Soft shadows take less work to draw. You can adjust them in **Graphics Options → Light Detail** or leave the setting on **Auto**.
+- Moving Sims update their shadows faster, even when several lights shine on them at once.
+
+To update, replace only the app or the unzipped game folder. Keep the data folder listed under **Where your saves are**.
+
 ## [0.13.1] - 2027-01-01
 
 ### Nightclubs

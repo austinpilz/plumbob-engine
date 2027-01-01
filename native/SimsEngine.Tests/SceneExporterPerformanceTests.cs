@@ -15,6 +15,43 @@ namespace SimsEngine.Tests;
 public sealed class SceneExporterPerformanceTests
 {
     [Fact]
+    public void MovingMeshLightingTracksPoseChangesWithinFixedBounds()
+    {
+        LotScene.MeshVertex[] vertices =
+        [
+            new(20, -40, 4, 0, 0, 0, 1, 0),
+            new(-3, 10, 5, 1, 0, 1, 0, 0),
+            new(7, -15, 6, 0, 1, 0, 0, 1),
+        ];
+        var mesh = new LotScene.Mesh(0, 42, 0, vertices);
+        var expected = ScenePicker.ComputeMeshBounds([mesh]).Single();
+        var output = new SimsSDL.AvatarVertex[vertices.Length];
+        Assert.True(SimsSDL.LotRenderer.StageDynamicMesh(vertices, output, out var bounds));
+        Assert.Equal(expected, bounds);
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            var v = vertices[i];
+            Assert.Equal(new Vector4(v.X, v.Y, v.Z, 1), output[i].Position);
+            Assert.Equal(new Vector2(v.U, v.V), output[i].Uv);
+            Assert.Equal(new Vector4(v.NX, v.NY, v.NZ, 0), output[i].Normal);
+        }
+        Assert.False(SimsSDL.LotRenderer.StageDynamicMesh(vertices.ToList(), output, out bounds));
+        Assert.Equal(expected, bounds);
+
+        vertices[2] = vertices[2] with { Z = 7 };
+        Assert.True(SimsSDL.LotRenderer.StageDynamicMesh(vertices, output, out bounds));
+        Assert.Equal(expected, bounds);
+        vertices[1] = vertices[1] with { NX = -1 };
+        Assert.True(SimsSDL.LotRenderer.StageDynamicMesh(vertices, output, out _));
+        vertices[0] = vertices[0] with { U = 0.5f };
+        Assert.True(SimsSDL.LotRenderer.StageDynamicMesh(vertices, output, out _));
+        Assert.False(SimsSDL.LotRenderer.StageDynamicMesh(vertices, output, out _));
+        vertices[0] = vertices[0] with { X = 37 };
+        Assert.True(SimsSDL.LotRenderer.StageDynamicMesh(vertices, output, out bounds));
+        Assert.Equal(ScenePicker.ComputeMeshBounds([mesh]).Single(), bounds);
+    }
+
+    [Fact]
     public void BindPose_And_BoneIndices_ReuseCachedSkeletonLayout()
     {
         var skeleton = new Skeleton("adult",

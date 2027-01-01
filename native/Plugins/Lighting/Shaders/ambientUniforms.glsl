@@ -26,12 +26,21 @@ layout(std140, set = 3, binding = 0) uniform Ambient {
     vec4 roofShadowBounds;
     vec4 casterZBounds;
     vec4 sceneryShadowView;
+#ifdef LAMP_DEPTH_PASS
+    vec4 lampAtlas;
+#else
     vec4 previousView;
+#endif
 #ifdef SUN_SHADOW_PASS
     uvec4 rayRows[CASTER_GRID.y];
 #elif defined(AMBIENT_PASS)
     uvec4 casterRows[CASTER_GRID.y];
     uvec4 lampAxes[32];
+#ifdef LAMP_ATLAS_PASS
+    uvec4 lampCasters[4];
+    ivec4 lampSlots[MAX_LAMPS / 4];
+    vec4 flicker[MAX_LAMPS / 4];
+#endif
 #endif
 } ambient;
 
