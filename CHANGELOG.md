@@ -2,6 +2,14 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.13.5] - 2027-01-01
+
+### Police and burglars
+
+- Fixed a chase that could leave the burglar waiting for an arrest while the officer kept trying to get closer. The arrest can now finish even if you saved during the chase.
+
+To update, replace only the app or the unzipped game folder. Keep the data folder listed under **Where your saves are**.
+
 ## [0.13.4] - 2027-01-01
 
 ### Performance

@@ -811,6 +811,37 @@ public sealed class SimulationBuildSaveE2ETests
     [Fact]
     [Trait("Tier", "Tier1")]
     [Trait("Feature", "F19")]
+    public void T1_F19_02_OfficerFinishesArrestWhenBurglarWaitsInside()
+    {
+        const int thief = unchecked((int)0xC7857D8A);
+        const int officer = 0x7557C98E;
+        using var profile = E2EHarness.CreateIsolatedProfile(E2EHarness.RequireGameDir(5), 5);
+        using var server = E2EHarness.StartServer(profile, house: 5);
+        var world = server.World!;
+        world.Clock.Restore(2, 0, 0);
+        world[SimulationGlobal.Hour] = 2;
+        world[SimulationGlobal.Minute] = 0;
+
+        EnsureObjectOnLot(world, unchecked((uint)thief), new ObjectPosition(440, 408, 1));
+        EnsureObjectOnLot(world, officer, new ObjectPosition(504, 536, 1));
+        var burglar = world.WalkOrder.Single(o => o.TypeRecord?.Key == thief);
+        var police = world.WalkOrder.Single(o => o.TypeRecord?.Key == officer);
+        for (var round = 0; round < 100 && (world.ObjectById(burglar.Id) == burglar ||
+             world.ObjectById(police.Id) == police); round++)
+        {
+            DismissBlockingDialogs(server);
+            server.BatchRun(40);
+        }
+
+        Assert.Empty(world.ThreadErrors);
+        Assert.Equal(1, burglar.Attributes[10]);
+        Assert.DoesNotContain(burglar, world.WalkOrder);
+        Assert.DoesNotContain(police, world.WalkOrder);
+    }
+
+    [Fact]
+    [Trait("Tier", "Tier1")]
+    [Trait("Feature", "F19")]
     public void T1_F19_03_EmergentNpcsAndControllers_SpawnAndTickWithoutThreadErrors()
     {
         var gameDir = E2EHarness.RequireGameDir(5);
