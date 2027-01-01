@@ -1020,7 +1020,7 @@ internal sealed partial class SimulationServer
         if (savedHome is not null)
         {
             suspendedHomeLot = new SuspendedHomeLot(savedHome.HomeHouse, savedHome.HomeFamilyChunkId,
-                Convert.FromBase64String(savedHome.LotState), savedHome.Runtime, savedHome.Speed);
+                Convert.FromBase64String(savedHome.LotState), savedHome.Runtime, savedHome.Speed, savedHome.OldTownDays);
         }
         else if (loadedFamily is { HouseNumber: > 0 } fam &&
                  loadedHouse != fam.HouseNumber &&
@@ -1740,6 +1740,9 @@ internal sealed partial class SimulationServer
             RestoreDialogRecords(world, returningHome.Runtime.Dialogs);
             suspendedHomeLot = null;
         }
+
+        if (returningHome is { OldTownDays: > 0 } trip)
+            world.AdvanceCalendarAfterVisit(trip.OldTownDays);
 
         if (arrivalHour is { } h && arrivalMinute is { } m)
         {

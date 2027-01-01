@@ -1312,7 +1312,7 @@ public static class ClientUpdater
                     if (Test-Path -LiteralPath $dest) {
                         $old = Get-Item -LiteralPath $dest -Force
                         if ($old.PSIsContainer -ne $item.PSIsContainer -or
-                            ($old.PSIsContainer -and $old.Name -notin 'Shaders', 'Packs')) {
+                            ($old.PSIsContainer -and $old.Name -notin 'Shaders', 'Packs', 'lang')) {
                             throw "Unexpected update destination: $dest"
                         }
                         Move-UpdateItem $old (Join-Path $backup.FullName $item.Name)

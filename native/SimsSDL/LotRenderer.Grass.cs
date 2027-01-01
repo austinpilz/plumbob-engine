@@ -16,6 +16,8 @@ public sealed partial class LotRenderer
         return (1u << (int)(lod + 0.2f), lod);
     }
 
+    private bool GrassBeforeGrid => ShowsPlacement && BuildGridEnabled && _buildGridLevel1Buffer is not null;
+
     private bool DrawsGrass(float snowPack) =>
         LiveMode && TerrainDetail > 0 && snowPack < 0.5f &&
         (Grass3DOverride ?? (SuppressVanillaLightingActive && ClientPlugins?.Blackboard.GetValueOrDefault("lighting.grass3d") > 0.5f));
@@ -181,7 +183,7 @@ public sealed partial class LotRenderer
 
     private GrassDraw? LitLawn(Quad transform, Vector2 canvas)
     {
-        if (_terrainBuffer is null || ClientPlugins?.Blackboard is not { } sky || !DrawsGrass(sky.GetValueOrDefault("sky.snowPack")))
+        if (GrassBeforeGrid || _terrainBuffer is null || ClientPlugins?.Blackboard is not { } sky || !DrawsGrass(sky.GetValueOrDefault("sky.snowPack")))
             return null;
         Vector3 sun = SunOverride ?? new Vector3(sky.GetValueOrDefault("lighting.sunUp", 1f),
             sky.GetValueOrDefault("lighting.sunToward"), sky.GetValueOrDefault("lighting.sunRight"));
