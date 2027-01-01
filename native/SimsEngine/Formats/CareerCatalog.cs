@@ -17,6 +17,8 @@ public sealed class CareerCatalog : SimsEngine.Simulation.ISimulationCareerHost
     private readonly Dictionary<short, Track> _tracks;
     private readonly int[] _ids;
     private readonly IffFile _file;
+    private IReadOnlyDictionary<(short Career, short Level, short Field), short> _changes =
+        new Dictionary<(short Career, short Level, short Field), short>();
 
     private CareerCatalog(IffFile file, Dictionary<short, Track> tracks, int[] ids)
     {
@@ -74,7 +76,14 @@ public sealed class CareerCatalog : SimsEngine.Simulation.ISimulationCareerHost
         return (uint)performance < strings.Count ? strings[performance] : "?";
     }
 
-    public short? JobData(short career, short level, short field)
+    // Catalogs are cached per installation, so changes go on a copy that one world owns.
+    public CareerCatalog WithJobData(IReadOnlyDictionary<(short Career, short Level, short Field), short> changes) =>
+        new(_file, _tracks, _ids) { _changes = changes };
+
+    public short? JobData(short career, short level, short field) =>
+        _changes.TryGetValue((career, level, field), out var changed) ? changed : OriginalJobData(career, level, field);
+
+    public short? OriginalJobData(short career, short level, short field)
     {
         if (!_tracks.TryGetValue(career, out var track)) return null;
         if (field == 0) return checked((short)track.Levels.Length);
