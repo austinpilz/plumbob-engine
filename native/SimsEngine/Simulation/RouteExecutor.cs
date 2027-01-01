@@ -197,10 +197,24 @@ internal static partial class RouteExecutor
     private const float UsedPortalRouteCost = 1101f;
     private const float UnreachablePortalRouteCost = 10000f;
 
+    private static bool ArrestReady(XPerson officer, StackFrame frame, XObject target)
+    {
+        if (frame.TreeId != 4099 || officer.TypeRecord?.Key != 0x7557C98E ||
+            officer.ActionQueueCurrent == officer.ActionQueueEnd ||
+            target is not XPerson { TypeRecord.Key: unchecked((int)0xC7857D8A) } burglar)
+            return false;
+
+        var arrest = officer.ActionQueue[officer.ActionQueueCurrent & 7];
+        return arrest.ActionTree == 4162 && arrest.Secondary == burglar &&
+            burglar.CurrentActionRecord is { ActionTree: 4169, Owner: not null } waiting &&
+            waiting.Owner == arrest.Owner;
+    }
+
     public static PrimitiveResult Start(SimulationWorld world, XObject me, StackFrame frame, XObject anchor, RoutingSlotRequest slot, TreeStack? stack)
     {
         if (me is not XPerson person)
             throw new NotSupportedException("Sims.exe dispatches Go To Routing Slot only for a person.");
+        if (ArrestReady(person, frame, anchor)) return PrimitiveResult.False;
         if (person.ActiveActionCancelRequested && person[PersonData.NonInterruptible] == 0)
             return FailRouteBeforeStart(world, person, anchor, slot, frame, stack, failureReason: 4);
         byte alternate = 0;
@@ -522,6 +536,8 @@ internal static partial class RouteExecutor
         {
             return EndFollowAndClearRoute(world, person, route, frame, stack, failureReason: 1);
         }
+        if (ArrestReady(person, frame, anchor))
+            return EndFollowAndClearRoute(world, person, route, frame, stack, failureReason: 4);
         if (route.DoorMoved)
         {
             person.NativeRoute = null;
