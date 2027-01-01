@@ -907,7 +907,7 @@ public sealed partial class LotRenderer
         bool terrain = !skipTerrainAndRoads && !scene.ViewingBasement;
         bool grass = terrain && !shadowDepthOnly && _terrainBuffer is not null && DrawsGrass(Bb("sky.snowPack"));
         bool bladeDepth = grass || (terrain && TerrainDetail > 0 && zoom >= LotZoom.Near);
-        bool deferGrass = grass && HasActiveRenderPasses;
+        bool deferGrass = grass && HasActiveRenderPasses && !GrassBeforeGrid;
         if (deferTranslucentAvatars && !shadowDepthOnly) _litGrass = null;
 
         void DrawLawn(Quad transform)
@@ -915,8 +915,9 @@ public sealed partial class LotRenderer
             Vector3 sun = SunOverride ?? new Vector3(Bb("lighting.sunUp", 1f), Bb("lighting.sunToward"), Bb("lighting.sunRight"));
             var lawn = new GrassDraw(new Vector4(clipLeft, clipTop, clipRight, clipBottom), transform,
                 Bb("sky.wetness"),
-                SuppressVanillaLightingActive ? new Vector2(sun.Z, sun.Y) : Vector2.Zero, terrainOverride is not null);
-            if (deferTranslucentAvatars && SuppressVanillaLightingActive && Bb("lighting.active") > 0.5f && AmbientDebug == 0)
+                SuppressVanillaLightingActive ? new Vector2(sun.Z, sun.Y) : Vector2.Zero, terrainOverride is not null,
+                new Vector2(Bb("sky.autumnTurf"), Bb("sky.springBloom")));
+            if (deferGrass && deferTranslucentAvatars && SuppressVanillaLightingActive && Bb("lighting.active") > 0.5f && AmbientDebug == 0)
             {
                 _litGrass = LitLawn(transform, canvas);
                 return;
