@@ -10,7 +10,7 @@ internal sealed partial class PluginWorld
     private const short SalaryField = 1, FriendsField = 2, FirstSkillField = 3;
     private const int MaxFriends = 100, MaxSkill = 1000, MaxSalary = 30_000;
 
-    private readonly List<(string Pack, Dictionary<(short Career, short Level, short Field), short> Values)> jobChanges = [];
+    private readonly SortedDictionary<int, Dictionary<(short Career, short Level, short Field), short>> jobChanges = [];
     private SimulationWorld? jobChangesWorld;
 
     public IReadOnlyList<PluginCareerTrack> Careers
@@ -35,7 +35,7 @@ internal sealed partial class PluginWorld
         }
     }
 
-    public void SetJobChanges(string packId, IReadOnlyList<PluginJobChange> changes)
+    public void SetJobChanges(int loadOrder, IReadOnlyList<PluginJobChange> changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
         if (world() is not { CareerHost: CareerCatalog careers } lot) return;
@@ -62,11 +62,10 @@ internal sealed partial class PluginWorld
             jobChanges.Clear();
             jobChangesWorld = lot;
         }
-        var index = jobChanges.FindIndex(entry => entry.Pack == packId);
-        if (index < 0) jobChanges.Add((packId, values));
-        else jobChanges[index] = (packId, values);
+        if (values.Count == 0) jobChanges.Remove(loadOrder);
+        else jobChanges[loadOrder] = values;
         var combined = new Dictionary<(short Career, short Level, short Field), short>();
-        foreach (var (_, pack) in jobChanges)
+        foreach (var pack in jobChanges.Values)
             foreach (var (key, value) in pack) combined[key] = value;
         lot.CareerHost = careers.WithJobData(combined);
     }

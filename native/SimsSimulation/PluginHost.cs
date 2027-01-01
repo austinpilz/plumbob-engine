@@ -34,7 +34,7 @@ internal sealed class PluginHost : IDisposable
         void SetYouthStage(short simId, PluginYouthStage stage, AvatarSceneGeometry.YouthOutfit? outfit, bool celebrate) { }
         bool TryChangeLook(short simId, PluginNewLook look, bool afterAnimation) => false;
         bool TryRetire(short simId) => false;
-        void SetJobChanges(string packId, IReadOnlyList<PluginJobChange> changes) { }
+        void SetJobChanges(int loadOrder, IReadOnlyList<PluginJobChange> changes) { }
         void SetManner(short simId, IPluginManner? manner, string packId, Action<string, Action> guard) { }
         bool TryBeginNaturalDeath(short simId, string caption, short? hungerBefore = null, string? notice = null) => false;
         void ShowNotice(short simId, string title, string message) { }
@@ -145,7 +145,8 @@ internal sealed class PluginHost : IDisposable
                         host.objectOwners[guidVal] = ownerName;
         }
         var trusted = ReadTrust(TrustStorePath(dataRoot));
-        foreach (var plugin in plugins) host.TryLoad(mount, plugin, trusted);
+        for (var loadOrder = 0; loadOrder < plugins.Length; loadOrder++)
+            host.TryLoad(mount, plugins[loadOrder], loadOrder, trusted);
         return host;
     }
 
@@ -205,7 +206,7 @@ internal sealed class PluginHost : IDisposable
 
     private static Exception Unwrap(Exception error) => error is TargetInvocationException { InnerException: { } inner } ? inner : error;
 
-    private void TryLoad(string mount, PluginDescriptor descriptor, HashSet<(string, string, string)> trusted)
+    private void TryLoad(string mount, PluginDescriptor descriptor, int loadOrder, HashSet<(string, string, string)> trusted)
     {
         void Block(string state, string reason)
         {
@@ -287,7 +288,7 @@ internal sealed class PluginHost : IDisposable
             if (!typeof(ISimsPlugin).IsAssignableFrom(type) || type.IsAbstract || type.GetConstructor(Type.EmptyTypes) == null)
                 throw new InvalidDataException($"Entry type {descriptor.EntryType} must be a concrete ISimsPlugin with a public parameterless constructor");
             var instance = (ISimsPlugin)Activator.CreateInstance(type)!;
-            var context = new PluginContext(this, descriptor);
+            var context = new PluginContext(this, descriptor, loadOrder);
             var loadedPlugin = new LoadedPlugin(descriptor, instance, context, loadContext);
             if (instance is IPluginWindows provider)
             {
@@ -1166,7 +1167,7 @@ internal sealed class PluginHost : IDisposable
         }
     }
 
-    private sealed class PluginContext(PluginHost host, PluginDescriptor descriptor) : IPluginContext
+    private sealed class PluginContext(PluginHost host, PluginDescriptor descriptor, int loadOrder) : IPluginContext
     {
         public readonly BoundedValues ValueStore = new();
         public int ApiVersion => descriptor.ApiVersion;
@@ -1428,7 +1429,7 @@ internal sealed class PluginHost : IDisposable
         public void SetJobChanges(IReadOnlyList<PluginJobChange> changes)
         {
             if (descriptor.ApiVersion < 8) throw new NotSupportedException("Changing jobs needs API 8");
-            WorldForApi7("Changing jobs").SetJobChanges(descriptor.PackId, changes);
+            WorldForApi7("Changing jobs").SetJobChanges(loadOrder, changes);
         }
 
         public void SetManner(short simId, IPluginManner? manner) => SceneWorld().SetManner(simId, manner, descriptor.PackId, Guard);
