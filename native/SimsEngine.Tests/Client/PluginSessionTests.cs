@@ -62,6 +62,31 @@ public sealed class PluginSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task ConcurrentCommitsAndRecoveryKeepAllProfileFiles()
+    {
+        var profile = Open();
+        const int count = 8;
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writers = Enumerable.Range(0, count).Select(async index =>
+        {
+            await ready.Task;
+            var files = Enumerable.Range(0, count).ToDictionary(
+                file => $"writer-{index}/file-{file}.dat", file => new[] { (byte)index, (byte)file });
+            profile.Commit(files, []);
+            Open();
+        }).ToArray();
+
+        ready.SetResult();
+        await Task.WhenAll(writers);
+
+        for (int index = 0; index < count; index++)
+            for (int file = 0; file < count; file++)
+                Assert.Equal(new[] { (byte)index, (byte)file },
+                    File.ReadAllBytes(Path.Combine(profile.Folder, $"writer-{index}", $"file-{file}.dat")));
+        Assert.False(profile.SaveInProgress);
+    }
+
+    [Fact]
     public void OnlyTheAgreedHouseOpensInAManagedProfile()
     {
         using var game = SyntheticNeighborhoodScope.Create();

@@ -35,10 +35,13 @@ internal sealed class PluginProfile : IPluginProfile
             throw new ArgumentException("A profile name has up to 32 letters, digits and hyphens.", nameof(name));
         var id = Prefix(packId) + name;
         var profile = new PluginProfile(name, id, SimulationHost.ProfileDirectory(dataRoot, id), language);
-        Directory.CreateDirectory(profile.UserData);
-        ManagedProfiles.Mark(profile.Folder, packId);
-        AtomicSaveCommitter.RecoverIfNeeded(profile.Folder);
-        if (ManagedProfiles.RulesFor(profile.Folder) is null) profile.Rules = new PluginProfileRules();
+        lock (SimulationHost.SimulationStateLock)
+        {
+            Directory.CreateDirectory(profile.UserData);
+            ManagedProfiles.Mark(profile.Folder, packId);
+            AtomicSaveCommitter.RecoverIfNeeded(profile.Folder);
+            if (ManagedProfiles.RulesFor(profile.Folder) is null) profile.Rules = new PluginProfileRules();
+        }
         return profile;
     }
 
@@ -60,13 +63,14 @@ internal sealed class PluginProfile : IPluginProfile
 
     public void Commit(IReadOnlyDictionary<string, byte[]> writes, IReadOnlyCollection<string> deletes)
     {
-        committing = true;
-        try
+        var stagedWrites = writes.Select(file => new AtomicSaveCommitter.StagedWrite(Inside(file.Key), file.Value)).ToList();
+        var stagedDeletes = deletes.Select(Inside).ToArray();
+        lock (SimulationHost.SimulationStateLock)
         {
-            AtomicSaveCommitter.Commit(Folder, writes.Select(file => new AtomicSaveCommitter.StagedWrite(Inside(file.Key), file.Value)).ToList(),
-                deletes.Select(Inside).ToArray());
+            committing = true;
+            try { AtomicSaveCommitter.Commit(Folder, stagedWrites, stagedDeletes); }
+            finally { committing = false; }
         }
-        finally { committing = false; }
     }
 
     private string Inside(string path)
